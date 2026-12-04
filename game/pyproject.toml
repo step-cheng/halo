@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dungeon"
+version = "0.1.0"
+description = "A small top-down bullet-hell dungeon crawler with a deterministic, headless simulation."
+requires-python = ">=3.11"
+dependencies = ["pygame-ce==2.5.2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+packages = ["dungeon"]
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = ["dungeon.sim.*", "dungeon.config", "dungeon.geometry", "dungeon.input", "dungeon.env", "dungeon.bots.*", "dungeon.evaluation"]
+strict = true

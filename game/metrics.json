@@ -1,0 +1,51 @@
+{
+  "bots": {
+    "basic": {
+      "accuracy": 0.7119,
+      "episodes": 100,
+      "loss_rate": 0.0,
+      "mean_clear_time": 18.0307,
+      "mean_damage_taken": 0.92,
+      "mean_damage_to_hero_by_monster": {
+        "troll": 0.88,
+        "wolf": 0.04
+      },
+      "mean_shots_fired": 50.57,
+      "median_clear_time": 18.0667,
+      "timeout_rate": 0.0,
+      "win_rate": 1.0
+    },
+    "random": {
+      "accuracy": 0.5988,
+      "episodes": 100,
+      "loss_rate": 0.04,
+      "mean_clear_time": 24.8003,
+      "mean_damage_taken": 2.52,
+      "mean_damage_to_hero_by_monster": {
+        "troll": 1.56,
+        "wolf": 0.96
+      },
+      "mean_shots_fired": 59.49,
+      "median_clear_time": 23.5917,
+      "timeout_rate": 0.0,
+      "win_rate": 0.96
+    },
+    "skilled": {
+      "accuracy": 0.7525,
+      "episodes": 100,
+      "loss_rate": 0.0,
+      "mean_clear_time": 17.3852,
+      "mean_damage_taken": 0.04,
+      "mean_damage_to_hero_by_monster": {
+        "troll": 0.02,
+        "wolf": 0.02
+      },
+      "mean_shots_fired": 47.84,
+      "median_clear_time": 16.7667,
+      "timeout_rate": 0.0,
+      "win_rate": 1.0
+    }
+  },
+  "episodes_per_bot": 100,
+  "overrides": []
+}

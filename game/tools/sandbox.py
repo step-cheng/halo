@@ -6,6 +6,9 @@ applies the workspace's patch to a fresh pristine copy, puts back the pristine t
 an edit cannot change what grades it, and runs pytest there (and, if asked, tools/eval.py).
 
     python game/tools/sandbox.py new                       # prints the workspace's game folder
+    python game/tools/sandbox.py new --patch runs/try1/attempt-000/patch.diff   # replay a result
+    python game/tools/sandbox.py play  <workspace> --seed 42  # python -m dungeon on its code
+    python game/tools/sandbox.py exec  <workspace> -- claude  # any command, on its code
     python game/tools/sandbox.py diff  <workspace>
     python game/tools/sandbox.py grade <workspace> --eval-episodes 20
     python game/tools/sandbox.py reset <workspace>
@@ -16,6 +19,9 @@ an edit cannot change what grades it, and runs pytest there (and, if asked, tool
 
 `run` makes a workspace per attempt, runs the agent command in it, saves its log, patch and grade
 under --out-dir, then removes the workspace (--keep leaves it).
+
+Run anything in a workspace through `exec`, `play` or `run`: they put the workspace's src/ first on
+PYTHONPATH. A plain `python -m dungeon` there imports the code `pip install -e` points at instead.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ import json
 import os
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -55,6 +62,8 @@ GIT_ID = (
     "user.email=sandbox@localhost",
     "-c",
     "commit.gpgsign=false",
+    "-c",
+    "core.autocrlf=false",
 )
 
 
@@ -63,6 +72,26 @@ def _git(cwd: Path, *args: str, capture: bool = True) -> str:
         ["git", *GIT_ID, *args], cwd=cwd, check=True, capture_output=capture, text=True
     )
     return out.stdout if capture else ""
+
+
+def _git_bytes(cwd: Path, *args: str) -> bytes:
+    """Raw output, so a patch keeps its exact line endings on every platform."""
+    return subprocess.run(["git", *GIT_ID, *args], cwd=cwd, check=True, capture_output=True).stdout
+
+
+def _quote(value: str) -> str:
+    """Quote for the shell that ``shell=True`` runs: cmd.exe on Windows, sh elsewhere."""
+    return subprocess.list2cmdline([value]) if os.name == "nt" else shlex.quote(value)
+
+
+def _rmtree(path: Path) -> None:
+    """Remove a tree, read-only git objects included (Windows refuses to delete those)."""
+
+    def make_writable(func: Any, target: str, _exc: BaseException) -> None:
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+
+    shutil.rmtree(path, onexc=make_writable)
 
 
 def _repo_root() -> Path:
@@ -107,8 +136,18 @@ def _resolve(workspace: str) -> tuple[Path, dict[str, Any]]:
     )
 
 
-def new_workspace(ref: str = "HEAD", root: Path | None = None, name: str | None = None) -> Path:
-    """Create a workspace and return its game folder, committed as the pristine state."""
+def workspace_env(game: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for a command in a workspace: its own src/ shadows an editable install."""
+    path = os.pathsep.join(p for p in (str(game / "src"), os.environ.get("PYTHONPATH")) if p)
+    return {**os.environ, **(extra or {}), "PYTHONPATH": path}
+
+
+def new_workspace(
+    ref: str = "HEAD", root: Path | None = None, name: str | None = None, patch: Path | None = None
+) -> Path:
+    """Create a workspace and return its game folder, committed as the pristine state.
+
+    With ``patch``, the patch is applied on top, uncommitted, so ``diff`` shows it as the change."""
     base = (root or _default_root()) / (
         name or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     )
@@ -122,13 +161,27 @@ def new_workspace(ref: str = "HEAD", root: Path | None = None, name: str | None 
     _git(game, "commit", "-q", "-m", f"pristine {GAME_NAME} at {sha}")
     _git(game, "tag", PRISTINE_TAG)
     (base / META).write_text(json.dumps({"ref": ref, "commit": sha}, indent=2) + "\n")
+    if patch is not None:
+        applied = subprocess.run(
+            ["git", *GIT_ID, "apply", "--binary", "-"],
+            cwd=game,
+            input=Path(patch).read_bytes(),
+            capture_output=True,
+        )
+        if applied.returncode != 0:
+            _rmtree(base)
+            raise SystemExit(
+                f"{patch} does not apply to {ref} ({sha[:12]}): "
+                f"{applied.stderr.decode(errors='replace').strip()}\n"
+                "Pass --ref with the base_commit from the attempt's result.json."
+            )
     return game
 
 
-def workspace_patch(game: Path) -> str:
+def workspace_patch(game: Path) -> bytes:
     """The workspace's changes against the pristine commit, new and deleted files included."""
     _git(game, "add", "-A")
-    patch = _git(game, "diff", "--cached", "--binary", PRISTINE_TAG)
+    patch = _git_bytes(game, "diff", "--cached", "--binary", PRISTINE_TAG)
     _git(game, "reset", "-q")
     return patch
 
@@ -139,7 +192,7 @@ def reset_workspace(game: Path) -> None:
 
 
 def remove_workspace(game: Path) -> None:
-    shutil.rmtree(game.parent)
+    _rmtree(game.parent)
 
 
 def _pytest(copy: Path, timeout: float) -> dict[str, Any]:
@@ -210,8 +263,8 @@ def grade_workspace(
     """Apply the workspace's patch to a fresh pristine copy and test it there."""
     meta = json.loads((game.parent / META).read_text())
     patch = workspace_patch(game)
-    result: dict[str, Any] = {"base_commit": meta["commit"], "patch_lines": patch.count("\n")}
-    with tempfile.TemporaryDirectory(prefix="dungeon-grade-") as tmp:
+    result: dict[str, Any] = {"base_commit": meta["commit"], "patch_lines": patch.count(b"\n")}
+    with tempfile.TemporaryDirectory(prefix="dungeon-grade-", ignore_cleanup_errors=True) as tmp:
         copy = Path(tmp) / GAME_NAME
         _extract(meta["commit"], copy)
         if patch:
@@ -220,11 +273,14 @@ def grade_workspace(
                 ["git", "apply", "--binary", "-"],
                 cwd=copy,
                 input=patch,
-                text=True,
                 capture_output=True,
             )
             if applied.returncode != 0:
-                return {**result, "status": "patch_failed", "output_tail": applied.stderr[-4000:]}
+                return {
+                    **result,
+                    "status": "patch_failed",
+                    "output_tail": applied.stderr.decode(errors="replace")[-4000:],
+                }
         restored = [] if keep_agent_tests else list(PROTECTED)
         if restored:
             pristine = Path(tmp) / "pristine"
@@ -249,8 +305,8 @@ def _attempt(args: argparse.Namespace, index: int, out_dir: Path) -> dict[str, A
     fields = {"workspace": str(game), "attempt": str(index), "out_dir": str(attempt_dir)}
     if args.prompt_file:
         fields["prompt_file"] = str(Path(args.prompt_file).resolve())
-    command = args.agent.format(**{k: shlex.quote(v) for k, v in fields.items()})
-    env = {**os.environ, **{f"SANDBOX_{k.upper()}": v for k, v in fields.items()}}
+    command = args.agent.format(**{k: _quote(v) for k, v in fields.items()})
+    env = workspace_env(game, {f"SANDBOX_{k.upper()}": v for k, v in fields.items()})
     started = time.monotonic()
     with open(attempt_dir / "agent.log", "w") as log:
         try:
@@ -267,7 +323,7 @@ def _attempt(args: argparse.Namespace, index: int, out_dir: Path) -> dict[str, A
         except subprocess.TimeoutExpired:
             agent = {"exit_code": None, "timed_out": True}
     agent["seconds"] = round(time.monotonic() - started, 1)
-    (attempt_dir / "patch.diff").write_text(workspace_patch(game))
+    (attempt_dir / "patch.diff").write_bytes(workspace_patch(game))
     grade = grade_workspace(game, args.eval_episodes, args.test_timeout, args.keep_agent_tests)
     result = {"attempt": index, "command": command, "agent": agent, "grade": grade}
     if args.keep:
@@ -307,6 +363,14 @@ def main() -> None:
         "--root", type=Path, help="parent folder ($DUNGEON_SANDBOX_ROOT or $TMPDIR/dungeon-sandbox)"
     )
     p.add_argument("--name")
+    p.add_argument("--patch", type=Path, help="apply this patch (a run's patch.diff) on top")
+
+    p_exec = sub.add_parser("exec", help="run a command in the workspace, on its own code")
+    p_exec.add_argument("workspace")
+    p_exec.add_argument("command", nargs=argparse.REMAINDER, help="after --")
+    p_play = sub.add_parser("play", help="python -m dungeon on the workspace's code")
+    p_play.add_argument("workspace")
+    p_play.add_argument("game_args", nargs=argparse.REMAINDER, help="e.g. --seed 42 --scale 3")
 
     for name, help_text in (
         ("diff", "print the workspace's patch"),
@@ -346,13 +410,21 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.cmd == "new":
-        print(new_workspace(args.ref, args.root, args.name))
+        print(new_workspace(args.ref, args.root, args.name, args.patch))
     elif args.cmd == "run":
         run_attempts(args)
     else:
         game, _ = _resolve(args.workspace)
-        if args.cmd == "diff":
-            sys.stdout.write(workspace_patch(game))
+        if args.cmd in ("exec", "play"):
+            if args.cmd == "play":
+                command = [sys.executable, "-m", "dungeon", *args.game_args]
+            else:
+                command = args.command[1:] if args.command[:1] == ["--"] else args.command
+                if not command:
+                    raise SystemExit("exec needs a command after --")
+            sys.exit(subprocess.run(command, cwd=game, env=workspace_env(game)).returncode)
+        elif args.cmd == "diff":
+            sys.stdout.buffer.write(workspace_patch(game))
         elif args.cmd == "reset":
             reset_workspace(game)
         elif args.cmd == "remove":

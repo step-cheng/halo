@@ -91,7 +91,11 @@ def _rmtree(path: Path) -> None:
         os.chmod(target, stat.S_IWRITE)
         func(target)
 
-    shutil.rmtree(path, onexc=make_writable)
+    # onexc arrived in Python 3.12; the game supports 3.11, which only has onerror.
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=make_writable)
+    else:
+        shutil.rmtree(path, onerror=make_writable)
 
 
 def _repo_root() -> Path:
@@ -326,6 +330,8 @@ def _attempt(args: argparse.Namespace, index: int, out_dir: Path) -> dict[str, A
     (attempt_dir / "patch.diff").write_bytes(workspace_patch(game))
     grade = grade_workspace(game, args.eval_episodes, args.test_timeout, args.keep_agent_tests)
     result = {"attempt": index, "command": command, "agent": agent, "grade": grade}
+    if args.prompt_file:
+        result["prompt"] = Path(args.prompt_file).read_text(encoding="utf-8")
     if args.keep:
         result["workspace"] = str(game)
     else:

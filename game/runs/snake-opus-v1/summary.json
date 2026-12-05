@@ -1,0 +1,25 @@
+[
+  {
+    "attempt": 0,
+    "command": "claude --model opus -p --restricted --tools \"Read,Edit,Write,Glob,Grep,Bash\" --allowedTools \"Bash(python -m pytest *)\" --permission-mode acceptEdits --permission-prompts none < C:\\Users\\steph\\Documents\\halo-private\\game\\prompts\\snake.md",
+    "agent": {
+      "exit_code": 0,
+      "seconds": 597.2
+    },
+    "grade": {
+      "base_commit": "325386ecc7807a9fd839b360837bb412d283913c",
+      "patch_lines": 1004,
+      "restored": [
+        "tests",
+        "tools"
+      ],
+      "tests": {
+        "status": "passed",
+        "passed": 77,
+        "failed": [],
+        "skipped_files": []
+      },
+      "status": "passed"
+    }
+  }
+]

@@ -1,0 +1,369 @@
+"""Throwaway copies of the game for an agent to edit, graded SWE-bench style.
+
+A workspace is the game folder at a git ref, copied outside the repository into a git repo of its
+own whose first commit is the pristine code. Reset and diff are git operations on that repo. A grade
+applies the workspace's patch to a fresh pristine copy, puts back the pristine tests/ and tools/ so
+an edit cannot change what grades it, and runs pytest there (and, if asked, tools/eval.py).
+
+    python game/tools/sandbox.py new                       # prints the workspace's game folder
+    python game/tools/sandbox.py diff  <workspace>
+    python game/tools/sandbox.py grade <workspace> --eval-episodes 20
+    python game/tools/sandbox.py reset <workspace>
+    python game/tools/sandbox.py remove <workspace>
+    python game/tools/sandbox.py run \\
+        --agent 'my-agent --cwd {workspace} --prompt-file {prompt_file}' \\
+        --prompt-file prompt.md --attempts 4 --parallel 4 --out-dir runs/try1
+
+`run` makes a workspace per attempt, runs the agent command in it, saves its log, patch and grade
+under --out-dir, then removes the workspace (--keep leaves it).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import io
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+GAME_DIR = Path(__file__).resolve().parents[1]
+GAME_NAME = GAME_DIR.name
+META = "sandbox.json"
+PRISTINE_TAG = "pristine"
+# Restored from the base before grading, so an agent cannot rewrite its own grader.
+PROTECTED = ("tests", "tools")
+# Needs pygame, which the Halo image lacks; skipped where pygame does not import.
+PYGAME_TESTS = ("tests/test_smoke.py",)
+# Caches that running the code leaves behind are not part of a patch.
+IGNORED = ("__pycache__/", "*.pyc", ".pytest_cache/", ".mypy_cache/", ".ruff_cache/", "*.egg-info/")
+GIT_ID = (
+    "-c",
+    "user.name=sandbox",
+    "-c",
+    "user.email=sandbox@localhost",
+    "-c",
+    "commit.gpgsign=false",
+)
+
+
+def _git(cwd: Path, *args: str, capture: bool = True) -> str:
+    out = subprocess.run(
+        ["git", *GIT_ID, *args], cwd=cwd, check=True, capture_output=capture, text=True
+    )
+    return out.stdout if capture else ""
+
+
+def _repo_root() -> Path:
+    return Path(_git(GAME_DIR, "rev-parse", "--show-toplevel").strip())
+
+
+def _extract(ref: str, dest: Path) -> str:
+    """Write the game folder at ``ref`` into ``dest``; return the commit it resolved to."""
+    root = _repo_root()
+    sha = _git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+    rel = GAME_DIR.relative_to(root).as_posix()
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", sha, rel], cwd=root, check=True, capture_output=True
+    ).stdout
+    dest.mkdir(parents=True, exist_ok=True)
+    prefix = rel + "/"
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        members = []
+        for member in tar.getmembers():
+            if member.name.startswith(prefix):
+                member.name = member.name[len(prefix) :]
+                members.append(member)
+        tar.extractall(dest, members=members, filter="data")
+    return sha
+
+
+def _default_root() -> Path:
+    return Path(
+        os.environ.get("DUNGEON_SANDBOX_ROOT") or Path(tempfile.gettempdir()) / "dungeon-sandbox"
+    )
+
+
+def _resolve(workspace: str) -> tuple[Path, dict[str, Any]]:
+    """Accept the workspace folder or the game folder inside it; return that folder and its meta."""
+    path = Path(workspace).resolve()
+    for game in (path, path / GAME_NAME):
+        meta = game.parent / META
+        if game.name == GAME_NAME and meta.is_file():
+            return game, json.loads(meta.read_text())
+    raise SystemExit(
+        f"{workspace} is not a sandbox workspace (no {META} beside a {GAME_NAME}/ folder)"
+    )
+
+
+def new_workspace(ref: str = "HEAD", root: Path | None = None, name: str | None = None) -> Path:
+    """Create a workspace and return its game folder, committed as the pristine state."""
+    base = (root or _default_root()) / (
+        name or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    )
+    if base.exists():
+        raise SystemExit(f"{base} already exists")
+    game = base / GAME_NAME
+    sha = _extract(ref, game)
+    _git(game, "init", "-q")
+    (game / ".git" / "info" / "exclude").write_text("\n".join(IGNORED) + "\n")
+    _git(game, "add", "-A")
+    _git(game, "commit", "-q", "-m", f"pristine {GAME_NAME} at {sha}")
+    _git(game, "tag", PRISTINE_TAG)
+    (base / META).write_text(json.dumps({"ref": ref, "commit": sha}, indent=2) + "\n")
+    return game
+
+
+def workspace_patch(game: Path) -> str:
+    """The workspace's changes against the pristine commit, new and deleted files included."""
+    _git(game, "add", "-A")
+    patch = _git(game, "diff", "--cached", "--binary", PRISTINE_TAG)
+    _git(game, "reset", "-q")
+    return patch
+
+
+def reset_workspace(game: Path) -> None:
+    _git(game, "reset", "-q", "--hard", PRISTINE_TAG)
+    _git(game, "clean", "-qfdx")
+
+
+def remove_workspace(game: Path) -> None:
+    shutil.rmtree(game.parent)
+
+
+def _pytest(copy: Path, timeout: float) -> dict[str, Any]:
+    report = copy / ".pytest-report.xml"
+    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report}"]
+    skipped = []
+    if importlib.util.find_spec("pygame") is None:
+        skipped = list(PYGAME_TESTS)
+        cmd += [f"--ignore={t}" for t in skipped]
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(["src", "tests", os.environ.get("PYTHONPATH", "")]),
+    }
+    try:
+        proc = subprocess.run(
+            cmd, cwd=copy, env=env, capture_output=True, text=True, timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "passed": 0, "failed": [], "skipped_files": skipped}
+    failed, passed = [], 0
+    if report.is_file():
+        for case in ET.parse(report).iter("testcase"):
+            test_id = f"{case.get('classname')}::{case.get('name')}"
+            if case.find("failure") is not None or case.find("error") is not None:
+                failed.append(test_id)
+            elif case.find("skipped") is None:
+                passed += 1
+    # Exit 1 is failing tests; anything else (collection error, crash) is reported with its tail.
+    status = {0: "passed", 1: "failed"}.get(proc.returncode, "error")
+    result: dict[str, Any] = {
+        "status": status,
+        "passed": passed,
+        "failed": failed,
+        "skipped_files": skipped,
+    }
+    if status != "passed":
+        result["output_tail"] = (proc.stdout + proc.stderr)[-4000:]
+    return result
+
+
+def _eval(copy: Path, episodes: int, timeout: float) -> dict[str, Any]:
+    out = copy / ".eval.json"
+    cmd = [
+        sys.executable,
+        "tools/eval.py",
+        "--bot",
+        "all",
+        "--episodes",
+        str(episodes),
+        "--out",
+        str(out),
+    ]
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(["src", os.environ.get("PYTHONPATH", "")])}
+    try:
+        proc = subprocess.run(
+            cmd, cwd=copy, env=env, capture_output=True, text=True, timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout"}
+    if proc.returncode != 0 or not out.is_file():
+        return {"status": "error", "output_tail": (proc.stdout + proc.stderr)[-4000:]}
+    return {"status": "ok", "metrics": json.loads(out.read_text())}
+
+
+def grade_workspace(
+    game: Path, eval_episodes: int = 0, timeout: float = 600.0, keep_agent_tests: bool = False
+) -> dict[str, Any]:
+    """Apply the workspace's patch to a fresh pristine copy and test it there."""
+    meta = json.loads((game.parent / META).read_text())
+    patch = workspace_patch(game)
+    result: dict[str, Any] = {"base_commit": meta["commit"], "patch_lines": patch.count("\n")}
+    with tempfile.TemporaryDirectory(prefix="dungeon-grade-") as tmp:
+        copy = Path(tmp) / GAME_NAME
+        _extract(meta["commit"], copy)
+        if patch:
+            subprocess.run(["git", "init", "-q"], cwd=copy, check=True)
+            applied = subprocess.run(
+                ["git", "apply", "--binary", "-"],
+                cwd=copy,
+                input=patch,
+                text=True,
+                capture_output=True,
+            )
+            if applied.returncode != 0:
+                return {**result, "status": "patch_failed", "output_tail": applied.stderr[-4000:]}
+        restored = [] if keep_agent_tests else list(PROTECTED)
+        if restored:
+            pristine = Path(tmp) / "pristine"
+            _extract(meta["commit"], pristine)
+            for folder in restored:
+                shutil.rmtree(copy / folder, ignore_errors=True)
+                shutil.copytree(pristine / folder, copy / folder)
+        result["restored"] = restored
+        result["tests"] = _pytest(copy, timeout)
+        if eval_episodes > 0:
+            result["eval"] = _eval(copy, eval_episodes, timeout)
+    result["status"] = result["tests"]["status"]
+    return result
+
+
+def _attempt(args: argparse.Namespace, index: int, out_dir: Path) -> dict[str, Any]:
+    attempt_dir = out_dir / f"attempt-{index:03d}"
+    attempt_dir.mkdir(parents=True, exist_ok=True)
+    game = new_workspace(
+        args.ref, args.root, name=f"{out_dir.name}-{index:03d}-{uuid.uuid4().hex[:6]}"
+    )
+    fields = {"workspace": str(game), "attempt": str(index), "out_dir": str(attempt_dir)}
+    if args.prompt_file:
+        fields["prompt_file"] = str(Path(args.prompt_file).resolve())
+    command = args.agent.format(**{k: shlex.quote(v) for k, v in fields.items()})
+    env = {**os.environ, **{f"SANDBOX_{k.upper()}": v for k, v in fields.items()}}
+    started = time.monotonic()
+    with open(attempt_dir / "agent.log", "w") as log:
+        try:
+            proc = subprocess.run(
+                command,
+                shell=True,
+                cwd=game,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=args.agent_timeout,
+            )
+            agent = {"exit_code": proc.returncode}
+        except subprocess.TimeoutExpired:
+            agent = {"exit_code": None, "timed_out": True}
+    agent["seconds"] = round(time.monotonic() - started, 1)
+    (attempt_dir / "patch.diff").write_text(workspace_patch(game))
+    grade = grade_workspace(game, args.eval_episodes, args.test_timeout, args.keep_agent_tests)
+    result = {"attempt": index, "command": command, "agent": agent, "grade": grade}
+    if args.keep:
+        result["workspace"] = str(game)
+    else:
+        remove_workspace(game)
+    (attempt_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def run_attempts(args: argparse.Namespace) -> list[dict[str, Any]]:
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=args.parallel) as pool:
+        results = list(pool.map(lambda i: _attempt(args, i, out_dir), range(args.attempts)))
+    (out_dir / "summary.json").write_text(json.dumps(results, indent=2) + "\n")
+    for r in results:
+        tests = r["grade"].get("tests", {})
+        print(
+            f"attempt {r['attempt']:3d}  agent exit {r['agent']['exit_code']}  "
+            f"{r['agent']['seconds']:7.1f}s  {r['grade']['status']:12s}  "
+            f"passed {tests.get('passed', 0):3d}  failed {len(tests.get('failed', [])):3d}  "
+            f"patch {r['grade']['patch_lines']} lines"
+        )
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("new", help="create a workspace; prints its game folder")
+    p.add_argument("--ref", default="HEAD", help="git ref of the pristine code (default HEAD)")
+    p.add_argument(
+        "--root", type=Path, help="parent folder ($DUNGEON_SANDBOX_ROOT or $TMPDIR/dungeon-sandbox)"
+    )
+    p.add_argument("--name")
+
+    for name, help_text in (
+        ("diff", "print the workspace's patch"),
+        ("reset", "put the workspace back to its pristine state"),
+        ("remove", "delete the workspace"),
+    ):
+        sub.add_parser(name, help=help_text).add_argument("workspace")
+
+    p = sub.add_parser("grade", help="test the workspace's patch on a fresh pristine copy")
+    p.add_argument("workspace")
+
+    p_run = sub.add_parser("run", help="run an agent command in fresh workspaces and grade each")
+    p_run.add_argument(
+        "--agent",
+        required=True,
+        help="shell command; {workspace} {prompt_file} {attempt} {out_dir}",
+    )
+    p_run.add_argument("--prompt-file")
+    p_run.add_argument("--attempts", type=int, default=1)
+    p_run.add_argument("--parallel", type=int, default=1)
+    p_run.add_argument("--out-dir", required=True)
+    p_run.add_argument("--agent-timeout", type=float, default=1800.0)
+    p_run.add_argument("--ref", default="HEAD")
+    p_run.add_argument("--root", type=Path)
+    p_run.add_argument("--keep", action="store_true", help="leave the workspaces in place")
+
+    for q in (p, p_run):
+        q.add_argument(
+            "--eval-episodes", type=int, default=0, help="also run tools/eval.py over N seeds"
+        )
+        q.add_argument("--test-timeout", type=float, default=600.0)
+        q.add_argument(
+            "--keep-agent-tests",
+            action="store_true",
+            help="grade with the agent's tests/ and tools/",
+        )
+
+    args = parser.parse_args()
+    if args.cmd == "new":
+        print(new_workspace(args.ref, args.root, args.name))
+    elif args.cmd == "run":
+        run_attempts(args)
+    else:
+        game, _ = _resolve(args.workspace)
+        if args.cmd == "diff":
+            sys.stdout.write(workspace_patch(game))
+        elif args.cmd == "reset":
+            reset_workspace(game)
+        elif args.cmd == "remove":
+            remove_workspace(game)
+        else:
+            result = grade_workspace(
+                game, args.eval_episodes, args.test_timeout, args.keep_agent_tests
+            )
+            print(json.dumps(result, indent=2))
+            sys.exit(0 if result["status"] == "passed" else 1)
+
+
+if __name__ == "__main__":
+    main()

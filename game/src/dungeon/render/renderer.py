@@ -205,7 +205,7 @@ class Renderer:
         flip = m.facing.x < 0.0
         white = m.id in self.effects.monster_flash
         red = m.attack_phase is AttackPhase.WINDUP and int(state.time * 20) % 2 == 0
-        if m.kind == "wolf":\n        elif m.kind == "bunny":
+        if m.kind == "wolf":
             sprite = self._wolf_frame(m).pick(flip, white, red)
             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
             if m.attack_phase is AttackPhase.ACTIVE:

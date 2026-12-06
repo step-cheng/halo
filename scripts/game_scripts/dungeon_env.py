@@ -1,9 +1,8 @@
-"""The dungeon game as a Halo SWE environment, registered as ``dungeon_swe``.
+"""The dungeon game as a Halo SWE environment, registered as ``dungeon_swe`` when this module is imported.
 
-Halo's ``swe`` tools and loop, with three additions: each episode's workspace starts as a copy of
-``game/`` at ``game_ref``; the grade restores the original ``tests/`` and ``tools/`` and runs pytest;
-each episode's diff against that copy is kept in ``trajectory.info`` (``dungeon_patch``), in the
-format ``game/tools/sandbox.py new --patch`` replays. Importing this module registers the name.
+Halo's ``swe`` tools and loop, plus: each episode's workspace starts as a copy of ``game/`` at ``game_ref``, and
+every command the agent and the grader run there is confined to it by Landlock; the grade restores the original
+``tests/`` and ``tools/`` and runs pytest; the episode's diff is kept as ``dungeon_patch`` for ``sandbox.py``.
 """
 
 import difflib
@@ -21,7 +20,9 @@ from halo.environments.episodes.episode_scoring import EpisodeGrade
 from halo.environments.episodes.messages import Trajectory
 from halo.environments.registry import register_environment
 from halo.environments.sandbox.base import SandboxSession
+from halo.environments.sandbox.local import PYTHON_INTERPRETER, LocalSubprocessSandbox
 from halo.environments.tasks.coding.swe import SweEnvironment
+from scripts.game_scripts import landlock_exec
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,8 @@ TEST_COMMAND = "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider"
 JUNIT_FILE = ".grade.xml"
 PATCH_FILE = ".grade.diff"
 SMOKE_TEST = "tests/test_smoke.py"
+
+LANDLOCK_BACKEND = "landlock"
 
 PATCH_KEY = "dungeon_patch"
 GRADE_KEY = "dungeon_grade"
@@ -158,6 +161,25 @@ def _junit_summary(xml_text: str) -> dict[str, Any]:
     return {"passed": total - skipped - len(failed), "failed": failed, "skipped": skipped}
 
 
+class LandlockSandbox(LocalSubprocessSandbox):
+    """Halo's local sandbox with every program run through ``landlock_exec``, so it reaches only its own working
+    folder: not the repo, other episodes' folders, the network or the grader's process. Needs no root."""
+
+    isolated = True
+
+    def __init__(self, **kwargs: Any):
+        super().__init__(**kwargs)
+        abi = landlock_exec.abi_version()
+        if abi < landlock_exec.REQUIRED_ABI:
+            raise RuntimeError(
+                f"the landlock sandbox needs Landlock ABI {landlock_exec.REQUIRED_ABI} and this kernel offers {abi} "
+                "(negative: Landlock is off): pass sandbox_backend='local' to run unconfined."
+            )
+
+    def _wrap_command(self, argv: list[str], workdir: str) -> list[str]:
+        return [PYTHON_INTERPRETER, "-I", "-S", landlock_exec.__file__, workdir, "--", *argv]
+
+
 class DungeonSweEnvironment(SweEnvironment):
     """Graded 1 when the episode changed the game and every original test passes on the result."""
 
@@ -168,10 +190,16 @@ class DungeonSweEnvironment(SweEnvironment):
         code_timeout: float = 60.0,
         system_prompt: str | None = None,
         hint: str = "none",
+        sandbox_backend: str | None = LANDLOCK_BACKEND,
+        sandbox_options: dict[str, Any] | None = None,
         **kwargs: Any,
     ):
         if hint not in HINTS:
             raise ValueError(f"hint must be one of {sorted(HINTS)}, got {hint!r}")
+        if sandbox_backend == LANDLOCK_BACKEND and "sandbox" not in kwargs:
+            kwargs["sandbox"] = LandlockSandbox(**(sandbox_options or {}))
+        else:
+            kwargs.update(sandbox_backend=sandbox_backend, sandbox_options=sandbox_options)
         self.game_files, self.game_commit = load_game(game_ref)
         self.grade_timeout = grade_timeout
         super().__init__(

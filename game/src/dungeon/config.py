@@ -97,7 +97,7 @@ class RoomConfig:
 @dataclass(frozen=True)
 class HeroConfig:
     hp: int = 6
-    speed: float = 150.0
+    speed: float = 120.0
     hurt_iframes: float = 0.75  # invincibility after taking damage
     body: BoxDef = BoxDef(10, 6, 0, -3)
     hurt: BoxDef = BoxDef(6, 10, 0, -6)
@@ -143,22 +143,6 @@ class HitReactionConfig:
 
 
 @dataclass(frozen=True)
-class SpiderAttackConfig:
-    close_dist: float = 100.0     # back away when hero < this far
-    far_dist: float = 200.0       # wander/hold still when hero in [close_dist, far_dist]
-    web_speed: float = 150.0      # pixels per second
-    web_radius: float = 3.0       # projectile radius
-    web_damage: int = 1
-    web_lifetime: float = 3.0     # seconds before disappearing
-    draw_time: float = 0.5        # warning / wind-up before firing
-    aim_lock: float = 0.15        # final part of draw locks aim
-    cooldown: tuple[float, float] = (2.0, 3.0)  # random wait between shots
-    initial_cooldown: tuple[float, float] = (2.0, 3.0)  # at spawn
-    bow_offset: tuple[float, float] = (0.0, -10.0)  # web origin relative to position
-    max_range: float = 300.0      # stop shooting beyond this range
-
-
-@dataclass(frozen=True)
 class WolfAttackConfig:
     trigger_range: float = 26.0  # centre-to-centre distance that starts the attack
     windup: float = 0.35
@@ -182,12 +166,12 @@ class TrollAttackConfig:
     arrow_damage: int = 1
     arrow_lifetime: float = 3.0
     arrow_radius: float = 2.0
-    cooldown: tuple[float, float] = (0.9, 1.25)  # uniform random after firing (halved)
-    initial_cooldown: tuple[float, float] = (0.25, 1.25)  # uniform random at spawn (halved)
+    cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
+    initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
 
 
-AttackConfig = WolfAttackConfig | TrollAttackConfig | SpiderAttackConfig
+AttackConfig = WolfAttackConfig | TrollAttackConfig
 
 
 @dataclass(frozen=True)
@@ -208,7 +192,7 @@ class MonsterConfig:
 WOLF = MonsterConfig(
     kind="wolf",
     hp=4,
-    speed=127.0,
+    speed=95.0,
     body=BoxDef(14, 7, 0, -3.5),
     hurt=BoxDef(16, 10, 0, -5),
     sprite_size=(20, 14),
@@ -274,50 +258,6 @@ TROLL = MonsterConfig(
     attack=TrollAttackConfig(),
 )
 
-SPIDER = MonsterConfig(
-    kind="spider",
-    hp=3,
-    speed=70.0,
-    body=BoxDef(14, 7, 0, -3.5),
-    hurt=BoxDef(16, 12, 0, -5),
-    sprite_size=(14, 10),
-    behaviour=BehaviourTable(
-        bands=(
-            DistanceBand(
-                "close",
-                0.0,
-                100.0,
-                (
-                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
-                    IntentOption(IntentKind.WANDER, 15),
-                    IntentOption(IntentKind.STOP, 15),
-                ),
-            ),
-            DistanceBand(
-                "preferred",
-                100.0,
-                200.0,
-                (
-                    IntentOption(IntentKind.WANDER, 40),
-                    IntentOption(IntentKind.STOP, 40),
-                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
-                ),
-            ),
-            DistanceBand(
-                "far",
-                200.0,
-                float("inf"),
-                (
-                    IntentOption(IntentKind.WANDER, 60),
-                    IntentOption(IntentKind.STOP, 25),
-                    IntentOption(IntentKind.DRIFT_TOWARD, 15),
-                ),
-            ),
-        )
-    ),
-    attack=SpiderAttackConfig(),
-)
-
 
 @dataclass(frozen=True)
 class FeelConfig:
@@ -359,8 +299,8 @@ class GameConfig:
     roll: RollConfig = field(default_factory=RollConfig)
     steering: SteeringConfig = field(default_factory=SteeringConfig)
     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 4), SpawnGroup("troll", 3), SpawnGroup("spider", 2))
+    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
     eval: EvalConfig = field(default_factory=EvalConfig)
     feel: FeelConfig = field(default_factory=FeelConfig)
 

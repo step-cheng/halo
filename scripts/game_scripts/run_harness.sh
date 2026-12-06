@@ -10,6 +10,7 @@
 #   MAX_TURNS  default 20, the training config's max_turns
 #   EFFORT     reasoning_effort sent to the model (default high; empty sends none, for a template with no such level)
 #   HINT       extra system-prompt help: none (default), readme (read README.md first) or guide (how to add a monster)
+#   SANDBOX    where the model's commands run: landlock (default, confined to the episode's folder) or local (unconfined)
 # Then, on the laptop: python game/tools/sandbox.py try game/runs/<run>/<prompt>-s<N>   (plays it, then cleans up)
 PROMPT=${PROMPT:-easy/easy0}
 set -euo pipefail
@@ -21,6 +22,7 @@ run=${RUN:-$PROMPT}
 effort=${EFFORT-high}
 env_kwargs="{\"hint\": \"${HINT:-none}\""
 [ -z "$effort" ] || env_kwargs+=", \"reasoning_effort\": \"$effort\""
+[ -z "${SANDBOX:-}" ] || env_kwargs+=", \"sandbox_backend\": \"$SANDBOX\""
 env_kwargs+="}"
 
 case "${1:-claude}" in

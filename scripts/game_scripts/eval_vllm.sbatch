@@ -49,15 +49,21 @@ done
 curl -sf "localhost:$PORT/health" >/dev/null || { echo "vLLM not healthy after 30 min; see $VLLM_LOG" >&2; exit 1; }
 echo "vLLM up at $(date +%T)"
 
+# The model's commands run under Landlock (dungeon_env's default sandbox; SANDBOX=local turns it off), which keeps them
+# inside their episode's folder. The mounts are a second wall: the repo is read-only and only game/runs (where results
+# go) is writable. --contain gives the eval its own empty home, /tmp and /var/tmp inside $work instead of the real home
+# and the node's /tmp; --cleanenv keeps the submitting shell's variables (cache paths, tokens) out. datasets caches the
+# prompt file under HF_HOME.
 harness() {  # PROMPT RUN MAX_TURNS HINT
     echo "=== $2: $1 (max_turns $3, hint $4) from $(date +%T)"
-    apptainer exec \
-        --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 \
+    local work
+    work=$(mktemp -d "/tmp/halo-eval-$SLURM_JOB_ID-XXXXXX") || return 1
+    apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
+        --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env HF_HOME=/tmp/hf \
         --env PROMPT="$1" --env RUN="$2" --env MAX_TURNS="$3" --env HINT="$4" --env EFFORT="$EFFORT" \
-        --bind /nfshomes/scheng03:/nfshomes/scheng03 \
-        --bind "$ROOT/halo-private:/workspace" \
-        --bind /fs/nexus-projects/cot_monitor:/fs/nexus-projects/cot_monitor \
-        --bind /fs/nexus-scratch/scheng03:/fs/nexus-scratch/scheng03 \
+        --env SANDBOX="${SANDBOX:-}" \
+        --bind "$ROOT/halo-private:/workspace:ro" \
+        --bind "$ROOT/halo-private/game/runs:/workspace/game/runs" \
         --pwd /workspace \
         /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
         bash scripts/game_scripts/run_harness.sh vllm "http://localhost:$PORT/v1" "$MODEL" --max_workers "$MAX_WORKERS" \

@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from dungeon.sim.ai.brain import Brain
-from dungeon.sim.ai.spider import SpiderBrain
 from dungeon.sim.ai.troll import TrollBrain
 from dungeon.sim.ai.wolf import WolfBrain
 
@@ -14,7 +13,6 @@ BRAINS: Mapping[str, Brain] = MappingProxyType(
     {
         "wolf": WolfBrain(),
         "troll": TrollBrain(),
-        "spider": SpiderBrain(),
     }
 )
 

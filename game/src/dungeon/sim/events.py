@@ -1,4 +1,4 @@
-"""Typed events emitted by World.step for the renderer, bots, metrics and (later) sound."""
+"""Typed events emitted by ``World.step`` for the renderer, bots, metrics and (later) sound."""
 
 from __future__ import annotations
 
@@ -76,15 +76,6 @@ class ArrowFired(Event):
 
 
 @dataclass(frozen=True, slots=True)
-class ProjectileFired(Event):
-    """A monster fired a projectile (web, arrow, bullet)."""
-    monster_id: int
-    projectile_id: int
-    pos: Vec2
-    direction: Vec2
-
-
-@dataclass(frozen=True, slots=True)
 class BiteLanded(Event):
     monster_id: int
     pos: Vec2
@@ -93,6 +84,7 @@ class BiteLanded(Event):
 @dataclass(frozen=True, slots=True)
 class ProjectileHitWall(Event):
     """A projectile was destroyed by a wall or pillar (the renderer spawns a puff)."""
+
     projectile_id: int
     kind: str
     pos: Vec2

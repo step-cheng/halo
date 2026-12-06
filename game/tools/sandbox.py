@@ -51,6 +51,8 @@ META = "sandbox.json"
 PRISTINE_TAG = "pristine"
 # Restored from the base before grading, so an agent cannot rewrite its own grader.
 PROTECTED = ("tests", "tools")
+# Prompts and past runs (patches that solve the prompts) stay out of the agent's copy.
+NOT_IN_WORKSPACE = ("prompts", "runs")
 # Needs pygame, which the Halo image lacks; skipped where pygame does not import.
 PYGAME_TESTS = ("tests/test_smoke.py",)
 # Caches that running the code leaves behind are not part of a patch.
@@ -117,7 +119,8 @@ def _extract(ref: str, dest: Path) -> str:
         for member in tar.getmembers():
             if member.name.startswith(prefix):
                 member.name = member.name[len(prefix) :]
-                members.append(member)
+                if member.name.split("/")[0] not in NOT_IN_WORKSPACE:
+                    members.append(member)
         tar.extractall(dest, members=members, filter="data")
     return sha
 

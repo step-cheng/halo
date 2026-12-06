@@ -44,8 +44,9 @@ src/dungeon/
       troll.py           troll brain + attack state machine
     room.py              room layout, walls, pillars, spawn placement
     events.py            Event types emitted by step()
-  render/                pygame only
-    sprites.py           pixel-art grids + palettes -> Surfaces (+ flipped/flash variants)
+  render/                pygame, except sprite_art.py
+    sprite_art.py        pixel-art grids + palettes + SPRITES table, no pygame
+    sprites.py           SPRITES -> Surfaces (+ flipped/flash variants)
     renderer.py          draws GameState; camera shake/kick; HUD; debug boxes
     effects.py           visual-only effects driven by sim Events
   app.py                 pygame window, fixed-timestep loop, screens, input mapping
@@ -227,7 +228,7 @@ Default sizes (sprite size for reference):
 
 ## Art (original pixel art generated in code)
 
-- Define sprites in `render/sprites.py` as lists of equal-length strings plus a palette dict (char → RGBA; `.` = transparent). Validate at load time: rectangular grid, every char in the palette. Build `pygame.Surface`s once at startup and precompute horizontally flipped, white-flash and red-tint variants.
+- Define sprites in `render/sprite_art.py` (no pygame) as lists of equal-length strings plus a palette dict (char → RGBA; `.` = transparent), listed in its `SPRITES` table; `render/sprites.py` builds them into Surfaces. Validate at load time: rectangular grid, every char in the palette. Build `pygame.Surface`s once at startup and precompute horizontally flipped, white-flash and red-tint variants.
 - Readable silhouettes: a 1-px dark outline on characters.
 - **Sprites:**
   - **Hero:** a 16 × 16 stick figure (round head, line body and limbs), light colour on the dark floor. Idle, 4 walk frames, and 3 roll frames (curled ball rotating).

@@ -1,8 +1,7 @@
-"""Original pixel art, defined as character grids plus palettes, built into Surfaces.
+"""Pygame Surfaces for the pixel art in ``sprite_art``: frames, flipped and tinted variants.
 
-Each grid is a list of equal-length strings; ``.`` is transparent and every other
-character must be in the sprite's palette. Characters get a 1-px dark outline
-added automatically at load time. Every sprite is validated when it is built.
+The grids, palettes and the table of sprites the game draws live in ``sprite_art`` (no pygame);
+this module turns them into Surfaces once, at startup.
 """
 
 from __future__ import annotations
@@ -12,380 +11,30 @@ from dataclasses import dataclass
 
 import pygame
 
-RGBA = tuple[int, int, int, int]
-Grid = tuple[str, ...]
-
-OUTLINE: RGBA = (14, 12, 20, 255)
-FLASH_WHITE: RGBA = (255, 255, 255, 255)
-TELEGRAPH_RED: RGBA = (235, 40, 40, 255)
-
-
-def _mirror(grid: Grid) -> Grid:
-    return tuple(row[::-1] for row in grid)
-
-
-# --------------------------------------------------------------------- hero
-HERO_PALETTE: dict[str, RGBA] = {
-    "w": (226, 228, 222, 255),  # body
-    "h": (244, 238, 222, 255),  # head
-    "s": (150, 156, 170, 255),  # shading
-}
-
-_HERO_TOP: Grid = (
-    "................",
-    "......hhhh......",
-    ".....hhhhhh.....",
-    ".....hhhhhh.....",
-    ".....hhhhhh.....",
-    "......hhhh......",
-    ".......ww.......",
-    ".....wwwwww.....",
-    "....w..ww..w....",
-    "...w...ww...w...",
-    ".......ww.......",
+from dungeon.render.sprite_art import (
+    FLASH_WHITE,
+    GUN_PIVOT,
+    RGBA,
+    SPRITES,
+    TELEGRAPH_RED,
+    TRANSPARENT,
+    Grid,
+    grid_pixels,
 )
 
-HERO_IDLE: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".....ww..ww.....",
-    ".....w....w.....",
-    "....ww....ww....",
-    "................",
-)
-
-_HERO_STRIDE: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".....ww..ww.....",
-    "....ww....ww....",
-    "...ww......ww...",
-    "................",
-)
-
-_HERO_PASS: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".......ww.w.....",
-    ".......w...w....",
-    "......ww..ww....",
-    "................",
-)
-
-HERO_WALK: tuple[Grid, ...] = (_HERO_STRIDE, _HERO_PASS, _HERO_STRIDE, _mirror(_HERO_PASS))
-
-_BALL_ROWS = (
-    "................",
-    "................",
-    "................",
-    "................",
-    "......wwww......",
-    "....wwwwwwww....",
-    "...wwwwwwwwww...",
-    "...wwwwwwwwww...",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "...wwwwwwwwww...",
-    "...wwwwwwwwww...",
-    "....wwwwwwww....",
-    "......wwww......",
-)
-
-
-def _ball(marks: list[tuple[int, int, str]]) -> Grid:
-    rows = [list(r) for r in _BALL_ROWS]
-    for x, y, ch in marks:
-        rows[y][x] = ch
-    return tuple("".join(r) for r in rows)
-
-
-HERO_ROLL: tuple[Grid, ...] = (
-    _ball([(x, 9, "s") for x in range(3, 13)] + [(6, 6, "h"), (7, 6, "h"), (6, 7, "h")]),
-    _ball([(4 + i, 13 - i, "s") for i in range(8)] + [(10, 7, "h"), (11, 8, "h"), (10, 8, "h")]),
-    _ball([(7, y, "s") for y in range(5, 15)] + [(9, 11, "h"), (10, 11, "h"), (9, 12, "h")]),
-)
-
-# ---------------------------------------------------------------------- gun
-GUN_PALETTE: dict[str, RGBA] = {
-    "g": (120, 128, 146, 255),
-    "d": (70, 74, 88, 255),
-    "l": (180, 188, 204, 255),
-}
-
-GUN: Grid = (
-    "lllllllll",
-    "gggggggdd",
-    "ggd......",
-    "gd.......",
-)
-GUN_PIVOT = (1, 2)  # pixel in the gun grid that sits on the hand
-
-# --------------------------------------------------------------------- wolf
-WOLF_PALETTE: dict[str, RGBA] = {
-    "g": (128, 134, 146, 255),  # fur
-    "d": (88, 92, 104, 255),  # darker fur
-    "l": (170, 176, 186, 255),  # light fur
-    "e": (238, 206, 90, 255),  # eye
-    "t": (245, 245, 240, 255),  # teeth
-}
-
-_WOLF_TOP: Grid = (
-    "....................",
-    "..............d.d...",
-    ".............ggggg..",
-    "..d..........gggeg..",
-    "...d.........gggggg.",
-    "....gllllllllgggg...",
-    "....ggggggggggggg...",
-    "....dggggggggggd....",
-    ".....dddddddddd.....",
-)
-
-WOLF_RUN: tuple[Grid, ...] = (
-    (
-        *_WOLF_TOP,
-        "....dd......dd......",
-        "...dd........dd.....",
-        "..dd..........dd....",
-        "....................",
-        "....................",
-    ),
-    (
-        *_WOLF_TOP,
-        ".....dd....dd.......",
-        ".....dd....dd.......",
-        ".....dd....dd.......",
-        "....................",
-        "....................",
-    ),
-)
-
-WOLF_CROUCH: Grid = (
-    "....................",
-    "....................",
-    "....................",
-    "..............d.d...",
-    ".d...........ggggg..",
-    "..dd.........gggeg..",
-    "....gllllllllgggggg.",
-    "....ggggggggggggg...",
-    "....dggggggggggd....",
-    ".....dddddddddd.....",
-    "....ddd.....ddd.....",
-    "....................",
-    "....................",
-    "....................",
-)
-
-WOLF_BITE: Grid = (
-    "....................",
-    "..............d.d...",
-    ".............ggggg..",
-    "..d..........gggegg.",
-    "...d.........ggggggg",
-    "....gllllllllggg.t.t",
-    "....gggggggggggg....",
-    "....dggggggggggggggg",
-    ".....dddddddddd.t.t.",
-    "...dd........dd.....",
-    "..dd...........dd...",
-    "....................",
-    "....................",
-    "....................",
-)
-
-# -------------------------------------------------------------------- troll
-TROLL_PALETTE: dict[str, RGBA] = {
-    "g": (84, 132, 72, 255),  # skin
-    "d": (54, 92, 48, 255),  # dark skin
-    "l": (124, 170, 100, 255),  # highlight
-    "e": (240, 222, 120, 255),  # eye
-    "c": (104, 72, 46, 255),  # loincloth
-    "b": (138, 92, 44, 255),  # bow wood
-    "s": (214, 208, 190, 255),  # bow string
-    "a": (160, 160, 168, 255),  # arrow head
-}
-
-_TROLL_HEAD: Grid = (
-    "........................",
-    "........................",
-    "..........gggg..........",
-    ".........gggggg.........",
-    "........gglggegg........",
-    "........gggggggg........",
-    ".........gddddg.........",
-    "..........gggg..........",
-)
-
-_TROLL_BODY: Grid = (
-    ".......lllllllll........",
-    "......gggggggggggg......",
-    ".....gggggggggggggg.....",
-    ".....gggggggggggggg.....",
-    "....ggg.ggggggggg.gg....",
-    "....gg..ggggggggg..gg...",
-    "....gg..ggggggggg..gg...",
-    "....dd..ccccccccc..dd...",
-    ".........ccccccc........",
-)
-
-
-def _with_bow(grid: Grid, bow: list[tuple[int, int, str]]) -> Grid:
-    rows = [list(r) for r in grid]
-    for x, y, ch in bow:
-        rows[y][x] = ch
-    return tuple("".join(r) for r in rows)
-
-
-def _bow_at_side(top: int) -> list[tuple[int, int, str]]:
-    """A vertical bow held low on the right side, starting at row ``top``."""
-    marks = [(20, top, "b"), (21, top + 1, "b")]
-    marks += [(21, y, "b") for y in range(top + 2, top + 8)]
-    marks += [(20, top + 9, "b"), (21, top + 8, "b")]
-    marks += [(20, y, "s") for y in range(top + 1, top + 9)]
-    return marks
-
-
-_TROLL_LEGS_A: Grid = (
-    "........ggg...ggg.......",
-    "........ggg...ggg.......",
-    ".......ggg.....ggg......",
-    ".......dd.......dd......",
-    "........................",
-    "........................",
-    "........................",
-)
-
-_TROLL_LEGS_B: Grid = (
-    ".........ggg.ggg........",
-    ".........ggg.ggg........",
-    ".........ggg.ggg........",
-    ".........dd...dd........",
-    "........................",
-    "........................",
-    "........................",
-)
-
-TROLL_WALK: tuple[Grid, ...] = (
-    _with_bow((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_A), _bow_at_side(10)),
-    _with_bow((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_B), _bow_at_side(10)),
-)
-
-_TROLL_ARMS_UP: Grid = (
-    ".......lllllllll........",
-    "......gggggggggggggggg..",
-    ".....gggggggggggggggg...",
-    ".....gggggggggggggg.....",
-    "....ggg.ggggggggg.......",
-    "....gg..ggggggggg.......",
-    "....gg..ggggggggg.......",
-    "....dd..ccccccccc.......",
-    ".........ccccccc........",
-)
-
-
-def _bow_raised() -> list[tuple[int, int, str]]:
-    marks = [(21, 4, "b"), (22, 5, "b")]
-    marks += [(22, y, "b") for y in range(6, 12)]
-    marks += [(21, 13, "b"), (22, 12, "b")]
-    marks += [(21, y, "s") for y in range(5, 13)]
-    return marks
-
-
-def _bow_drawn() -> list[tuple[int, int, str]]:
-    marks = [(21, 4, "b"), (22, 5, "b")]
-    marks += [(22, y, "b") for y in range(6, 12)]
-    marks += [(21, 13, "b"), (22, 12, "b")]
-    marks += [(20, 5, "s"), (19, 6, "s"), (18, 7, "s"), (17, 8, "s")]
-    marks += [(18, 9, "s"), (19, 10, "s"), (20, 11, "s"), (21, 12, "s")]
-    marks += [(x, 8, "c") for x in range(17, 23)] + [(23, 8, "a")]
-    return marks
-
-
-TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
-TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
-
-# -------------------------------------------------------------- projectiles
-BULLET_PALETTE: dict[str, RGBA] = {
-    "y": (255, 222, 64, 255),
-    "w": (255, 255, 236, 255),
-}
-BULLET: Grid = (".y.", "ywy", ".y.")
-
-ARROW_PALETTE: dict[str, RGBA] = {
-    "b": (142, 96, 52, 255),
-    "h": (176, 180, 190, 255),
-    "f": (214, 208, 196, 255),
-}
-ARROW: Grid = (
-    "f......h.",
-    "fbbbbbbhh",
-    "f......h.",
-)
-
-# ------------------------------------------------------------------- torch
-TORCH_PALETTE: dict[str, RGBA] = {
-    "y": (255, 230, 120, 255),
-    "o": (250, 150, 40, 255),
-    "r": (200, 90, 30, 255),
-    "b": (90, 60, 40, 255),
-}
-TORCH: tuple[Grid, ...] = (
-    ("..y..", ".yoy.", ".ooo.", "..r..", ".bbb.", "..b..", "..b.."),
-    (".y...", ".yo..", ".oor.", "..r..", ".bbb.", "..b..", "..b.."),
-    ("...y.", "..oy.", ".roo.", "..r..", ".bbb.", "..b..", "..b.."),
-)
-
-# --------------------------------------------------------------- crosshair
-CROSSHAIR_PALETTE: dict[str, RGBA] = {"w": (240, 240, 240, 255), "k": (20, 20, 24, 255)}
-CROSSHAIR: Grid = (
-    "..kwk..",
-    "..kwk..",
-    "kk...kk",
-    "ww...ww",
-    "kk...kk",
-    "..kwk..",
-    "..kwk..",
-)
-
-
-# ------------------------------------------------------------------ building
-def validate(grid: Grid, palette: dict[str, RGBA], name: str) -> None:
-    """Raise ValueError unless the grid is rectangular and uses only palette chars."""
-    if not grid:
-        raise ValueError(f"sprite {name!r} is empty")
-    width = len(grid[0])
-    for y, row in enumerate(grid):
-        if len(row) != width:
-            raise ValueError(f"sprite {name!r} row {y} has width {len(row)}, expected {width}")
-        for ch in row:
-            if ch != "." and ch not in palette:
-                raise ValueError(f"sprite {name!r} uses {ch!r}, which is not in its palette")
+__all__ = ["TELEGRAPH_RED", "FrameVariants", "SpriteBank", "grid_to_surface"]
 
 
 def grid_to_surface(
     grid: Grid, palette: dict[str, RGBA], name: str, outline: bool = False
 ) -> pygame.Surface:
-    """Validate a grid and build a per-pixel-alpha Surface, optionally outlined."""
-    validate(grid, palette, name)
-    h, w = len(grid), len(grid[0])
-    surf = pygame.Surface((w, h), pygame.SRCALPHA)
-    for y, row in enumerate(grid):
-        for x, ch in enumerate(row):
-            if ch != ".":
-                surf.set_at((x, y), palette[ch])
-    if outline:
-        for y, row in enumerate(grid):
-            for x, ch in enumerate(row):
-                if ch != ".":
-                    continue
-                neighbours = ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
-                if any(
-                    0 <= nx < w and 0 <= ny < h and grid[ny][nx] != "." for nx, ny in neighbours
-                ):
-                    surf.set_at((x, y), OUTLINE)
+    """Validate a grid and build a per-pixel-alpha Surface of its ``grid_pixels``."""
+    pixels = grid_pixels(grid, palette, name, outline)
+    surf = pygame.Surface((len(grid[0]), len(grid)), pygame.SRCALPHA)
+    for y, row in enumerate(pixels):
+        for x, color in enumerate(row):
+            if color != TRANSPARENT:
+                surf.set_at((x, y), color)
     return surf
 
 
@@ -437,12 +86,18 @@ def _variants(surf: pygame.Surface) -> FrameVariants:
     )
 
 
-def _anim(
-    grids: tuple[Grid, ...], palette: dict[str, RGBA], name: str, outline: bool = True
-) -> tuple[FrameVariants, ...]:
+def _surfaces(name: str) -> tuple[pygame.Surface, ...]:
+    """One Surface per frame of ``SPRITES[name]``."""
+    spec = SPRITES[name]
     return tuple(
-        _variants(grid_to_surface(g, palette, f"{name}[{i}]", outline)) for i, g in enumerate(grids)
+        grid_to_surface(g, spec.palette, f"{name}[{i}]", spec.outline)
+        for i, g in enumerate(spec.frames)
     )
+
+
+def _anim(name: str) -> tuple[FrameVariants, ...]:
+    """``_surfaces`` with each frame's flipped and tinted variants."""
+    return tuple(_variants(surf) for surf in _surfaces(name))
 
 
 class SpriteBank:
@@ -451,24 +106,21 @@ class SpriteBank:
     ROTATION_BUCKETS = 32
 
     def __init__(self) -> None:
-        self.hero_idle = _anim((HERO_IDLE,), HERO_PALETTE, "hero_idle")[0]
-        self.hero_walk = _anim(HERO_WALK, HERO_PALETTE, "hero_walk")
-        self.hero_roll = _anim(HERO_ROLL, HERO_PALETTE, "hero_roll")
-        self.wolf_run = _anim(WOLF_RUN, WOLF_PALETTE, "wolf_run")
-        self.wolf_crouch = _anim((WOLF_CROUCH,), WOLF_PALETTE, "wolf_crouch")[0]
-        self.wolf_bite = _anim((WOLF_BITE,), WOLF_PALETTE, "wolf_bite")[0]
-        self.troll_walk = _anim(TROLL_WALK, TROLL_PALETTE, "troll_walk")
-        self.troll_raised = _anim((TROLL_BOW_RAISED,), TROLL_PALETTE, "troll_raised")[0]
-        self.troll_drawn = _anim((TROLL_BOW_DRAWN,), TROLL_PALETTE, "troll_drawn")[0]
-        self.bullet = grid_to_surface(BULLET, BULLET_PALETTE, "bullet")
-        self.torch = tuple(
-            grid_to_surface(g, TORCH_PALETTE, f"torch[{i}]") for i, g in enumerate(TORCH)
-        )
-        self.crosshair = grid_to_surface(CROSSHAIR, CROSSHAIR_PALETTE, "crosshair")
-        gun = grid_to_surface(GUN, GUN_PALETTE, "gun", outline=True)
-        self._gun_right = _pivot_centered(gun, GUN_PIVOT)
+        self.hero_idle = _anim("hero_idle")[0]
+        self.hero_walk = _anim("hero_walk")
+        self.hero_roll = _anim("hero_roll")
+        self.wolf_run = _anim("wolf_run")
+        self.wolf_crouch = _anim("wolf_crouch")[0]
+        self.wolf_bite = _anim("wolf_bite")[0]
+        self.troll_walk = _anim("troll_walk")
+        self.troll_raised = _anim("troll_raised")[0]
+        self.troll_drawn = _anim("troll_drawn")[0]
+        self.bullet = _surfaces("bullet")[0]
+        self.torch = _surfaces("torch")
+        self.crosshair = _surfaces("crosshair")[0]
+        self._gun_right = _pivot_centered(_surfaces("gun")[0], GUN_PIVOT)
         self._gun_left = pygame.transform.flip(self._gun_right, False, True)
-        arrow = grid_to_surface(ARROW, ARROW_PALETTE, "arrow")
+        arrow = _surfaces("arrow")[0]
         self._arrow_rot = tuple(
             pygame.transform.rotate(arrow, -self._bucket_angle(i))
             for i in range(self.ROTATION_BUCKETS)

@@ -144,8 +144,9 @@ src/dungeon/
       behaviours.py  weighted intent tables, steering, separation, wall sliding
       wolf.py      MOVE -> WINDUP -> LUNGE -> RECOVER
       troll.py     MOVE -> DRAW -> MOVE
-  render/          pygame only; reads GameState + events, never mutates them
-    sprites.py     pixel-art grids + palettes -> Surfaces (+ flipped/white/red variants)
+  render/          reads GameState + events, never mutates them
+    sprite_art.py  pixel-art grids + palettes, SPRITES table, grid_pixels (no pygame)
+    sprites.py     SPRITES -> pygame Surfaces (+ flipped/white/red variants)
     renderer.py    floor, y-sorted characters and pillars, projectiles, vignette, HUD, debug
     effects.py     shake, kick, muzzle flash, hit flashes, particles (own RNG)
   app.py           window, fixed-timestep accumulator, screens, input mapping
@@ -153,6 +154,7 @@ src/dungeon/
   evaluation.py    run_episode, summarize, config overrides (used by tools/eval.py)
   bots/            base helpers + RandomBot, BasicBot, SkilledBot
 tools/eval.py      CLI for multi-process evaluation
+tools/render_sprite.py  a SPRITES entry -> PNG, no pygame (`--list` to see them)
 ```
 
 **One step** (`World.step`, fixed `dt = 1/60`):
@@ -220,8 +222,10 @@ Example: a **bat** that zig-zags in and dives.
    emit `AttackTelegraphStarted`. For a melee hit, call `combat.melee_hit` in
    `after_move`; for a projectile, append a `Projectile` like `troll._fire_arrow`.
 3. **Register** it in `sim/ai/registry.py`: `"bat": BatBrain()`.
-4. **Art** (optional but expected): add grids and a palette in `render/sprites.py`, build
-   them in `SpriteBank`, and add a branch in `Renderer._draw_monster`.
+4. **Art** (optional but expected): add grids and a palette in `render/sprite_art.py` and a
+   `SPRITES` entry per animation (frames, palette, outline), build each entry in `SpriteBank`
+   (`self.bat_fly = _anim("bat_fly")`), and add a branch in `Renderer._draw_monster`.
+   Check the drawing with `python tools/render_sprite.py bat_fly`.
 5. **Tests**: copy `tests/test_wolf.py` for state timings. The invariant tests and
    `tools/eval.py` cover the new type automatically (damage by monster type is keyed by
    `kind`).

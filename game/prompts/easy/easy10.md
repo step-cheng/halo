@@ -1,0 +1,1 @@
+Add one more wolf to the starting wave, so the room starts with four wolves and three trolls.

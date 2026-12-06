@@ -1,0 +1,1 @@
+Make the trolls' arrows travel faster, about one and a half times their current speed, so they are harder to dodge.

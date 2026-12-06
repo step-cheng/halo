@@ -1,0 +1,1 @@
+Make the hero walk faster, about a quarter faster than now. The dodge roll should still cover more ground than walking does.

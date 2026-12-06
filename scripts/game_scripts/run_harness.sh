@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ "${HALO_IN_CONTAINER:-}" = 1 ] || { echo "run inside the Halo image (enter_halo.sh)" >&2; exit 1; }
 
-max_turns=40  # keep equal to the training config's max_turns
+max_turns=20  # keep equal to the training config's max_turns
 
 case "${1:-claude}" in
 claude)
@@ -20,6 +20,8 @@ claude)
     ;;
 vllm)
     base_url=${2:?give the server url, e.g. http://localhost:8000/v1}
+    base_url=${base_url%/}
+    [[ $base_url == */v1 ]] || base_url=$base_url/v1  # the OpenAI client appends only /chat/completions
     model=${3:?give the served model name}
     python scripts/game_scripts/eval_dungeon.py \
         --prompts game/prompts/snake.md \

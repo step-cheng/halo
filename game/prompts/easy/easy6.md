@@ -1,0 +1,1 @@
+Change the trolls' skin from green to blue. Keep the shading (darker and lighter areas) and leave the bow, arrow, eyes and loincloth as they are.

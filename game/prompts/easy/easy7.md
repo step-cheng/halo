@@ -1,0 +1,1 @@
+Make the hero's bullets blue instead of yellow, with a light blue centre. Only the bullets should change colour.

@@ -1,0 +1,1 @@
+When a wolf attacks, it should leap further toward the hero, about one and a half times the distance it covers now. Keep the wind-up before the leap the same.

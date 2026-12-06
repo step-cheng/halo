@@ -1,0 +1,1 @@
+Make the wolves slower. They should move at roughly two thirds of their current speed, so the hero can outrun them more easily.

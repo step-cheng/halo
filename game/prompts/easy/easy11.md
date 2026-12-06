@@ -1,0 +1,1 @@
+Give the wolves a longer wind-up before they lunge, about twice as long as now, so the player has more time to react to the red warning.

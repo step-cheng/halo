@@ -1,0 +1,1 @@
+Recolour the wolves so they have reddish-brown fur instead of grey. Keep their eyes and teeth the same colour, and keep the shading, with darker and lighter fur where it is now.

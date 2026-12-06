@@ -1,0 +1,1 @@
+Make the trolls tougher: each troll should take two more hits to kill than it does now.

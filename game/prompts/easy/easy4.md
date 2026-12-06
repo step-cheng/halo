@@ -1,0 +1,1 @@
+Make the trolls shoot more often. The pause between one troll's shots should be roughly half as long as it is now.

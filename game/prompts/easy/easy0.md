@@ -1,0 +1,1 @@
+Make the wolves move noticeably faster, about a third faster than they do now. Their attack should work the same as before.

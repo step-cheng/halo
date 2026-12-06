@@ -6,6 +6,9 @@ Run inside the Halo image from the repo root. Every eval_env.py flag passes thro
                       of --dataset
   --patch_dir DIR     after the eval, write DIR/<id>-s<sample>/patch.diff and result.json for
                       every episode, for ``game/tools/sandbox.py new --patch ... --ref <base_commit>``
+  --request_timeout S seconds one model turn may take (default 600; eval_env.py has no flag for it and
+                      uses 180 without a --training_config, which cuts long reasoning turns of a dense
+                      model under load)
 
     python scripts/game_scripts/eval_dungeon.py --prompts game/prompts/snake.md \\
         --base_url http://localhost:8000/v1 --model meta-models/Muse-Glimmer-30B \\
@@ -20,6 +23,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from halo.entrypoints import eval_contract
 from scripts.environments.inference import eval_env
 from scripts.game_scripts.dungeon_env import BASE_COMMIT_KEY, ENV_NAME, GRADE_KEY, PATCH_KEY
 
@@ -69,7 +73,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--prompts", nargs="+")
     parser.add_argument("--patch_dir", type=Path)
+    parser.add_argument("--request_timeout", type=float, default=600.0)
     ours, rest = parser.parse_known_args()
+    eval_contract.REQUEST_TIMEOUT_SECONDS = ours.request_timeout  # read when the rollout config is built
 
     with tempfile.TemporaryDirectory() as tmp:
         if ours.prompts:

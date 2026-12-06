@@ -1,0 +1,543 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,20 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class RedSnakeAttackConfig:
++    trigger_range: float = 40.0
++    windup: float = 0.5
++    fly_up_time: float = 0.3
++    fireball_speed: float = 180.0
++    fireball_damage: int = 4
++    fireball_radius: float = 12.0
++    fireball_lifetime: float = 2.0
++    cooldown: float = 2.0
++    recover: float = 0.5
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | RedSnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -257,6 +270,33 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++REDSNAKE = MonsterConfig(
++    kind="red_snake",
++    hp=5,
++    speed=70.0,
++    body=BoxDef(12, 8, 0, -2),
++    hurt=BoxDef(14, 12, 0, -4),
++    sprite_size=(16, 14),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 50, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.5, 1.0)),
++                ),
++            ),
++        )
++    ),
++    attack=RedSnakeAttackConfig(),
++)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | RedSnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -299,8 +339,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, REDSNAKE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("red_snake", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+@@ -312,4 +352,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -13,6 +13,7 @@
+ from dungeon.geometry import AABB, Vec2
+ from dungeon.render.effects import Effects
+ from dungeon.render.sprites import TELEGRAPH_RED, FrameVariants, SpriteBank
++from dungeon.sim.ai.red_snake import red_snake_attack_config
+ from dungeon.sim.ai.troll import bow_position, troll_attack_config
+ from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
+ from dungeon.sim.combat import hero_hurtbox, monster_hurtbox
+@@ -210,9 +211,74 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "red_snake":
++            # Draw red snake based on attack phase
++            a = red_snake_attack_config(self.cfg.monster(m.kind))
++            if m.attack_phase is AttackPhase.WINDUP:
++                # During windup, show the snake coiling on the ground
++                # Use a simple representation - draw the sprite centered at position
++                sprite = self.sprites.red_snake_crawl  # We'll add this later
++                # For now, use a basic representation
++                sprite_variants = self._get_red_snake_frame(m, "crawl")
++                self.surface.blit(sprite_variants.normal, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 7 + oy))
++            elif m.attack_phase is AttackPhase.ACTIVE:
++                # Flying in the air - draw at position but note the hurtbox is where sprite is
++                sprite_variants = self._get_red_snake_frame(m, "fly")
++                # Draw the sprite where it is, but the hurtbox is consistent with where it would be
++                self.surface.blit(sprite_variants.normal, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 7 + oy))
++            elif m.attack_phase is AttackPhase.RECOVER:
++                # Coming down from the air
++                sprite_variants = self._get_red_snake_frame(m, "land")
++                self.surface.blit(sprite_variants.normal, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 7 + oy))
++            else:
++                # Moving on ground - coiled
++                sprite_variants = self._get_red_snake_frame(m, "coil")
++                self.surface.blit(sprite_variants.normal, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 7 + oy))
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
++
++    def _get_red_snake_frame(self, m: Monster, frame_type: str) -> FrameVariants:
++        """Get the appropriate frame variant for the red snake based on its state."""
++        # In a real implementation, we'd have different grids for different states
++        # For now, return the coil frame (same as normal but maybe tinted)
++        # This is a placeholder - actual sprite grids would be added
++        from dungeon.render.sprite_art import grid_to_surface, RGBA
++        from dungeon.render.sprites import _variants
++        
++        # Create a simple grid for the red snake - red and white color scheme
++        # This is simplified; a full implementation would have proper animation grids
++        grid = (
++            "............",
++            "..ww......ww",
++            ".wwww.....wwww",
++            "w.........w...",
++            "w.........w...",
++            ".wwww.....wwww",
++            "..ww......ww",
++            "............",
++            "............",
++        )
++        # Use a red-white palette
++        palette = {
++            "w": (255, 0, 0, 255),  # red for snake body
++            "r": (255, 255, 255, 255),  # white for wings
++        }
++        # For now just return a basic surface
++        surf = grid_to_surface(grid, palette, "red_snake", outline=False)
++        # Return FrameVariants with the surface
++        flipped = pygame.transform.flip(surf, True, False)
++        from dungeon.render.sprites import tinted, red_tinted
++        white_surf = tinted(surf, (255, 255, 255, 255))
++        red_surf = red_tinted(surf)
++        return type('FrameVariants', (), {
++            'normal': surf,
++            'flipped': flipped,
++            'white': white_surf,
++            'white_flipped': pygame.transform.flip(white_surf, True, False),
++            'red': red_surf,
++            'red_flipped': pygame.transform.flip(red_surf, True, False),
++        })()
+ 
+     def _wolf_frame(self, m: Monster) -> FrameVariants:
+         if m.attack_phase is AttackPhase.WINDUP:
+@@ -362,76 +428,5 @@
+         box(hero_hurtbox(hero, cfg), (60, 120, 255))
+         for m in state.monsters:
+             mcfg = cfg.monster(m.kind)
+-            box(box_at(m.pos, mcfg.body), (40, 220, 80))
+-            box(monster_hurtbox(m, cfg), (60, 120, 255))
+-            if m.kind == "wolf" and m.attack_phase is AttackPhase.ACTIVE:
+-                box(bite_hitbox(m, wolf_attack_config(mcfg)), (255, 50, 50))
+-            if m.kind == "troll" and m.attack_phase is AttackPhase.WINDUP:
+-                a = troll_attack_config(mcfg)
+-                bow = bow_position(m, a)
+-                target = hero_hurtbox(hero, cfg).center
+-                aim_end = bow + m.facing * a.max_range
+-                pygame.draw.line(
+-                    s, (255, 230, 60), (bow.x + ox, bow.y + oy), (aim_end.x + ox, aim_end.y + oy)
+-                )
+-                pygame.draw.line(
+-                    s, (150, 140, 40), (bow.x + ox, bow.y + oy), (target.x + ox, target.y + oy)
+-                )
+-        for p in state.projectiles:
+-            pygame.draw.circle(
+-                s, (255, 50, 50), (round(p.pos.x) + ox, round(p.pos.y) + oy), round(p.radius), 1
+-            )
+-
+-
+-def _rect(b: AABB) -> pygame.Rect:
+-    return pygame.Rect(round(b.x0), round(b.y0), round(b.w), round(b.h))
+-
+-
+-def _draw_floor_tile(surf: pygame.Surface, rect: pygame.Rect, tx: int, ty: int) -> None:
+-    variant = _tile_variant(tx, ty)
+-    local = random.Random(tx * 1000 + ty)  # stable per-tile detail, independent of the sim
+-    surf.fill(FLOOR_BASE[variant], rect)
+-    if variant == 2:  # split into two darker stones
+-        mid = rect.left + 6 + local.randrange(5)
+-        pygame.draw.line(surf, MORTAR, (mid, rect.top), (mid, rect.bottom - 1))
+-    for _ in range(4):  # speckles
+-        x = rect.left + local.randrange(rect.width)
+-        y = rect.top + local.randrange(rect.height)
+-        surf.set_at((x, y), tuple(max(0, c - 8) for c in FLOOR_BASE[variant]))
+-    if variant == 1:  # crack
+-        x, y = rect.left + 3 + local.randrange(6), rect.top + 2 + local.randrange(4)
+-        for _ in range(7):
+-            surf.set_at((x, y), CRACK)
+-            x += local.choice((0, 1, 1))
+-            y += 1
+-    pygame.draw.line(surf, MORTAR, rect.topleft, (rect.right - 1, rect.top))
+-    pygame.draw.line(surf, MORTAR, rect.topleft, (rect.left, rect.bottom - 1))
+-
+-
+-def _draw_bricks(surf: pygame.Surface, area: pygame.Rect) -> None:
+-    surf.fill(BRICK, area)
+-    for row, y in enumerate(range(area.top, area.bottom, 4)):
+-        pygame.draw.line(surf, BRICK_LINE, (area.left, y), (area.right - 1, y))
+-        offset = 4 if row % 2 else 0
+-        for x in range(area.left + offset, area.right, 8):
+-            pygame.draw.line(surf, BRICK_LINE, (x, y), (x, min(y + 3, area.bottom - 1)))
+-
+-
+-def _radial(radius: int, color: Color) -> pygame.Surface:
+-    surf = pygame.Surface((radius * 2, radius * 2))
+-    for r in range(radius, 0, -1):
+-        k = (1.0 - r / radius) ** 1.6
+-        pygame.draw.circle(surf, tuple(round(c * k) for c in color), (radius, radius), r)
+-    return surf
+-
+-
+-def _vignette(size: int) -> pygame.Surface:
+-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+-    c = size / 2
+-    step = 4
+-    for y in range(0, size, step):
+-        for x in range(0, size, step):
+-            d = math.hypot(x + step / 2 - c, y + step / 2 - c) / (c * 1.41)
+-            alpha = round(min(1.0, max(0.0, (d - 0.45) / 0.55)) ** 1.5 * 200)
+-            surf.fill((0, 0, 8, alpha), pygame.Rect(x, y, step, step))
+-    return surf
++            box(box_at(m.pos, mcfg.body), (220, 80, 80))
++            box(monster_hurtbox(m, cfg), (80, 120, 255))
+\ No newline at end of file
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -323,6 +323,26 @@
+     "f......h.",
+ )
+ 
++# Fireball palette
++FIREBALL_PALETTE: dict[str, RGBA] = {
++    "o": (255, 165, 0, 255),  # orange
++    "y": (255, 255, 0, 255),  # yellow center
++    "w": (255, 255, 255, 255),  # white glow
++}
++
++# Large fireball grid (9x9)
++_FIREBALL_GRID: Grid = (
++    "....ooo....",
++    "..owwwwy..",
++    ".owwwwwww.",
++    "owwwwwwwww",
++    ".owwwwwww.",
++    "..owwwwy..",
++    "....ooo....",
++    ".........",
++    ".........",
++)
++
+ # ------------------------------------------------------------------- torch
+ TORCH_PALETTE: dict[str, RGBA] = {
+     "y": (255, 230, 120, 255),
+@@ -414,6 +434,7 @@
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
++    "fireball": SpriteSpec((_FIREBALL_GRID,), FIREBALL_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+ }
+diff --git a/src/dungeon/sim/ai/red_snake.py b/src/dungeon/sim/ai/red_snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/red_snake.py
+@@ -0,0 +1,191 @@
++"""Red snake brain: coils on ground, flies up to attack, spits large fireballs."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, RedSnakeAttackConfig
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import update_intent, intent_velocity_dir, steer
++from dungeon.sim.combat import damage_hero, hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, FireballFired, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++FLY_UP_SPEED = 120.0  # pixels per second rising into the air
++
++
++class RedSnakeBrain:
++    """Stateless red snake logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        # Track if the snake is currently in the air
++        monster.extra_data = {"in_air": False, "fly_timer": 0.0}
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = red_snake_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 0 else Vec2(0.0, 0.0)
++        phase = monster.attack_phase
++
++        # Check if we should start an attack
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = Vec2(0.0, 0.0)
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                # Track extra data for attack
++                monster.extra_data["in_air"] = False
++                monster.extra_data["fly_timer"] = 0.0
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP phase: fly up into the air
++        if phase is AttackPhase.WINDUP:
++            monster.vel = Vec2(0.0, 0.0)  # stop horizontal movement
++            # Fly up
++            if not monster.extra_data["in_air"]:
++                monster.pos = Vec2(monster.pos.x, monster.pos.y - FLY_UP_SPEED * dt)
++                monster.attack_timer = tick(monster.attack_timer, dt, eps)
++                if monster.attack_timer <= 0.0:
++                    monster.extra_data["in_air"] = True
++                    monster.extra_data["fly_timer"] = 0.0
++                    # Switch to ACTIVE phase to fire the fireball
++                    monster.attack_phase = AttackPhase.ACTIVE
++                    monster.attack_timer = a.fireball_lifetime  # time to fire fireball
++                return
++            else:
++                monster.extra_data["fly_timer"] = tick(monster.extra_data["fly_timer"], dt, eps)
++                if monster.extra_data["fly_timer"] > a.fireball_lifetime:
++                    # Time to fire the fireball, switch to RECOVER
++                    monster.attack_phase = AttackPhase.RECOVER
++                    monster.attack_timer = a.recover
++                    monster.vel = Vec2(0.0, 0.0)
++                    return
++                monster.attack_timer = tick(monster.attack_timer, dt, eps)
++                return
++
++        # ACTIVE phase: fireball is in the air
++        if phase is AttackPhase.ACTIVE:
++            monster.vel = Vec2(0.0, 0.0)  # stay still in the air
++            monster.extra_data["fly_timer"] = tick(monster.extra_data["fly_timer"], dt, eps)
++            # Fire the fireball at the right time
++            if monster.extra_data["fly_timer"] >= a.fireball_lifetime - eps:
++                # Spit the fireball
++                bow = Vec2(monster.pos.x, monster.pos.y + 20)  # origin above the snake's position
++                _fire_fireball(state, monster, a, bow, events)
++                # After firing, go to recover
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.vel = Vec2(0.0, 0.0)
++                return
++            return
++
++        # RECOVER phase: come down from the air
++        if phase is AttackPhase.RECOVER:
++            monster.vel = Vec2(0.0, 0.0)
++            # Gradually come down
++            if not monster.extra_data.get("landed", False):
++                monster.pos = Vec2(monster.pos.x, monster.pos.y + FLY_UP_SPEED * dt / 2)
++                monster.extra_data["landed"] = monster.pos.y >= 0  # land on ground
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            if monster.attack_timer <= 0.0:
++                monster.extra_data["landed"] = False
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++            return
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Handle fireball movement and hits after monster movement."""
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.ACTIVE and monster.attack is not None:
++            # Fireball is active - move it
++            fireball = monster.attack
++            # Move fireball forward
++            fireball.pos = Vec2(fireball.pos.x + fireball.vel.x * dt, fireball.pos.y + fireball.vel.y * dt)
++            fireball.lifetime = tick(fireball.lifetime, dt, cfg.sim.time_eps)
++
++            # Check if fireball hit the hero
++            hero_hurt = hero_hurtbox(state.hero, cfg)
++            if hero_hurt.contains_point(fireball.pos):
++                # Deal damage
++                if damage_hero(state, fireball.damage, monster, cfg, events):
++                    events.append(FireballFired(monster.id, fireball.id, fireball.pos, fireball.vel))
++                # Remove the fireball after it hits
++                monster.attack = None
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                return
++
++            # Check if fireball hit a wall (should disappear)
++            # For simplicity, fireballs disappear after their lifetime
++            if fireball.lifetime <= 0.0:
++                monster.attack = None
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                return
++
++
++def red_snake_attack_config(mcfg: MonsterConfig) -> RedSnakeAttackConfig:
++    """The red snake attack config, checked."""
++    if not isinstance(mcfg.attack, RedSnakeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a RedSnakeAttackConfig")
++    return mcfg.attack
++
++
++def _fire_fireball(
++    state: GameState, monster: Monster, a: RedSnakeAttackConfig, origin: Vec2, events: list[Event]
++) -> None:
++    """Fire a fireball projectile from the red snake."""
++    pid = state.new_id()
++    # Fireball direction is toward the hero
++    offset = state.hero.pos - origin
++    fireball_dir = offset.normalized() if offset.length_sq() > 0 else Vec2(1.0, 0.0)
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="fireball",
++            team=Team.MONSTER,
++            pos=origin,
++            vel=fireball_dir * a.fireball_speed,
++            radius=a.fireball_radius,
++            damage=a.fireball_damage,
++            lifetime=a.fireball_lifetime,
++            origin=origin,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(FireballFired(monster.id, pid, origin, fireball_dir))
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.red_snake import RedSnakeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "red_snake": RedSnakeBrain(),
+     }
+ )
+ 
+@@ -22,4 +24,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -101,6 +101,11 @@
+     return True
+ 
+ 
++def _fireball_hitbox(fireball: Projectile, cfg: GameConfig) -> AABB:
++    """The fireball's hitbox (circular, represented as AABB for simplicity)."""
++    return AABB.from_center(fireball.pos.x, fireball.pos.y, fireball.radius * 2, fireball.radius * 2)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -149,4 +154,4 @@
+     source = by_id.get(p.source_id)
+     if source is not None:
+         return source
+-    return Monster(id=p.source_id, kind=p.source_kind, pos=p.origin, hp=0)
++    return Monster(id=p.source_id, kind=p.source_kind, pos=p.origin, hp=0)
+\ No newline at end of file
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -98,3 +98,12 @@
+ @dataclass(frozen=True, slots=True)
+ class GameOver(Event):
+     time: float
++
++
++@dataclass(frozen=True, slots=True)
++class FireballFired(Event):
++    """A red snake has fired a fireball."""
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
+\ No newline at end of file

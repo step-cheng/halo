@@ -1,0 +1,35 @@
+diff --git a/dungeon_crawler_prompt.md b/dungeon_crawler_prompt.md
+--- a/dungeon_crawler_prompt.md
++++ b/dungeon_crawler_prompt.md
+@@ -203,9 +203,9 @@
+ 
+ - **Attack state machine:** `MOVE → DRAW → MOVE`.
+   - Trigger: attack cooldown ready, hero within 260 px, and clear line of sight (the segment from bow to hero's hurtbox centre doesn't cross a pillar or wall).
+-  - `DRAW`, 0.7 s: stands still and flashes red. The aim tracks the hero's hurtbox centre, then **locks for the final 0.15 s**.
++  - `DRAW`, 0.35 s: stands still and flashes red. The aim tracks the hero's hurtbox centre, then **locks for the final 0.075 s**.
+   - At the end of `DRAW`, fires one arrow from the bow position along the locked aim. The arrow does no leading or prediction. Arrow speed 220 px/s, damage 1, lifetime 3.0 s. Line of sight is not rechecked at release.
+-  - Cooldown after firing: uniform random 1.8–2.5 s. The initial cooldown at spawn is uniform 0.5–2.5 s, so the trolls don't fire in sync.
++  - Cooldown after firing: uniform random 0.9–1.25 s. The initial cooldown at spawn is uniform 0.5–2.5 s, so the trolls don't fire in sync.
+ - **Acceptance check (as a test):** an arrow fired at a stationary hero from 160 px hits. A hero moving perpendicular at full speed from the moment the aim locks avoids it.
+ 
+ ## Game flow and HUD
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -160,13 +160,13 @@
+ @dataclass(frozen=True)
+ class TrollAttackConfig:
+     max_range: float = 260.0
+-    draw_time: float = 0.7
+-    aim_lock: float = 0.15  # aim locks for the final part of the draw
++    draw_time: float = 0.35
++    aim_lock: float = 0.075  # aim locks for the final part of the draw
+     arrow_speed: float = 220.0
+     arrow_damage: int = 1
+     arrow_lifetime: float = 3.0
+     arrow_radius: float = 2.0
+-    cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
++    cooldown: tuple[float, float] = (0.9, 1.25)  # uniform random after firing
+     initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 

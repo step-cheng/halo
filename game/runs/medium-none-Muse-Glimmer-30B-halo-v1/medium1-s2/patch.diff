@@ -1,0 +1,720 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -1,3 +1,4 @@
++
+ """Every tunable number and behaviour table in the game.
+ 
+ All speeds are pixels per second, all durations seconds, all sizes logical pixels.
+@@ -12,40 +13,32 @@
+ 
+ 
+ class IntentKind(Enum):
+-    """Movement intents a monster can pick from its behaviour table."""
+-
+-    CHASE = "chase"  # toward the hero, rotated by a fixed random jitter
+-    STRAFE = "strafe"  # perpendicular to the hero direction, random side
+-    WANDER = "wander"  # a random direction
+-    RETREAT = "retreat"  # away from the hero, rotated by a fixed random jitter
+-    DRIFT_TOWARD = "drift_toward"  # toward the hero at reduced speed
+-    STOP = "stop"  # stand still
++    CHASE = "chase"
++    STRAFE = "strafe"
++    WANDER = "wander"
++    RETREAT = "retreat"
++    DRIFT_TOWARD = "drift_toward"
++    STOP = "stop"
+ 
+ 
+ @dataclass(frozen=True)
+ class BoxDef:
+-    """An AABB relative to an entity's position (the centre of its feet)."""
+-
+     w: float
+     h: float
+-    ox: float = 0.0  # centre x offset from the entity position
+-    oy: float = 0.0  # centre y offset from the entity position
++    ox: float = 0.0
++    oy: float = 0.0
+ 
+ 
+ @dataclass(frozen=True)
+ class IntentOption:
+-    """One weighted row of a behaviour-table band."""
+-
+     kind: IntentKind
+     weight: float
+-    jitter_deg: float = 0.0  # +- rotation for CHASE / RETREAT
+-    duration: tuple[float, float] | None = None  # overrides the monster's intent duration
++    jitter_deg: float = 0.0
++    duration: tuple[float, float] | None = None
+ 
+ 
+ @dataclass(frozen=True)
+ class DistanceBand:
+-    """Intent weights used while the hero is in [min_dist, max_dist) px away."""
+-
+     name: str
+     min_dist: float
+     max_dist: float
+@@ -54,56 +47,49 @@
+ 
+ @dataclass(frozen=True)
+ class BehaviourTable:
+-    """Distance bands, checked in order; the first band containing the distance wins."""
+-
+     bands: tuple[DistanceBand, ...]
+ 
+ 
+ @dataclass(frozen=True)
+ class DisplayConfig:
+-    logical_size: int = 320  # logical render surface is logical_size x logical_size
+-    tile: int = 16  # tile size in logical px
+-    scale: int = 2  # default whole-number window scale
+-    alt_scale: int = 3  # scale toggled with F
+-    max_fps: int = 120  # render frame cap
++    logical_size: int = 320
++    tile: int = 16
++    scale: int = 2
++    alt_scale: int = 3
++    max_fps: int = 120
+     title: str = "Dungeon"
+ 
+ 
+ @dataclass(frozen=True)
+ class SimConfig:
+-    dt: float = 1.0 / 60.0  # fixed simulation timestep
+-    max_steps_per_frame: int = 5  # accumulator cap (avoids the spiral of death)
+-    time_eps: float = 1e-6  # timers below this count as expired
+-    overlap_eps: float = 0.01  # allowed body-box overlap after a step
+-    relax_passes: int = 3  # body-vs-body relaxation passes per step
++    dt: float = 1.0 / 60.0
++    max_steps_per_frame: int = 5
++    time_eps: float = 1e-6
++    overlap_eps: float = 0.01
++    relax_passes: int = 3
+ 
+ 
+ @dataclass(frozen=True)
+ class RoomConfig:
+-    tiles: int = 20  # room is tiles x tiles including the 1-tile wall border
+-    pillar_tiles: tuple[tuple[int, int], ...] = ((5, 8), (13, 8))  # top-left tile of each pillar
+-    pillar_size: int = 2  # pillars are pillar_size x pillar_size tiles
+-    hero_spawn: tuple[float, float] = (160.0, 280.0)  # bottom centre of the floor
+-    monster_min_hero_dist: float = 120.0  # monsters spawn at least this far from the hero
+-    spawn_attempts: int = 2000  # placement retries before raising
+-    torches: tuple[tuple[float, float], ...] = (  # torch positions (on walls)
+-        (88.0, 8.0),
+-        (232.0, 8.0),
+-        (8.0, 160.0),
+-        (312.0, 160.0),
+-    )
++    tiles: int = 20
++    pillar_tiles: tuple[tuple[int, int], ...] = ((5, 8), (13, 8))
++    pillar_size: int = 2
++    hero_spawn: tuple[float, float] = (160.0, 280.0)
++    monster_min_hero_dist: float = 120.0
++    spawn_attempts: int = 2000
++    torches: tuple[tuple[float, float], ...] = ((88.0, 8.0),(232.0, 8.0),(8.0, 160.0),(312.0, 160.0),)
+ 
+ 
+ @dataclass(frozen=True)
+ class HeroConfig:
+     hp: int = 6
+     speed: float = 120.0
+-    hurt_iframes: float = 0.75  # invincibility after taking damage
++    hurt_iframes: float = 0.75
+     body: BoxDef = BoxDef(10, 6, 0, -3)
+     hurt: BoxDef = BoxDef(6, 10, 0, -6)
+     sprite_size: tuple[int, int] = (16, 16)
+-    hand_offset: tuple[float, float] = (0.0, -7.0)  # gun pivot relative to position
+-    muzzle_offset: float = 9.0  # muzzle distance from the pivot along the aim
++    hand_offset: tuple[float, float] = (0.0, -7.0)
++    muzzle_offset: float = 9.0
+ 
+ 
+ @dataclass(frozen=True)
+@@ -115,69 +101,81 @@
+     bullet_damage: int = 1
+     bullet_lifetime: float = 1.0
+     bullet_radius: float = 2.0
+-    spread_deg: float = 0.0  # +- random spread per shot
++    spread_deg: float = 0.0
+ 
+ 
+ @dataclass(frozen=True)
+ class RollConfig:
+     duration: float = 0.35
+-    speed_mult: float = 2.2  # roll speed = hero speed * speed_mult
+-    iframes: float = 0.25  # invincible for this long from the roll start
+-    cooldown: float = 0.6  # counted from the end of the roll
++    speed_mult: float = 2.2
++    iframes: float = 0.25
++    cooldown: float = 0.6
+ 
+ 
+ @dataclass(frozen=True)
+ class SteeringConfig:
+-    accel: float = 600.0  # max change of velocity, px/s^2
+-    separation_radius: float = 24.0  # same-type monsters push apart within this distance
+-    separation_weight: float = 0.8  # separation strength relative to move speed
+-    wall_lookahead: float = 12.0  # probe distance for wall sliding
+-    drift_speed_factor: float = 0.4  # DRIFT_TOWARD speed relative to move speed
++    accel: float = 600.0
++    separation_radius: float = 24.0
++    separation_weight: float = 0.8
++    wall_lookahead: float = 12.0
++    drift_speed_factor: float = 0.4
+ 
+ 
+ @dataclass(frozen=True)
+ class HitReactionConfig:
+-    flash_time: float = 0.08  # white flash on damage (renderer)
+-    knockback_speed: float = 60.0  # initial knockback impulse, px/s
+-    knockback_time: float = 0.1  # impulse decays linearly to zero over this time
++    flash_time: float = 0.08
++    knockback_speed: float = 60.0
++    knockback_time: float = 0.1
+ 
+ 
+ @dataclass(frozen=True)
+ class WolfAttackConfig:
+-    trigger_range: float = 26.0  # centre-to-centre distance that starts the attack
++    trigger_range: float = 26.0
+     windup: float = 0.35
+-    facing_lock: float = 0.15  # facing locks for the final part of the wind-up
++    facing_lock: float = 0.15
+     lunge_time: float = 0.10
+     lunge_distance: float = 24.0
+     recover: float = 0.5
+-    cooldown: float = 1.2  # after recovering
++    cooldown: float = 1.2
+     damage: int = 1
+-    bite: BoxDef = BoxDef(10, 8)  # size of the bite hitbox
+-    bite_reach: float = 10.0  # bite centre distance in front of the mouth origin
+-    mouth_offset: tuple[float, float] = (0.0, -5.0)  # bite origin relative to position
++    bite: BoxDef = BoxDef(10, 8)
++    bite_reach: float = 10.0
++    mouth_offset: tuple[float, float] = (0.0, -5.0)
+ 
+ 
+ @dataclass(frozen=True)
+ class TrollAttackConfig:
+     max_range: float = 260.0
+     draw_time: float = 0.7
+-    aim_lock: float = 0.15  # aim locks for the final part of the draw
++    aim_lock: float = 0.15
+     arrow_speed: float = 220.0
+     arrow_damage: int = 1
+     arrow_lifetime: float = 3.0
+     arrow_radius: float = 2.0
+-    cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
+-    initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
+-    bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+-
+-
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++    cooldown: tuple[float, float] = (1.8, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    bow_offset: tuple[float, float] = (0.0, -12.0)
++
++
++@dataclass(frozen=True)
++class SpiderAttackConfig:
++    max_range: float = 300.0
++    draw_time: float = 0.5
++    aim_lock: float = 0.15
++    web_speed: float = 150.0
++    web_damage: int = 1
++    web_lifetime: float = 3.0
++    web_radius: float = 3.0
++    cooldown: tuple[float, float] = (2.0, 3.0)
++    initial_cooldown: tuple[float, float] = (2.0, 3.0)
++    web_offset: tuple[float, float] = (0.0, -4.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SpiderAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+ class MonsterConfig:
+-    """Everything that defines a monster type. ``kind`` selects its brain module."""
+-
+     kind: str
+     hp: int
+     speed: float
+@@ -190,88 +188,76 @@
+ 
+ 
+ WOLF = MonsterConfig(
+-    kind="wolf",
+-    hp=4,
+-    speed=95.0,
+-    body=BoxDef(14, 7, 0, -3.5),
+-    hurt=BoxDef(16, 10, 0, -5),
++    kind="wolf", hp=4, speed=95.0,
++    body=BoxDef(14, 7, 0, -3.5), hurt=BoxDef(16, 10, 0, -5),
+     sprite_size=(20, 14),
+-    behaviour=BehaviourTable(
+-        bands=(
+-            DistanceBand(
+-                "hunt",
+-                0.0,
+-                float("inf"),
+-                (
+-                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
+-                    IntentOption(IntentKind.STRAFE, 20),
+-                    IntentOption(IntentKind.WANDER, 10),
+-                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
+-                ),
+-            ),
+-        )
+-    ),
++    behaviour=BehaviourTable(bands=(DistanceBand("hunt",0.0,float("inf"),(
++        IntentOption(IntentKind.CHASE,55,jitter_deg=40),
++        IntentOption(IntentKind.STRAFE,20),
++        IntentOption(IntentKind.WANDER,10),
++        IntentOption(IntentKind.STOP,15,duration=(0.3,0.8)),
++    )),)),
+     attack=WolfAttackConfig(),
+ )
+ 
+ TROLL = MonsterConfig(
+-    kind="troll",
+-    hp=8,
+-    speed=55.0,
+-    body=BoxDef(16, 8, 0, -4),
+-    hurt=BoxDef(18, 20, 0, -10),
+-    sprite_size=(24, 24),
+-    behaviour=BehaviourTable(
+-        bands=(
+-            DistanceBand(
+-                "close",
+-                0.0,
+-                120.0,
+-                (
+-                    IntentOption(IntentKind.RETREAT, 60, jitter_deg=35),
+-                    IntentOption(IntentKind.WANDER, 25),
+-                    IntentOption(IntentKind.STOP, 15),
+-                ),
+-            ),
+-            DistanceBand(
+-                "preferred",
+-                120.0,
+-                220.0,
+-                (
+-                    IntentOption(IntentKind.WANDER, 25),
+-                    IntentOption(IntentKind.STRAFE, 25),
+-                    IntentOption(IntentKind.STOP, 50),
+-                ),
+-            ),
+-            DistanceBand(
+-                "far",
+-                220.0,
+-                float("inf"),
+-                (
+-                    IntentOption(IntentKind.WANDER, 60),
+-                    IntentOption(IntentKind.STOP, 25),
+-                    IntentOption(IntentKind.DRIFT_TOWARD, 15),
+-                ),
+-            ),
+-        )
+-    ),
++    kind="troll", hp=8, speed=55.0,
++    body=BoxDef(16,8,0,-4), hurt=BoxDef(18,20,0,-10),
++    sprite_size=(24,24),
++    behaviour=BehaviourTable(bands=(
++        DistanceBand("close",0.0,120.0,(
++            IntentOption(IntentKind.RETREAT,60,jitter_deg=35),
++            IntentOption(IntentKind.WANDER,25),
++            IntentOption(IntentKind.STOP,15),
++        )),
++        DistanceBand("preferred",120.0,220.0,(
++            IntentOption(IntentKind.WANDER,25),
++            IntentOption(IntentKind.STRAFE,25),
++            IntentOption(IntentKind.STOP,50),
++        )),
++        DistanceBand("far",220.0,float("inf"),(
++            IntentOption(IntentKind.WANDER,60),
++            IntentOption(IntentKind.STOP,25),
++            IntentOption(IntentKind.DRIFT_TOWARD,15),
++        )),
++    )),
+     attack=TrollAttackConfig(),
+ )
+ 
++SPIDER = MonsterConfig(
++    kind="spider", hp=3, speed=70.0,
++    body=BoxDef(14,10,0,-5), hurt=BoxDef(14,10,0,-5),
++    sprite_size=(14,10),
++    behaviour=BehaviourTable(bands=(
++        DistanceBand("close",0.0,100.0,(
++            IntentOption(IntentKind.RETREAT,60,jitter_deg=35),
++            IntentOption(IntentKind.WANDER,25),
++            IntentOption(IntentKind.STOP,15),
++        )),
++        DistanceBand("mid",100.0,200.0,(
++            IntentOption(IntentKind.WANDER,50),
++            IntentOption(IntentKind.STOP,50),
++        )),
++        DistanceBand("far",200.0,float("inf"),(
++            IntentOption(IntentKind.WANDER,60),
++            IntentOption(IntentKind.STOP,40),
++        )),
++    )),
++    attack=SpiderAttackConfig(),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+-    """Render-only game feel; never affects the simulation."""
+-
+-    muzzle_frames: int = 2  # render frames the muzzle flash stays up
+-    kick_px: float = 2.0  # camera kick opposite the aim on each shot
+-    kick_recover: float = 0.08  # seconds for the kick to return to zero
++    muzzle_frames: int = 2
++    kick_px: float = 2.0
++    kick_recover: float = 0.08
+     shake_per_shot: float = 1.5
+     shake_on_hurt: float = 5.0
+-    shake_decay: float = 0.85  # shake multiplier per 60 Hz frame
++    shake_decay: float = 0.85
+     shake_cap: float = 6.0
+-    hurt_flash_time: float = 0.3  # red screen-edge flash
+-    monster_flash_time: float = 0.08  # white flash on damage
++    hurt_flash_time: float = 0.3
++    monster_flash_time: float = 0.08
+     poof_particles: int = 14
+     puff_particles: int = 4
+ 
+@@ -284,13 +270,11 @@
+ 
+ @dataclass(frozen=True)
+ class EvalConfig:
+-    max_game_seconds: float = 180.0  # episode step cap; reaching it counts as a timeout
++    max_game_seconds: float = 180.0
+ 
+ 
+ @dataclass(frozen=True)
+ class GameConfig:
+-    """Root config. ``DEFAULT_CONFIG`` is the shipped tuning."""
+-
+     display: DisplayConfig = field(default_factory=DisplayConfig)
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+@@ -299,13 +283,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf",3), SpawnGroup("troll",3), SpawnGroup("spider",2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+     def monster(self, kind: str) -> MonsterConfig:
+-        """Look up a monster type by kind; raises KeyError if it is unknown."""
+         for m in self.monsters:
+             if m.kind == kind:
+                 return m
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -13,6 +13,7 @@
+ from dungeon.geometry import AABB, Vec2
+ from dungeon.render.effects import Effects
+ from dungeon.render.sprites import TELEGRAPH_RED, FrameVariants, SpriteBank
++from dungeon.sim.ai.spider import spider_attack_config
+ from dungeon.sim.ai.troll import bow_position, troll_attack_config
+ from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
+ from dungeon.sim.combat import hero_hurtbox, monster_hurtbox
+@@ -210,6 +211,9 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "spider":
++            sprite = self._spider_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 7 + ox, round(m.pos.y) - 5 + oy))
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -232,6 +236,14 @@
+         frames = self.sprites.troll_walk
+         if m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 6 + m.id) % len(frames)]
++        return frames[0]
++
++    def _spider_frame(self, m: Monster) -> FrameVariants:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return self.sprites.spider_raised
++        frames = self.sprites.spider_walk
++        if m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 8 + m.id) % len(frames)]
+         return frames[0]
+ 
+     def _draw_bite_arc(self, m: Monster, ox: int, oy: int) -> None:
+@@ -256,6 +268,16 @@
+                     s.set_at((round(tp.x) + ox, round(tp.y) + oy), (shade, shade * 4 // 5, 40))
+                 b = self.sprites.bullet
+                 s.blit(b, (round(p.pos.x) - 1 + ox, round(p.pos.y) - 1 + oy))
++            elif p.kind == "web":
++                img = self.sprites.web
++                c = p.pos - d * 2.5
++                s.blit(
++                    img,
++                    (
++                        round(c.x) - img.get_width() // 2 + ox,
++                        round(c.y) - img.get_height() // 2 + oy,
++                    ),
++                )
+             else:
+                 img = self.sprites.arrow(math.atan2(d.y, d.x))
+                 c = p.pos - d * 3.5
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -400,6 +400,57 @@
+     outline: bool
+ 
+ 
++
++# -------------------------------------------------------------------- spider
++SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),  # body
++    "d": (40, 40, 40, 255),  # dark
++    "r": (220, 40, 40, 255),  # red mark/eyes
++}
++
++SPIDER_BODY: Grid = (
++    "..............",
++    "..............",
++    "..............",
++    "......b.......",
++    "....b..r..b...",
++    ".....bbbbbb...",
++    "....bbbbbb....",
++    "..............",
++    "..............",
++    "..............",
++)
++
++def _spider_with_legs(base: Grid, legs: list[tuple[int, int]]) -> Grid:
++    rows = [list(r) for r in base]
++    for x, y in legs:
++        if 0 <= y < len(rows) and 0 <= x < len(rows[y]):
++            rows[y][x] = "b"
++    return tuple("".join(r) for r in rows)
++
++SPIDER_LEGS_A = [(2,3),(4,3),(9,3),(11,3),(2,6),(11,6),(3,4),(10,4)]
++SPIDER_LEGS_B = [(1,3),(5,3),(8,3),(12,3),(1,6),(12,6),(4,4),(9,4)]
++
++SPIDER_WALK: tuple[Grid, ...] = (
++    _spider_with_legs(SPIDER_BODY, SPIDER_LEGS_A),
++    _spider_with_legs(SPIDER_BODY, SPIDER_LEGS_B),
++)
++
++SPIDER_RAISED: Grid = _spider_with_legs(SPIDER_BODY, [(3,2),(5,2),(8,2),(10,2),(2,7),(11,7)])
++
++# -------------------------------------------------------------- web projectile
++WEB_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "g": (210, 210, 210, 255),
++}
++WEB: Grid = (
++    ".w.w.",
++    "wg..w",
++    ".g.g.",
++    "w..gw",
++    ".w.w.",
++)
++
+ # Every sprite SpriteBank builds, by the name it is built under. Characters are outlined.
+ SPRITES: dict[str, SpriteSpec] = {
+     "hero_idle": SpriteSpec((HERO_IDLE,), HERO_PALETTE, outline=True),
+@@ -416,4 +467,28 @@
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+-}
++    "spider_walk": SpriteSpec(SPIDER_WALK, SPIDER_PALETTE, outline=True),
++    "spider_raised": SpriteSpec((SPIDER_RAISED,), SPIDER_PALETTE, outline=True),
++    "web": SpriteSpec((WEB,), WEB_PALETTE, outline=False),
++}
++PRITES: dict[str, SpriteSpec] = {
++    "hero_idle": SpriteSpec((HERO_IDLE,), HERO_PALETTE, outline=True),
++    "hero_walk": SpriteSpec(HERO_WALK, HERO_PALETTE, outline=True),
++    "hero_roll": SpriteSpec(HERO_ROLL, HERO_PALETTE, outline=True),
++    "gun": SpriteSpec((GUN,), GUN_PALETTE, outline=True),
++    "wolf_run": SpriteSpec(WOLF_RUN, WOLF_PALETTE, outline=True),
++    "wolf_crouch": SpriteSpec((WOLF_CROUCH,), WOLF_PALETTE, outline=True),
++    "wolf_bite": SpriteSpec((WOLF_BITE,), WOLF_PALETTE, outline=True),
++    "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
++    "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
++    "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
++    "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
++    "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
++    "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
++}
++
++    "spider_walk": SpriteSpec(SPIDER_WALK, SPIDER_PALETTE, outline=True),
++    "spider_raised": SpriteSpec((SPIDER_RAISED,), SPIDER_PALETTE, outline=True),
++    "web": SpriteSpec((WEB,), WEB_PALETTE, outline=False),
++
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -115,7 +115,10 @@
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
++        self.spider_walk = _anim("spider_walk")
++        self.spider_raised = _anim("spider_raised")[0]
+         self.bullet = _surfaces("bullet")[0]
++        self.web = _surfaces("web")[0]
+         self.torch = _surfaces("torch")
+         self.crosshair = _surfaces("crosshair")[0]
+         self._gun_right = _pivot_centered(_surfaces("gun")[0], GUN_PIVOT)
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.spider import SpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spider": SpiderBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/spider.py b/src/dungeon/sim/ai/spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/spider.py
+@@ -0,0 +1,117 @@
++"""Spider brain: keep distance like troll, then WINDUP -> FIRE."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SpiderAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def spider_attack_config(mcfg: MonsterConfig) -> SpiderAttackConfig:
++    if not isinstance(mcfg.attack, SpiderAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SpiderAttackConfig")
++    return mcfg.attack
++
++
++def web_position(monster: Monster, attack: SpiderAttackConfig) -> Vec2:
++    bx, by = attack.web_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    attack = spider_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(web_position(monster, attack), target, state.room.statics)
++
++
++class SpiderBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = spider_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        web = web_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - web).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and web.distance_to(target) <= a.max_range
++                and segment_clear(web, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_web(state, monster, a, web, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_web(
++    state: GameState, monster: Monster, a: SpiderAttackConfig, web: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="web",
++            team=Team.MONSTER,
++            pos=web,
++            vel=monster.facing * a.web_speed,
++            radius=a.web_radius,
++            damage=a.web_damage,
++            lifetime=a.web_lifetime,
++            origin=web,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )

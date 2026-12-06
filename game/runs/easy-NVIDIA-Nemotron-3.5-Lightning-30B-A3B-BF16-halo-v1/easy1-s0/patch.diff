@@ -1,0 +1,12 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -192,7 +192,7 @@
+ WOLF = MonsterConfig(
+     kind="wolf",
+     hp=4,
+-    speed=95.0,
++    speed=63.333333333333336,
+     body=BoxDef(14, 7, 0, -3.5),
+     hurt=BoxDef(16, 10, 0, -5),
+     sprite_size=(20, 14),

@@ -1,0 +1,400 @@
+diff --git a/src/dungeon/app.py b/src/dungeon/app.py
+--- a/src/dungeon/app.py
++++ b/src/dungeon/app.py
+@@ -170,7 +170,7 @@
+             r.draw_overlay(
+                 "DUNGEON",
+                 [
+-                    "Slay 3 wolves and 3 trolls.",
++                    "Slay 3 wolves, 3 trolls and 2 bunnies.",
+                     "WASD move   Mouse aim   LMB fire",
+                     "R reload   Space/RMB roll   Esc pause",
+                     "H debug boxes   F window size",
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,13 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class BunnyAttackConfig:
++    """The bunny never attacks; this config only holds its flee threshold."""
++
++    flee_range: float = 80.0  # runs from the hero while they are this close
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BunnyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +262,39 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(8, 4, 0, -2),
++    hurt=BoxDef(10, 12, 0, -6),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "flee",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 60, jitter_deg=25),
++                    IntentOption(IntentKind.WANDER, 40),
++                ),
++            ),
++            DistanceBand(
++                "wander",
++                80.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 80, duration=(0.3, 0.8)),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=BunnyAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +338,10 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bunny", 2)
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -75,7 +75,7 @@
+                 self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
+             elif isinstance(e, MonsterDied):
+                 self.monster_flash.pop(e.monster_id, None)
+-                color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
++                color = {"wolf": (190, 190, 200), "bunny": (240, 240, 242)}.get(e.kind, (150, 190, 130))
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+             elif isinstance(e, ProjectileHitWall):
+                 color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -210,6 +210,9 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "bunny":
++            sprite = self._bunny_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 6 + ox, round(m.pos.y) - 10 + oy))
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -222,6 +225,12 @@
+         frames = self.sprites.wolf_run
+         if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 9 + m.id) % len(frames)]
++        return frames[1]
++
++    def _bunny_frame(self, m: Monster) -> FrameVariants:
++        frames = self.sprites.bunny_hop
++        if m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 12 + m.id) % len(frames)]
+         return frames[1]
+ 
+     def _troll_frame(self, m: Monster) -> FrameVariants:
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -305,6 +305,46 @@
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+ TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+ 
++# -------------------------------------------------------------------- bunny
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (240, 240, 242, 255),  # white body
++    "p": (244, 164, 180, 255),  # pink inside the ears
++    "n": (236, 110, 138, 255),  # pink nose
++    "e": (24, 22, 28, 255),  # black eye
++}
++
++BUNNY_HOP: tuple[Grid, ...] = (
++    (
++        "..w.....w....",  # ears at full stretch, legs down (landed / rising)
++        ".www...www...",
++        ".wpw...wpw...",
++        ".wpw...wpw...",
++        ".www...www...",
++        ".wwwwwwwww.ww",
++        ".wwwwwwwww.ww",
++        "nwwwwwwwww.ww",
++        "nwwwewwwww.ww",
++        ".wwwwwwwww.ww",
++        ".ww....ww....",
++        ".ww....ww....",
++    ),
++    (
++        ".............",  # ears droop, legs tucked (crouch before the hop)
++        "..w.....w....",
++        ".www...www...",
++        ".wpw...wpw...",
++        ".wpw...wpw...",
++        ".www...www...",
++        ".wwwwwwwww.ww",
++        "nwwwwwwwww.ww",
++        "nwwwewwwww.ww",
++        ".wwwwwwwww.ww",
++        ".ww....ww....",
++        ".............",
++    ),
++)
++
++
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+     "y": (255, 222, 64, 255),
+@@ -412,6 +452,7 @@
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "bunny_hop": SpriteSpec(BUNNY_HOP, BUNNY_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -115,6 +115,7 @@
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
++        self.bunny_hop = _anim("bunny_hop")
+         self.bullet = _surfaces("bullet")[0]
+         self.torch = _surfaces("torch")
+         self.crosshair = _surfaces("crosshair")[0]
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,59 @@
++"""Bunny brain: hops around the room; flees from the hero while it is within range.
++
++The bunny never attacks in any way: no wind-up, no hitbox, no projectiles, and no
++contact damage. It always uses its behaviour table, so while the hero is close its
++flee band steers it away and it wanders again once the hero is farther away.
++"""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import BunnyAttackConfig, GameConfig, MonsterConfig
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import GameState, Monster
++
++
++def bunny_attack_config(mcfg: MonsterConfig) -> BunnyAttackConfig:
++    """The bunny config, checked."""
++    if not isinstance(mcfg.attack, BunnyAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a BunnyAttackConfig")
++    return mcfg.attack
++
++
++class BunnyBrain:
++    """Stateless bunny logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++        monster.intent.timer = 0.0  # pick a first intent right away
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        # The bunny has no attack state machine; it always moves by its behaviour
++        # table (fleeing while the hero is within flee_range, wandering beyond it).
++        offset = state.hero.pos - monster.pos
++        update_intent(monster, mcfg, offset.length(), state.rng, dt, cfg.sim.time_eps)
++        direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """The bunny never hurts the hero, even on contact."""
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
+ 
+diff --git a/tests/test_behaviours.py b/tests/test_behaviours.py
+--- a/tests/test_behaviours.py
++++ b/tests/test_behaviours.py
+@@ -8,7 +8,7 @@
+ from dungeon.sim.state import Monster
+ 
+ 
+-@pytest.mark.parametrize("kind", ["wolf", "troll"])
++@pytest.mark.parametrize("kind", ["wolf", "troll", "bunny"])
+ def test_sampled_frequencies_match_weights(kind: str) -> None:
+     mcfg = DEFAULT_CONFIG.monster(kind)
+     rng = random.Random(1234)
+diff --git a/tests/test_bunny.py b/tests/test_bunny.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_bunny.py
+@@ -0,0 +1,110 @@
++"""Bunny behaviour: hops around, flees from a close hero, and never attacks at all."""
++
++import statistics
++
++from dungeon.geometry import Vec2
++from dungeon.input import InputState
++from dungeon.sim.events import AttackTelegraphStarted, HeroHurt, MonsterDied, MonsterHurt
++from dungeon.sim.state import AttackPhase, GameState, Monster, Phase
++from dungeon.sim.world import World
++from helpers import (
++    DEFAULT_CONFIG,
++    DT,
++    add_monster,
++    count,
++    empty_state,
++    frozen_monsters_config,
++    run,
++)
++
++CFG = DEFAULT_CONFIG
++FLEESH = CFG.monster("bunny").attack.flee_range  # 80 px
++
++
++def steps(seconds: float) -> int:
++    return round(seconds / DT)
++
++
++def _setup(pos: Vec2 = Vec2(140, 200)) -> tuple[World, GameState, Monster]:
++    world, state = empty_state(hero_pos=Vec2(160, 200))
++    bunny = add_monster(state, CFG, "bunny", pos)
++    return world, state, bunny
++
++
++def test_flee_band_switches_at_flee_range() -> None:
++    mcfg = CFG.monster("bunny")
++    assert [band.name for band in mcfg.behaviour.bands] == ["flee", "wander"]
++    assert mcfg.behaviour.bands[0].min_dist == 0.0
++    assert mcfg.behaviour.bands[0].max_dist == FLEESH
++    assert mcfg.behaviour.bands[1].min_dist == FLEESH
++    assert mcfg.behaviour.bands[1].max_dist == float("inf")
++
++    # 50 px away: the flee band is picked
++    world, state, bunny = _setup(Vec2(110, 200))
++    world.step(state, InputState(aim=Vec2(160, 0)))
++    assert bunny.intent.band == 0
++
++    # 120 px away: the wander band is picked
++    world, state, bunny = _setup(Vec2(40, 200))
++    world.step(state, InputState(aim=Vec2(160, 0)))
++    assert bunny.intent.band == 1
++
++
++def test_wanders_when_far_flees_when_close() -> None:
++    # far away: it wanders around the room
++    world, state, bunny = _setup(Vec2(50, 90))
++    start = bunny.pos
++    run(world, state, InputState(aim=Vec2(160, 0)), 90)
++    assert bunny.pos.distance_to(start) > 20.0
++
++    # the hero is within 80 px: it runs away until it is clear
++    world, state, bunny = _setup(Vec2(150, 200))
++    max_dist = 0.0
++    away_dots: list[float] = []
++    for _ in range(180):
++        world.step(state, InputState(aim=Vec2(160, 0)))
++        away = (state.hero.pos - bunny.pos).normalized()
++        max_dist = max(max_dist, (state.hero.pos - bunny.pos).length())
++        if bunny.intent.band == 0 and bunny.vel.length_sq() > 25.0:
++            away_dots.append(bunny.vel.normalized().dot(away))
++    assert max_dist > FLEESH + 20.0  # it got away
++    assert statistics.median(away_dots) > 0.5  # mostly moving away from the hero
++
++
++def test_never_attacks_even_in_contact() -> None:
++    world, state, bunny = _setup(Vec2(150, 200))  # within 80 px, hero never moves
++    events = []
++    for _ in range(steps(20.0)):
++        state.hero.pos = Vec2(160, 200)
++        events += world.step(state, InputState(aim=Vec2(160, 0)))
++    assert state.hero.hp == CFG.hero.hp
++    assert count(events, AttackTelegraphStarted) == 0  # no wind-up, ever
++    assert count(events, HeroHurt) == 0
++    assert bunny.attack_phase is AttackPhase.MOVE
++    assert bunny.attack is None
++
++
++def test_bullets_hit_and_kill_the_bunny() -> None:
++    cfg = frozen_monsters_config()
++    world, state = empty_state(cfg, hero_pos=Vec2(160, 280))
++    state.monsters = []
++    bunny = add_monster(state, cfg, "bunny", Vec2(160, 180))
++    events = run(world, state, InputState(aim=bunny.pos, fire=True), 10)
++    assert bunny.hp == 0  # one hit point
++    assert count(events, MonsterHurt) >= 1
++    assert count(events, MonsterDied) == 1
++
++
++def test_room_cleared_requires_killing_bunnies() -> None:
++    # only a bunny left: the game is still running, and the wave roster is right
++    world, state = empty_state(hero_pos=Vec2(160, 280))
++    state.monsters = []
++    add_monster(state, CFG, "bunny", Vec2(60, 100))
++    assert state.phase is Phase.PLAYING
++    assert len(state.monsters) == 1
++    s = World(CFG).reset(7)
++    kinds = sorted(m.kind for m in s.monsters)
++    assert kinds == sorted(["wolf"] * 3 + ["troll"] * 3 + ["bunny"] * 2)
++    for m in s.monsters:
++        if m.kind == "bunny":
++            assert m.hp == CFG.monster("bunny").hp

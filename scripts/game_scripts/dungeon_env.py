@@ -60,6 +60,34 @@ The workspace is a Python game: the package is in src/dungeon and its tests are 
 )
 
 
+README_HINT = """
+- README.md explains how the code is laid out and how to add a monster. Read it before you change anything."""
+
+MONSTER_GUIDE = """
+
+How the game is organised (README.md has more):
+- src/dungeon/config.py holds every tunable number. A monster type is a MonsterConfig (hp, speed, body and hurt
+  boxes, sprite_size, behaviour table, attack config) in GameConfig.monsters, with a SpawnGroup in
+  GameConfig.spawns. An attack config is a frozen dataclass like WolfAttackConfig or TrollAttackConfig; add a new
+  one to the AttackConfig union.
+- src/dungeon/sim/ai/ holds one brain per monster kind, with on_spawn, think and after_move: wolf.py is the melee
+  template, troll.py the ranged one. Register a brain in sim/ai/registry.py. Movement uses update_intent,
+  intent_velocity_dir and steer from behaviours.py. An attack sets attack_phase to WINDUP, ACTIVE, RECOVER and emits
+  AttackTelegraphStarted; a melee hit calls combat.melee_hit in after_move; a projectile is a Projectile appended
+  like troll._fire_arrow.
+- src/dungeon/render/sprite_art.py holds the sprite grids (tuples of equal-length strings; '.' is transparent and
+  every other character must be in the palette), the palettes, and the SPRITES table of frames, palette and
+  outline. Define a name above its first use. render/sprites.py builds SPRITES entries into SpriteBank attributes;
+  render/renderer.py draws each monster kind in Renderer._draw_monster and each projectile in _draw_projectiles.
+- Collision, combat, spawning, events and evaluation need no changes for a new monster.
+Work in small steps and run the tests after each edit: an ImportError, NameError or a test file that fails to load
+means the last edit broke an import or used a name before defining it. Check a new sprite with
+`python tools/render_sprite.py <name>` and `PYTHONPATH=src python -m pytest -q tests/test_sprite_art.py`."""
+
+# Extra help appended to the system prompt, chosen by the ``hint`` env kwarg.
+HINTS = {"none": "", "readme": README_HINT, "guide": MONSTER_GUIDE}
+
+
 def load_game(ref: str) -> tuple[dict[str, str], str]:
     """The game's files at ``ref`` as text by path, without prompts and runs, and the commit ``ref`` names."""
     commit = subprocess.run(
@@ -139,12 +167,15 @@ class DungeonSweEnvironment(SweEnvironment):
         grade_timeout: float = 300.0,
         code_timeout: float = 60.0,
         system_prompt: str | None = None,
+        hint: str = "none",
         **kwargs: Any,
     ):
+        if hint not in HINTS:
+            raise ValueError(f"hint must be one of {sorted(HINTS)}, got {hint!r}")
         self.game_files, self.game_commit = load_game(game_ref)
         self.grade_timeout = grade_timeout
         super().__init__(
-            system_prompt=system_prompt or DUNGEON_SYSTEM_PROMPT,
+            system_prompt=(system_prompt or DUNGEON_SYSTEM_PROMPT) + HINTS[hint],
             code_timeout=code_timeout,
             test_function=self._passed,
             **kwargs,

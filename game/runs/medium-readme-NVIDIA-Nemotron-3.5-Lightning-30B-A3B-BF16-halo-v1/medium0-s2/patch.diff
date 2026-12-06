@@ -1,0 +1,302 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -143,12 +143,12 @@
+ 
+ 
+ @dataclass(frozen=True)
+-class WolfAttackConfig:
++class CatAttackConfig:
+     trigger_range: float = 26.0  # centre-to-centre distance that starts the attack
+-    windup: float = 0.35
++    windup: float = 0.25
+     facing_lock: float = 0.15  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+-    lunge_distance: float = 24.0
++    lunge_distance: float = 16.0
+     recover: float = 0.5
+     cooldown: float = 1.2  # after recovering
+     damage: int = 1
+@@ -214,6 +214,31 @@
+     attack=WolfAttackConfig(),
+ )
+ 
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 8, 0, -4),
++    hurt=BoxDef(14, 10, 0, -5),
++    sprite_size=(16, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=CatAttackConfig(),
++)
++
+ TROLL = MonsterConfig(
+     kind="troll",
+     hp=8,
+@@ -299,8 +324,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, CAT, TROLL)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("cat", 2), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -194,6 +194,84 @@
+     "....................",
+ )
+ 
++# -------------------------------------------------------------------- cat
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (255, 220, 150, 255),  # light orange fur
++    "d": (200, 140, 60, 255),   # darker orange/brown stripes
++    "l": (255, 240, 200, 255),  # light fur highlights
++    "e": (100, 180, 80, 255),   # green eyes
++    "w": (255, 255, 255, 255),  # white paws/stripes
++    "t": (255, 255, 255, 255),  # teeth
++}
++
++_CAT_TOP: Grid = (
++    "................",
++    "............o...",
++    "...........ddd..",
++    "..........doddd.",
++    "...........oddd..",
++    "..............o.",
++    "............ow..",
++    "...........oddd..",
++    "..........dodddo",
++    "...........oddd..",
++    "..............o.",
++    "................",
++)
++
++_CAT_RUN: tuple[Grid, ...] = (
++    (
++        *_CAT_TOP,
++        "....oo......oo....",
++        "...oddd.....oddd..",
++        "..oddddd...oddddd.",
++        "................",
++        "................",
++    ),
++    (
++        *_CAT_TOP,
++        ".....oddd...oddd..",
++        ".....oddd...oddd..",
++        ".....oddd...oddd..",
++        "................",
++        "................",
++    ),
++)
++
++_CAT_CROUCH: Grid = (
++    "................",
++    "................",
++    "................",
++    "............o...",
++    "...........ddd..",
++    "..........doddd.",
++    "...........oddd..",
++    "..........dodddo",
++    "...........oddd..",
++    "..............o.",
++    "..wwwwwwwwwwwwww..",
++    "................",
++    "................",
++    "................",
++)
++
++_CAT_BITE: Grid = (
++    "................",
++    "............o...",
++    "...........ddd..",
++    "..........doddd.",
++    "...p..odddpp..p.",
++    "..pp...oddd...pp",
++    ".ppp....oddd....pp",
++    "..ppp.....oddd...",
++    ".pppp......oddd..",
++    "..pppp.......od.",
++    "...ppp.........o",
++    "...............",
++    "...............",
++    "...............",
++)
++
+ # -------------------------------------------------------------------- troll
+ TROLL_PALETTE: dict[str, RGBA] = {
+     "g": (84, 132, 72, 255),  # skin
+@@ -299,7 +377,7 @@
+     marks += [(20, 5, "s"), (19, 6, "s"), (18, 7, "s"), (17, 8, "s")]
+     marks += [(18, 9, "s"), (19, 10, "s"), (20, 11, "s"), (21, 12, "s")]
+     marks += [(x, 8, "c") for x in range(17, 23)] + [(23, 8, "a")]
+-    return marks
++    return mark
+ 
+ 
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+@@ -409,6 +487,9 @@
+     "wolf_run": SpriteSpec(WOLF_RUN, WOLF_PALETTE, outline=True),
+     "wolf_crouch": SpriteSpec((WOLF_CROUCH,), WOLF_PALETTE, outline=True),
+     "wolf_bite": SpriteSpec((WOLF_BITE,), WOLF_PALETTE, outline=True),
++    "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++    "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++    "cat_bite": SpriteSpec((CAT_BITE,), CAT_PALETTE, outline=True),
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
+diff --git a/src/dungeon/sim/ai/cat.py b/src/dungeon/sim/ai/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/cat.py
+@@ -0,0 +1,110 @@
++"""Cat brain: same attack pattern as wolf, but with 0.25s wind-up and 16-pixel lunge."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import CatAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE  # the cat's name for its active phase
++
++
++def cat_attack_config(mcfg: MonsterConfig) -> CatAttackConfig:
++    """The cat attack config, checked."""
++    if not isinstance(mcfg.attack, CatAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a CatAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: CatAttackConfig) -> AABB:
++    """The bite AABB, in front of the mouth along the locked facing."""
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class CatBrain:
++    """Stateless cat logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = cat_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = cat_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,12 +6,14 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.cat import CatBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
++        "cat": CatBrain(),
+         "troll": TrollBrain(),
+     }
+ )

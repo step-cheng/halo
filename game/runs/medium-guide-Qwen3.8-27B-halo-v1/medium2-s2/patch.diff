@@ -1,0 +1,180 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,14 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++class BunnyAttackConfig:
++    """The bunny never attacks; this only tunes how it runs away from the hero."""
++
++    flee_range: float = 80.0  # flee while the hero is within this many px (centre to centre)
++    flee_hysteresis: float = 15.0  # wander again only once the hero is this much farther
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BunnyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +263,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(8, 5, 0, -2.5),
++    hurt=BoxDef(10, 11, 0, -5.5),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "near",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 100),
++                ),
++            ),
++        )
++    ),
++    attack=BunnyAttackConfig(),
++    intent_duration=(0.2, 0.5),
+ )
+ 
+ 
+@@ -299,8 +330,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("bunny", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,80 @@
++"""Bunny brain: hop around at random; run away from the hero while it is close.
++
++The bunny never attacks: it has no attack phases, emits no telegraph and deals no
++damage (including by contact). It is still a monster, so hero bullets hit it and
++the room is cleared only once it is dead.
++"""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import BunnyAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster
++
++
++def bunny_attack_config(mcfg: MonsterConfig) -> BunnyAttackConfig:
++    """The bunny's flee config, checked."""
++    if not isinstance(mcfg.attack, BunnyAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a BunnyAttackConfig")
++    return mcfg.attack
++
++
++class BunnyBrain:
++    """Stateless bunny logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = bunny_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++
++        if distance <= a.flee_range:
++            fleeing = True
++        elif monster.intent.fleeing:
++            fleeing = distance <= a.flee_range + a.flee_hysteresis  # stick until clearly away
++        else:
++            fleeing = False
++
++        if fleeing:
++            direction = (monster.pos - state.hero.pos).normalized()
++            if direction.length_sq() == 0.0:  # the hero is exactly on top of it
++                direction = Vec2.from_angle(state.rng.uniform(0.0, 2.0 * math.pi))
++        else:
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, _factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            if direction.length_sq() == 0.0:
++                direction = Vec2.from_angle(state.rng.uniform(0.0, 2.0 * math.pi))
++
++        monster.intent.fleeing = fleeing
++        steer(state, monster, mcfg, cfg, direction, 1.0, dt)
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """The bunny has no attack and never damages the hero, even by contact."""
++        assert monster.attack_phase is AttackPhase.MOVE
++        assert monster.attack is None
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -94,6 +94,7 @@
+     band: int = -1  # index of the distance band it was picked from
+     angle: float = 0.0  # jitter (CHASE/RETREAT) or absolute angle (WANDER), radians
+     side: int = 1  # STRAFE side, +1 or -1
++    fleeing: bool = False  # the bunny is running from the hero
+ 
+ 
+ @dataclass(slots=True)

@@ -1,0 +1,21 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -72,7 +72,7 @@
+ @dataclass(frozen=True)
+ class SimConfig:
+     dt: float = 1.0 / 60.0  # fixed simulation timestep
+-    max_steps_per_frame: int = 5  # accumulator cap (avoids the spiral of death)
++    max_steps_per_frame: int = 5  # accumulator (avoids the spiral of death)
+     time_eps: float = 1e-6  # timers below this count as expired
+     overlap_eps: float = 0.01  # allowed body-box overlap after a step
+     relax_passes: int = 3  # body-vs-body relaxation passes per step
+@@ -192,7 +192,7 @@
+ WOLF = MonsterConfig(
+     kind="wolf",
+     hp=4,
+-    speed=95.0,
++    speed=63.33,
+     body=BoxDef(14, 7, 0, -3.5),
+     hurt=BoxDef(16, 10, 0, -5),
+     sprite_size=(20, 14),

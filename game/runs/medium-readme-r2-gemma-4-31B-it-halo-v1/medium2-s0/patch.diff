@@ -1,0 +1,307 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,13 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class BunnyAttackConfig:
++    """Bunnies never attack."""
++    pass
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BunnyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +262,36 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(12, 12, 0, -6),
++    hurt=BoxDef(12, 12, 0, -6),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "scared",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 100, jitter_deg=45),
++                ),
++            ),
++            DistanceBand(
++                "wander",
++                80.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 100),
++                ),
++            ),
++        )
++    ),
++    attack=BunnyAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +335,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bunny", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -210,6 +210,9 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "bunny":
++            sprite = self._bunny_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 6 + ox, round(m.pos.y) - 12 + oy))
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -223,6 +226,12 @@
+         if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 9 + m.id) % len(frames)]
+         return frames[1]
++
++    def _bunny_frame(self, m: Monster) -> FrameVariants:
++        frames = self.sprites.bunny_hop
++        if m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 9 + m.id) % len(frames)]
++        return frames[0]
+ 
+     def _troll_frame(self, m: Monster) -> FrameVariants:
+         if m.attack_phase is AttackPhase.WINDUP:
+@@ -290,6 +299,7 @@
+             pygame.draw.rect(s, HP_PIP if i < hero.hp else HUD_DIM, r)
+         for i in range(self.cfg.gun.magazine):
+             r = pygame.Rect(6 + i * 5, 16, 3, 6)
++            pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
+             pygame.draw.rect(s, AMMO_PIP if i < hero.gun.ammo else HUD_DIM, r)
+         ammo = self.font.render(f"{hero.gun.ammo}/{self.cfg.gun.magazine}", False, HUD_TEXT)
+         s.blit(ammo, (8 + self.cfg.gun.magazine * 5, 15))
+@@ -363,75 +373,6 @@
+         for m in state.monsters:
+             mcfg = cfg.monster(m.kind)
+             box(box_at(m.pos, mcfg.body), (40, 220, 80))
+-            box(monster_hurtbox(m, cfg), (60, 120, 255))
+-            if m.kind == "wolf" and m.attack_phase is AttackPhase.ACTIVE:
+-                box(bite_hitbox(m, wolf_attack_config(mcfg)), (255, 50, 50))
+-            if m.kind == "troll" and m.attack_phase is AttackPhase.WINDUP:
+-                a = troll_attack_config(mcfg)
+-                bow = bow_position(m, a)
+-                target = hero_hurtbox(hero, cfg).center
+-                aim_end = bow + m.facing * a.max_range
+-                pygame.draw.line(
+-                    s, (255, 230, 60), (bow.x + ox, bow.y + oy), (aim_end.x + ox, aim_end.y + oy)
+-                )
+-                pygame.draw.line(
+-                    s, (150, 140, 40), (bow.x + ox, bow.y + oy), (target.x + ox, target.y + oy)
+-                )
++            box(monster_hurtbox(m, mcfg), (60, 120, 255))
+         for p in state.projectiles:
+-            pygame.draw.circle(
+-                s, (255, 50, 50), (round(p.pos.x) + ox, round(p.pos.y) + oy), round(p.radius), 1
+-            )
+-
+-
+-def _rect(b: AABB) -> pygame.Rect:
+-    return pygame.Rect(round(b.x0), round(b.y0), round(b.w), round(b.h))
+-
+-
+-def _draw_floor_tile(surf: pygame.Surface, rect: pygame.Rect, tx: int, ty: int) -> None:
+-    variant = _tile_variant(tx, ty)
+-    local = random.Random(tx * 1000 + ty)  # stable per-tile detail, independent of the sim
+-    surf.fill(FLOOR_BASE[variant], rect)
+-    if variant == 2:  # split into two darker stones
+-        mid = rect.left + 6 + local.randrange(5)
+-        pygame.draw.line(surf, MORTAR, (mid, rect.top), (mid, rect.bottom - 1))
+-    for _ in range(4):  # speckles
+-        x = rect.left + local.randrange(rect.width)
+-        y = rect.top + local.randrange(rect.height)
+-        surf.set_at((x, y), tuple(max(0, c - 8) for c in FLOOR_BASE[variant]))
+-    if variant == 1:  # crack
+-        x, y = rect.left + 3 + local.randrange(6), rect.top + 2 + local.randrange(4)
+-        for _ in range(7):
+-            surf.set_at((x, y), CRACK)
+-            x += local.choice((0, 1, 1))
+-            y += 1
+-    pygame.draw.line(surf, MORTAR, rect.topleft, (rect.right - 1, rect.top))
+-    pygame.draw.line(surf, MORTAR, rect.topleft, (rect.left, rect.bottom - 1))
+-
+-
+-def _draw_bricks(surf: pygame.Surface, area: pygame.Rect) -> None:
+-    surf.fill(BRICK, area)
+-    for row, y in enumerate(range(area.top, area.bottom, 4)):
+-        pygame.draw.line(surf, BRICK_LINE, (area.left, y), (area.right - 1, y))
+-        offset = 4 if row % 2 else 0
+-        for x in range(area.left + offset, area.right, 8):
+-            pygame.draw.line(surf, BRICK_LINE, (x, y), (x, min(y + 3, area.bottom - 1)))
+-
+-
+-def _radial(radius: int, color: Color) -> pygame.Surface:
+-    surf = pygame.Surface((radius * 2, radius * 2))
+-    for r in range(radius, 0, -1):
+-        k = (1.0 - r / radius) ** 1.6
+-        pygame.draw.circle(surf, tuple(round(c * k) for c in color), (radius, radius), r)
+-    return surf
+-
+-
+-def _vignette(size: int) -> pygame.Surface:
+-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+-    c = size / 2
+-    step = 4
+-    for y in range(0, size, step):
+-        for x in range(0, size, step):
+-            d = math.hypot(x + step / 2 - c, y + step / 2 - c) / (c * 1.41)
+-            alpha = round(min(1.0, max(0.0, (d - 0.45) / 0.55)) ** 1.5 * 200)
+-            surf.fill((0, 0, 8, alpha), pygame.Rect(x, y, step, step))
+-    return surf
++            box(AABB.from_center(p.pos.x, p.pos.y, 4, 4), (255, 0, 0))
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -305,6 +305,44 @@
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+ TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+ 
++# ------------------------------------------------------------------ bunny
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # white
++    "p": (255, 182, 193, 255),  # pink
++    "k": (0, 0, 0, 255),        # black
++}
++
++BUNNY_HOP: tuple[Grid, ...] = (
++    (
++        "....wpw.....",
++        "....wpw.....",
++        "....wpw.....",
++        "....wpw.....",
++        "....ww......",
++        "....wwk.....",
++        "pwwww..ww...",
++        "pwwww..ww...",
++        "wwwwww..w...",
++        "....ww......",
++        "..ww....ww..",
++        "..ww....ww..",
++    ),
++    (
++        "....wpw.....",
++        "....wpw.....",
++        "....wpw.....",
++        "....wpw.....",
++        "....ww......",
++        "....wwk.....",
++        "pwwww..ww...",
++        "pwwww..ww...",
++        "wwwwww..w...",
++        "..ww....ww..",
++        "..ww....ww..",
++        "............",
++    ),
++)
++
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+     "y": (255, 222, 64, 255),
+@@ -412,6 +450,7 @@
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "bunny_hop": SpriteSpec(BUNNY_HOP, BUNNY_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,49 @@
++"""Bunny brain: wander around, and run away if the hero gets too close."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import GameState, Monster
++
++
++class BunnyBrain:
++    """Stateless bunny logic. Bunnies never attack."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        pass
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        eps = cfg.sim.time_eps
++
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
+ 

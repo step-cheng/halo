@@ -1,0 +1,335 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,21 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SpiderAttackConfig:
++    max_range: float = 260.0
++    draw_time: float = 0.5
++    aim_lock: float = 0.15
++    web_speed: float = 150.0
++    web_damage: int = 1
++    web_lifetime: float = 3.0
++    web_radius: float = 3.0
++    cooldown: tuple[float, float] = (2.0, 3.0)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    web_offset: tuple[float, float] = (0.0, -5.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SpiderAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +270,46 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SPIDER = MonsterConfig(
++    kind="spider",
++    hp=3,
++    speed=70.0,
++    body=BoxDef(14, 10, 0, -5),
++    hurt=BoxDef(16, 12, 0, -6),
++    sprite_size=(14, 10),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                100.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 100),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                100.0,
++                200.0,
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 50),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                200.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=20),
++                    IntentOption(IntentKind.WANDER, 40),
++                ),
++            ),
++        )
++    ),
++    attack=SpiderAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +353,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("spider", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -305,6 +305,71 @@
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+ TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+ 
++# ------------------------------------------------------------------- spider
++SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 25, 255),  # black body
++    "r": (200, 30, 30, 255),  # red mark / eyes
++    "g": (60, 60, 70, 255),  # grey legs
++}
++
++_SPIDER_BODY: Grid = (
++    "....bbbb....",
++    "....bbbb....",
++    "....brrb....",
++    "....bbbb....",
++    "....bbbb....",
++    "....bbbb....",
++)
++
++# 14 wide, 10 tall
++# Body is 6-10 wide (index 4-7), 2-7 tall (index 2-7)
++# Legs extend from there.
++
++_SPIDER_LEGS_1: Grid = (
++    "g............g",
++    "gg..........gg",
++    "g............g",
++    "..............",
++    "..............",
++    "..............",
++    "g............g",
++    "gg..........gg",
++    "g............g",
++    "..............",
++)
++
++_SPIDER_LEGS_2: Grid = (
++    "....g......g..",
++    "...gg......gg..",
++    "....g......g..",
++    "..............",
++    "..............",
++    "..............",
++    "....g......g..",
++    "...gg......gg..",
++    "....g......g..",
++    "..............",
++)
++
++def _assemble_spider(legs: Grid, body: Grid, raised: bool = False) -> Grid:
++    rows = [list(r) for r in legs]
++    body_offset_y = 2 if not raised else 1
++    for y, row in enumerate(body):
++        for x, ch in enumerate(row):
++            if ch != ".":
++                rows[y + body_offset_y][x + 2] = ch
++    # Eyes
++    rows[body_offset_y + 1][6] = "r"
++    rows[body_offset_y + 1][7] = "r"
++    return tuple("".join(r) for r in rows)
++
++SPIDER_WALK: tuple[Grid, ...] = (
++    _assemble_spider(_SPIDER_LEGS_1, _SPIDER_BODY),
++    _assemble_spider(_SPIDER_LEGS_2, _SPIDER_BODY),
++)
++
++SPIDER_RAISED: Grid = _assemble_spider(_SPIDER_LEGS_1, _SPIDER_BODY, raised=True)
++
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+     "y": (255, 222, 64, 255),
+@@ -321,6 +386,18 @@
+     "f......h.",
+     "fbbbbbbhh",
+     "f......h.",
++)
++
++WEB_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "g": (200, 200, 210, 255),
++}
++WEB: Grid = (
++    ".w...",
++    "w.g.w",
++    ".gwg.",
++    "w.g.w",
++    "...w.",
+ )
+ 
+ # ------------------------------------------------------------------- torch
+@@ -412,8 +489,11 @@
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "spider_walk": SpriteSpec(SPIDER_WALK, SPIDER_PALETTE, outline=True),
++    "spider_raised": SpriteSpec((SPIDER_RAISED,), SPIDER_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
++    "web": SpriteSpec((WEB,), WEB_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+ }
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.spider import SpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spider": SpiderBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/spider.py b/src/dungeon/sim/ai/spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/spider.py
+@@ -0,0 +1,121 @@
++"""Spider brain: keep distance with a banded behaviour table, then MOVE -> DRAW -> MOVE."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SpiderAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++DRAW = AttackPhase.WINDUP  # the spider's name for its wind-up
++
++
++def spider_attack_config(mcfg: MonsterConfig) -> SpiderAttackConfig:
++    """The spider attack config, checked."""
++    if not isinstance(mcfg.attack, SpiderAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SpiderAttackConfig")
++    return mcfg.attack
++
++
++def web_position(monster: Monster, attack: SpiderAttackConfig) -> Vec2:
++    """Where webs are released from."""
++    bx, by = attack.web_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class SpiderBrain:
++    """Stateless spider logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = spider_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        bow = web_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - bow).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and bow.distance_to(target) <= a.max_range
++                and segment_clear(bow, target, state.room.statics)
++            ):
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # DRAW
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_web(state, monster, a, bow, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Spiders have no melee hitbox."""
++
++
++def _fire_web(
++    state: GameState, monster: Monster, a: SpiderAttackConfig, bow: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="web",
++            team=Team.MONSTER,
++            pos=bow,
++            vel=monster.facing * a.web_speed,
++            radius=a.web_radius,
++            damage=a.web_damage,
++            lifetime=a.web_lifetime,
++            origin=bow,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    # Reuse ArrowFired event for the web projectile, or create a new one.
++    # Given the current architecture, the renderer might be looking for specific events.
++    # Let's check if there is a generic projectile fired event.
++    events.append(ArrowFired(monster.id, pid, bow, monster.facing))

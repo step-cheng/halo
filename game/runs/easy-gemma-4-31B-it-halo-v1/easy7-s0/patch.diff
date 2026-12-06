@@ -1,0 +1,38 @@
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -78,7 +78,7 @@
+                 color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+             elif isinstance(e, ProjectileHitWall):
+-                color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
++                color = (140, 230, 255) if e.kind == "bullet" else (180, 150, 110)
+                 self._burst(e.pos, f.puff_particles, color, 35.0, 0.2)
+ 
+     def update(self, dt: float) -> None:
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -253,7 +253,7 @@
+                 for k in range(1, int(trail_len) + 1):
+                     tp = p.pos - d * (k + 1)
+                     shade = 200 - k * 50
+-                    s.set_at((round(tp.x) + ox, round(tp.y) + oy), (shade, shade * 4 // 5, 40))
++                    s.set_at((round(tp.x) + ox, round(tp.y) + oy), (40, shade * 4 // 5, shade))
+                 b = self.sprites.bullet
+                 s.blit(b, (round(p.pos.x) - 1 + ox, round(p.pos.y) - 1 + oy))
+             else:
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -307,8 +307,8 @@
+ 
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
++    "y": (64, 150, 255, 255),
++    "w": (200, 230, 255, 255),
+ }
+ BULLET: Grid = (".y.", "ywy", ".y.")
+ 

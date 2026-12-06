@@ -1,0 +1,278 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,21 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SpiderAttackConfig:
++    max_range: float = 260.0
++    draw_time: float = 0.5
++    aim_lock: float = 0.1  # aim locks for the final part of the wind-up
++    web_speed: float = 150.0
++    web_damage: int = 1
++    web_lifetime: float = 3.0
++    web_radius: float = 3.0
++    cooldown: tuple[float, float] = (2.0, 3.0)  # uniform random between shots
++    initial_cooldown: tuple[float, float] = (2.0, 3.0)  # uniform random at spawn
++    bow_offset: tuple[float, float] = (0.0, -8.0)  # web origin relative to position
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SpiderAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +270,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SPIDER = MonsterConfig(
++    kind="spider",
++    hp=3,
++    speed=70.0,
++    body=BoxDef(14, 7, 0, -3.5),
++    hurt=BoxDef(16, 10, 0, -5),
++    sprite_size=(16, 16),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "skitter",
++                0.0,
++                100.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=35),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "patrol",
++                100.0,
++                200.0,
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 50),
++                ),
++            ),
++            DistanceBand(
++                "distance",
++                200.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 60),
++                    IntentOption(IntentKind.STOP, 25),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 15),
++                ),
++            ),
++        )
++    ),
++    attack=SpiderAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +356,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("spider", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+@@ -312,4 +369,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.spider import SpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spider": SpiderBrain(),
+     }
+ )
+ 
+@@ -22,4 +24,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/spider.py b/src/dungeon/sim/ai/spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/spider.py
+@@ -0,0 +1,152 @@
++"""Spider brain: keep distance, shoot webs at the hero from a distance.
++
++Behaviour:
++- When hero < 100px: retreat
++- When 100-200px: wander or hold still
++- When hero visible: raise for 0.5s warning, fire one web ball, wait 2-3s before next shot
++- Web travels at 150 px/s, radius 3px, 1 damage, disappears after 3s or hitting a wall/pillar
++"""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SpiderAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++DRAW = AttackPhase.WINDUP  # the spider's name for its wind-up
++
++
++def spider_attack_config(mcfg: MonsterConfig) -> SpiderAttackConfig:
++    """The spider attack config, checked."""
++    if not isinstance(mcfg.attack, SpiderAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SpiderAttackConfig")
++    return mcfg.attack
++
++
++def bow_position(monster: Monster, attack: SpiderAttackConfig) -> Vec2:
++    """Where webs are released from."""
++    bx, by = attack.bow_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    """True if the bow -> hero hurtbox centre segment crosses no wall or pillar."""
++    attack = spider_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(bow_position(monster, attack), target, state.room.statics)
++
++
++class SpiderBrain:
++    """Stateless spider logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = spider_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        bow = bow_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - bow).normalized() if target else ZERO
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            # Count down attack cooldown
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++
++            # Check if we should start attacking
++            if (
++                monster.attack_cooldown <= 0.0
++                and bow.distance_to(target) <= a.max_range
++                and segment_clear(bow, target, state.room.statics)
++            ):
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++
++            # Movement logic based on distance to hero
++            offset = state.hero.pos - monster.pos
++            distance = offset.length()
++
++            if distance < 100.0:
++                # Retreat when hero is closer than 100 pixels
++                update_intent(monster, mcfg, distance, state.rng, dt, eps)
++                direction, factor = intent_velocity_dir(monster, (-offset).normalized(), cfg)
++                steer(state, monster, mcfg, cfg, direction, factor, dt)
++            elif distance < 200.0:
++                # Wander or hold still when hero is between 100 and 200 pixels away
++                update_intent(monster, mcfg, distance, state.rng, dt, eps)
++                direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++                steer(state, monster, mcfg, cfg, direction, factor, dt)
++            else:
++                # Default wander at longer distances
++                update_intent(monster, mcfg, distance, state.rng, dt, eps)
++                direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++                steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # DRAW phase - wind up to shoot
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_web(state, monster, a, bow, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Spiders have no melee hitbox."""
++
++
++def _fire_web(
++    state: GameState, monster: Monster, a: SpiderAttackConfig, bow: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="web",
++            team=Team.MONSTER,
++            pos=bow,
++            vel=monster.facing * a.web_speed,
++            radius=a.web_radius,
++            damage=a.web_damage,
++            lifetime=a.web_lifetime,
++            origin=bow,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(ArrowFired(monster.id, pid, bow, monster.facing))
+\ No newline at end of file

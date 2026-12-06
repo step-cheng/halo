@@ -1,0 +1,24 @@
+{
+  "id": "snake",
+  "sample_index": 3,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 0.6,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "passed": 98,
+    "failed": [],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 15,
+    "tool_calls": 15,
+    "completion_tokens": 19932,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

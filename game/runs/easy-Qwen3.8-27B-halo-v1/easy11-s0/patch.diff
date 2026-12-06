@@ -1,0 +1,24 @@
+diff --git a/dungeon_crawler_prompt.md b/dungeon_crawler_prompt.md
+--- a/dungeon_crawler_prompt.md
++++ b/dungeon_crawler_prompt.md
+@@ -185,7 +185,7 @@
+ 
+ - **Attack state machine:** `MOVE → WINDUP → LUNGE → RECOVER → MOVE`.
+   - Trigger: hero within 26 px (centre to centre) and attack cooldown ready.
+-  - `WINDUP`, 0.35 s: stops, flashes red, faces the hero. Facing tracks the hero for the first 0.20 s, then locks for the last 0.15 s.
++  - `WINDUP`, 0.70 s: stops, flashes red, faces the hero. Facing tracks the hero for the first 0.55 s, then locks for the last 0.15 s.
+   - `LUNGE`, 0.10 s: dashes 24 px along the locked facing. The bite hitbox is active for the whole lunge. Damage 1.
+   - `RECOVER`, 0.5 s: stands still. This is the window to shoot it.
+   - Then a 1.2 s cooldown before it can trigger again; it uses the behaviour table meanwhile.
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -145,7 +145,7 @@
+ @dataclass(frozen=True)
+ class WolfAttackConfig:
+     trigger_range: float = 26.0  # centre-to-centre distance that starts the attack
+-    windup: float = 0.35
++    windup: float = 0.70
+     facing_lock: float = 0.15  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+     lunge_distance: float = 24.0

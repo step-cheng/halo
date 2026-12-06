@@ -1,0 +1,14 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -145,8 +145,8 @@
+ @dataclass(frozen=True)
+ class WolfAttackConfig:
+     trigger_range: float = 26.0  # centre-to-centre distance that starts the attack
+-    windup: float = 0.35
+-    facing_lock: float = 0.15  # facing locks for the final part of the wind-up
++    windup: float = 0.7  # red warning wind-up before the lunge
++    facing_lock: float = 0.3  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+     lunge_distance: float = 24.0
+     recover: float = 0.5

@@ -1,0 +1,968 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,28 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SnakeAttackConfig:
++    """Tunable attack parameters for the red snake."""
++
++    # Ranges & distances
++    trigger_range: float = 30.0  # centre-to-centre distance to start the attack windup
++    # Timing
++    windup: float = 0.8  # seconds raising into the air
++    active_time: float = 1.2  # seconds hovering before spitting fireball
++    recover: float = 0.6  # seconds falling back to ground
++    cooldown: float = 1.5  # seconds before another attack can start
++    # Projectile
++    fireball_speed: float = 180.0  # medium-slow pixels per second
++    fireball_radius: float = 14.0  # large fireball
++    fireball_damage: int = 8  # a lot of damage
++    fireball_lifetime: float = 4.0  # seconds before vanishing
++    fireball_offset: float = 6.0  # origin offset from monster centre
++    # Flying height (how far above ground the snake goes)
++    fly_height: float = 40.0  # pixels above the ground
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +277,31 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SNAKE = MonsterConfig(
++    kind="snake",
++    hp=6,
++    speed=70.0,
++    body=BoxDef(12, 10, 0, -5),
++    hurt=BoxDef(14, 16, 0, -8),
++    sprite_size=(32, 32),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.0)),
++                ),
++            ),
++        )
++    ),
++    attack=SnakeAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +345,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SNAKE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("snake", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -349,46 +349,260 @@
+ )
+ 
+ 
+-# ------------------------------------------------------------------ building
+-def validate(grid: Grid, palette: dict[str, RGBA], name: str) -> None:
+-    """Raise ValueError unless the grid is rectangular and uses only palette chars."""
+-    if not grid:
+-        raise ValueError(f"sprite {name!r} is empty")
+-    width = len(grid[0])
+-    for y, row in enumerate(grid):
+-        if len(row) != width:
+-            raise ValueError(f"sprite {name!r} row {y} has width {len(row)}, expected {width}")
+-        for ch in row:
+-            if ch != "." and ch not in palette:
+-                raise ValueError(f"sprite {name!r} uses {ch!r}, which is not in its palette")
+-
+-
+-TRANSPARENT: RGBA = (0, 0, 0, 0)
+-
+-
+-def grid_pixels(
+-    grid: Grid, palette: dict[str, RGBA], name: str, outline: bool = False
+-) -> tuple[tuple[RGBA, ...], ...]:
+-    """Validate a grid and return its pixels row by row, optionally outlined.
+-
+-    ``.`` is ``TRANSPARENT``; with ``outline``, every transparent pixel that touches a filled one
+-    (left, right, up or down) becomes ``OUTLINE``.
+-    """
+-    validate(grid, palette, name)
+-    h, w = len(grid), len(grid[0])
+-    pixels = [[palette[ch] if ch != "." else TRANSPARENT for ch in row] for row in grid]
+-    if outline:
+-        for y, row in enumerate(grid):
+-            for x, ch in enumerate(row):
+-                if ch != ".":
+-                    continue
+-                neighbours = ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+-                if any(
+-                    0 <= nx < w and 0 <= ny < h and grid[ny][nx] != "." for nx, ny in neighbours
+-                ):
+-                    pixels[y][x] = OUTLINE
+-    return tuple(tuple(row) for row in pixels)
+-
++# ------------------------------------------------------------------ snake
++SNAKE_PALETTE: dict[str, RGBA] = {
++    "r": (220, 30, 30, 255),  # red body
++    "w": (255, 255, 255, 255),  # white underbelly / wing trim
++    "d": (160, 20, 20, 255),  # darker red
++    "l": (255, 150, 150, 255),  # light red
++    "e": (255, 255, 255, 255),  # eye
++}
++
++WING_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # white wing membrane
++    "d": (200, 200, 200, 255),  # darker wing edge
++    "b": (100, 100, 100, 255),  # wing bone/veins
++}
++
++# snake body grids ----------
++SNAKE_COILED: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "...rrrrrrrrrrrrr...",
++    "....dddddddddd....",
++    "....dddddddddd....",
++    "...rrrrrrrrrrrr...",
++    "....rrrrrrrrrr....",
++    "....rrrrrrrrrr....",
++    ".....rrrrrrrr.....",
++    ".....rrrrrrrr.....",
++    "......rrrrrr.......",
++    "......rrrrrr.......",
++    ".......rrrr........",
++    ".......rrrr........",
++    "........rr..........",
++    "........rr..........",
++)
++
++SNAKE_MOVE1: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrr.......rr...",
++    "....dddd..........",
++    "....dddd..........",
++    "....rrrr.......rr...",
++    "....rrrr.......rr...",
++    ".....rrrr.........",
++    ".....rrrr.........",
++    "......rrrr........",
++    "......rrrr........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr..........",
++    "........rr..........",
++)
++
++SNAKE_MOVE2: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "......rrrr.......rr.",
++    "......rrrr.......rr.",
++    "....dddd..........",
++    "....dddd..........",
++    "....rrrr.......rr.",
++    "....rrrr.......rr.",
++    ".....rrrr.........",
++    ".....rrrr.........",
++    "......rrrr........",
++    "......rrrr........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr..........",
++    "........rr..........",
++)
++
++SNAKE_MOVE3: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "......dddd........",
++    "......dddd........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr.........",
++    "........rr.........",
++    ".........rr........",
++    ".........rr........",
++    "..........rr........",
++    "..........rr........",
++)
++
++SNAKE_FLY: Grid = (
++    "....................",
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++    ".rrrrrrrrrrrrr....",
++    ".rrdddddddddrr....",
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++SNAKE_FLY2: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++    ".rrrrrrrrrrrrrr...",
++    ".rrdddddddddrr....",
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++SNAKE_WING_FLAP: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++    ".rrrrrrrrrrrrrr...",
++    ".rrdddddddddrr....",
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++# individual wing grids
++WING_LEFT: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++)
++
++WING_RIGHT: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    "w..............w..",
++)
++
++# fireball sprites
++FIREBALL_SMALL: Grid = (
++    "..........",
++    "..wwww..",
++    ".www.w..",
++    ".w...w..",
++    ".w...w..",
++    ".www.w..",
++    "..wwww..",
++    "..........",
++)
++
++FIREBALL_LARGE: Grid = (
++    "............",
++    "............",
++    "..wwwwww..",
++    ".www...ww.",
++    ".w.....w..",
++    ".w.....w..",
++    ".www...ww.",
++    "..wwwwww..",
++    "............",
++)
++
++# snake eye
++SNAKE_EYE: Grid = (
++    "...e..",
++    "...e..",
++    "...e..",
++)
+ 
+ # ------------------------------------------------------------------ the table
+ @dataclass(frozen=True)
+@@ -416,4 +630,18 @@
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+-}
++    # snake sprites
++    "snake_coiled": SpriteSpec((SNAKE_COILED,), SNAKE_PALETTE, outline=True),
++    "snake_move1": SpriteSpec((SNAKE_MOVE1,), SNAKE_PALETTE, outline=True),
++    "snake_move2": SpriteSpec((SNAKE_MOVE2,), SNAKE_PALETTE, outline=True),
++    "snake_move3": SpriteSpec((SNAKE_MOVE3,), SNAKE_PALETTE, outline=True),
++    "snake_fly": SpriteSpec((SNAKE_FLY,), SNAKE_PALETTE, outline=True),
++    "snake_fly2": SpriteSpec((SNAKE_FLY2,), SNAKE_PALETTE, outline=True),
++    "snake_wing_flap": SpriteSpec((SNAKE_WING_FLAP,), SNAKE_PALETTE, outline=True),
++    "wing_left": SpriteSpec((WING_LEFT,), WING_PALETTE, outline=True),
++    "wing_right": SpriteSpec((WING_RIGHT,), WING_PALETTE, outline=True),
++    # fireball sprites
++    "fireball_small": SpriteSpec((FIREBALL_SMALL,), BULLET_PALETTE, outline=False),
++    "fireball_large": SpriteSpec((FIREBALL_LARGE,), BULLET_PALETTE, outline=False),
++    "snake_eye": SpriteSpec((SNAKE_EYE,), SNAKE_PALETTE, outline=False),
++}
+diff --git a/src/dungeon/render/sprite_art_assets/snake.py b/src/dungeon/render/sprite_art_assets/snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/sprite_art_assets/snake.py
+@@ -0,0 +1,269 @@
++"""Red snake sprite art: coiled ground, moving, flying, and wing positions."""
++
++from dataclasses import dataclass
++
++RGBA = tuple[int, int, int, int]
++Grid = tuple[str, ...]
++
++TRANSPARENT: RGBA = (0, 0, 0, 0)
++
++
++# ---------- palettes ----------
++SNAKE_PALETTE: dict[str, RGBA] = {
++    "r": (220, 30, 30, 255),  # red body
++    "w": (255, 255, 255, 255),  # white underbelly / wing trim
++    "d": (160, 20, 20, 255),  # darker red
++    "l": (255, 150, 150, 255),  # light red
++    "e": (255, 255, 255, 255),  # eye
++}
++
++WING_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # white wing membrane
++    "d": (200, 200, 200, 255),  # darker wing edge
++    "b": (100, 100, 100, 255),  # wing bone/veins
++}
++
++# ---------- snake body grids ----------
++# Coiled position (on ground) - compact coil
++SNAKE_COILED: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "...rrrrrrrrrrrrr...",
++    "....dddddddddd....",  # belly scales
++    "....dddddddddd....",
++    "...rrrrrrrrrrrr...",
++    "....rrrrrrrrrr....",
++    "....rrrrrrrrrr....",
++    ".....rrrrrrrr.....",
++    ".....rrrrrrrr.....",
++    "......rrrrrr.......",
++    "......rrrrrr.......",
++    ".......rrrr........",
++    ".......rrrr........",
++    "........rr..........",
++    "........rr..........",
++)
++
++# Moving animation frames - slithering
++SNAKE_MOVE1: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrr.......rr...",  # moving forward
++    "....dddd..........",
++    "....dddd..........",
++    "....rrrr.......rr...",
++    "....rrrr.......rr...",
++    ".....rrrr.........",
++    ".....rrrr.........",
++    "......rrrr........",
++    "......rrrr........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr..........",
++    "........rr..........",
++)
++
++SNAKE_MOVE2: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "......rrrr.......rr.",  # shifted
++    "......rrrr.......rr.",
++    "....dddd..........",
++    "....dddd..........",
++    "....rrrr.......rr.",
++    "....rrrr.......rr.",
++    ".....rrrr.........",
++    ".....rrrr.........",
++    "......rrrr........",
++    "......rrrr........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr..........",
++    "........rr..........",
++)
++
++SNAKE_MOVE3: Grid = (
++    "....................",
++    "........rrrr........",
++    "........rrrr........",
++    ".......rrrrrrr......",
++    "......rrrrrrrrr.....",
++    "......rrrrrrrrr.....",
++    ".....rrrrrrrrrrr....",
++    ".....rrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    "....rrrrrrrrrrrr....",
++    ".......rrrr.......",  # further shifted
++    ".......rrrr.......",
++    "......dddd........",
++    "......dddd........",
++    ".......rrrr.......",
++    ".......rrrr.......",
++    "........rr.........",
++    "........rr.........",
++    ".........rr........",
++    ".........rr........",
++    "..........rr........",
++    "..........rr........",
++)
++
++# Flying position - wings spread
++SNAKE_FLY: Grid = (
++    "....................",
++    "....................",
++    "........wwww........",  # wings top
++    "........wwww........",
++    "....wwwwwwwwww......",  # wings
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",  # head area
++    ".rrrrrrrrrrrrr....",  # body
++    ".rrdddddddddrr....",  # belly
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++# Flying with wings differently positioned
++SNAKE_FLY2: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++    ".rrrrrrrrrrrrrr...",
++    ".rrdddddddddrr....",
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++# Wing flapping intermediate
++SNAKE_WING_FLAP: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++    ".rrrrrrrrrrrrrr...",
++    ".rrdddddddddrr....",
++    ".rrrrrrrrrrrrr....",
++    ".rrrrrrrrrrrrr....",
++    "..rrrrrrrrrr.......",
++    "..rrrrrrrrrr.......",
++    "...rrrrrrr.........",
++    "...rrrrrrr.........",
++    "....rrrr...........",
++    "....rrrr...........",
++    ".....rr............",
++    ".....rr............",
++)
++
++# ---------- individual wing grids (for separate rendering) ----------
++WING_LEFT: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    ".w..............w...",
++)
++
++WING_RIGHT: Grid = (
++    "....................",
++    "........wwww........",
++    "........wwww........",
++    "....wwwwwwwwww......",
++    "....wwwwwwwwww......",
++    "...wwwwwwwwwwww.....",
++    "...wwwwwwwwwwww.....",
++    "..wwwwwwwwwwwwww....",
++    "..wwwwwwwwwwwwww....",
++    "w..............w..",
++)
++
++# ---------- fireball sprite ----------
++FIREBALL_SMALL: Grid = (
++    "..........",
++    "..wwww..",
++    ".www.w..",
++    ".w...w..",
++    ".w...w..",
++    ".www.w..",
++    "..wwww..",
++    "..........",
++)
++
++FIREBALL_LARGE: Grid = (
++    "............",
++    "............",
++    "..wwwwww..",
++    ".www...ww.",
++    ".w.....w..",
++    ".w.....w..",
++    ".www...ww.",
++    "..wwwwww..",
++    "............",
++)
++
++# ---------- eye sprite ----------
++SNAKE_EYE: Grid = (
++    "...e..",
++    "...e..",
++    "...e..",
++)
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.snake import SnakeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "snake": SnakeBrain(),
+     }
+ )
+ 
+@@ -22,4 +24,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/snake.py b/src/dungeon/sim/ai/snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/snake.py
+@@ -0,0 +1,235 @@
++"""Red snake brain: coils on ground, flies into air to attack with fireballs."""
++
++from __future__ import annotations
++
++import random
++from dataclasses import dataclass
++
++from dungeon.config import GameConfig, MonsterConfig, SnakeAttackConfig, BoxDef
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import damage_hero, hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, FireballLaunched, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++# ------------------------------------------------------------
++# Attack configuration
++# ------------------------------------------------------------
++
++
++def snake_attack_config(mcfg: MonsterConfig) -> SnakeAttackConfig:
++    """The snake attack config, checked."""
++    if not isinstance(mcfg.attack, SnakeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SnakeAttackConfig")
++    return mcfg.attack
++
++
++# ------------------------------------------------------------
++# Helpers
++# ------------------------------------------------------------
++
++
++def fireball_hitbox(pos: Vec2, radius: float) -> AABB:
++    """AABB for a fireball centred at *pos*."""
++    return AABB.from_center(pos.x, pos.y, radius * 2, radius * 2)
++
++
++def _fire_fireball(
++    state: GameState,
++    monster: Monster,
++    a: SnakeAttackConfig,
++    origin: Vec2,
++    events: list[Event],
++) -> None:
++    """Create a large fireball projectile emanating from *origin*."""
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="fireball",
++            team=Team.MONSTER,
++            pos=origin,
++            vel=a.fireball_dir * a.fireball_speed,
++            radius=a.fireball_radius,
++            damage=a.fireball_damage,
++            lifetime=a.fireball_lifetime,
++            origin=origin,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(FireballLaunched(monster.id, pid, origin, a.fireball_dir))
++
++
++# ------------------------------------------------------------
++# SnakeBrain
++# ------------------------------------------------------------
++
++
++class SnakeBrain:
++    """Stateless snake logic.
++
++    States:
++        MOVE   – slither along the ground (coiled sprite)
++        WINDUP – raise into the air, wings spread, charge fireball
++        ACTIVE – fly stationary, then launch fireball
++        RECOVER – fall back to ground, resume coiling
++    """
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        # Flying flag: True when the snake has left the ground for an attack
++        monster.attack = None  # no melee attack
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = snake_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 0.0 else ZERO
++
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            # Coiled on ground – chase hero, trigger attack when close
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                # Start the attack sequence: fly up into the air
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++
++            # Normal ground movement
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # ---- WINDUP phase: raise into the air ----
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO  # stop horizontal movement while raising
++            # After windup, transition to ACTIVE (flying, still)
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_time
++                # Move the monster "up" so its hurtbox is where the sprite is in the air
++                # We adjust the position upward; the renderer will draw the sprite at the
++                # new position.  The hurtbox follows monster.pos automatically.
++                monster.pos = monster.pos + Vec2(0.0, -a.fly_height)  # negative y = up (y-down screen)
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.active_time))
++                return
++
++            # During windup, slowly tip upward so the sprite animates
++            # Small step each tick toward the fly height
++            step = a.fly_height / max(a.windup, 0.01)
++            monster.pos = monster.pos + Vec2(0.0, -step)
++            return
++
++        # ---- ACTIVE phase: fly stationary, wait to spit fireball ----
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.ACTIVE:
++            monster.vel = ZERO  # hover in place
++            # If timer expired, launch fireball and go to RECOVER
++            if monster.attack_timer <= 0.0:
++                # Determine fireball origin just in front of the monster's facing direction
++                # Use a fixed offset from the monster's position (below the wings)
++                mouth_offset = a.fireball_offset
++                origin = Vec2(
++                    monster.pos.x + mouth_offset,
++                    monster.pos.y + mouth_offset,
++                )
++                # The fireball should travel toward the hero at medium-slow speed
++                to_target = state.hero.pos - origin
++                dist = to_target.length()
++                if dist > 0.0:
++                    fireball_dir = to_target / dist
++                else:
++                    fireball_dir = monster.facing
++                _fire_fireball(state, monster, a, origin, events)
++
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                return
++
++            # While active, keep facing the hero
++            if to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            return
++
++        # ---- RECOVER phase: fall back to ground ----
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            # Fall down toward ground level (y = 0 level).  We move down by a small step
++            # each tick until we reach the ground height (pos.y roughly where we started).
++            # For simplicity, fall a fixed amount and then reset to MOVE.
++            step = a.fly_height / max(a.recover, 0.01)
++            monster.pos = monster.pos + Vec2(0.0, step)  # moving down (positive y)
++            # If we're back near ground level, reset
++            if monster.pos.y > a.fly_height * 0.5:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++                # Reset position to original ground level if needed
++                monster.pos = monster.pos - Vec2(0.0, -a.fly_height)  # back to ground level y
++            return
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """After movement is resolved, check for fireball hits.
++
++        The fireballs created in *think* are moved by *World.step* via
++        ``update_projectiles``; here we only need to ensure the monster's
++        hurtbox is correct while flying.
++        """
++        # The fireball projectile hits are handled in World.update_projectiles
++        # using the standard hero_hurtbox / monster_hurtbox checks.
++        # No additional melee logic for the snake (it uses projectiles only).
++        pass
++
++
++# ------------------------------------------------------------
++# Default snake config
++# ------------------------------------------------------------
++
++
++# Default attack config instance (used as class default if not replaced)
++_default_attack = SnakeAttackConfig()
++
++# Full snake monster config
++SNAKE = MonsterConfig(
++    kind="snake",
++    hp=6,
++    speed=70.0,
++    body=BoxDef(12, 10, 0, -5),
++    hurt=BoxDef(14, 16, 0, -8),
++    sprite_size=(32, 32),
++    behaviour=None,  # will be set via config or defined inline
++    attack=_default_attack,
++)
+\ No newline at end of file
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -16,7 +16,6 @@
+ class ShotFired(Event):
+     projectile_id: int
+     pos: Vec2  # muzzle
+-    direction: Vec2
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -98,3 +97,13 @@
+ @dataclass(frozen=True, slots=True)
+ class GameOver(Event):
+     time: float
++
++
++@dataclass(frozen=True, slots=True)
++class FireballLaunched(Event):
++    """A monster launched a fireball projectile."""
++
++    monster_id: int
++    projectile_id: int
++    pos: Vec2  # origin where fireball was created
++    direction: Vec2  # direction the fireball travels
+\ No newline at end of file

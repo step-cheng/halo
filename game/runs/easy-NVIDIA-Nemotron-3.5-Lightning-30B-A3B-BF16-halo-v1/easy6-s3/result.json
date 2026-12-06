@@ -1,0 +1,27 @@
+{
+  "id": "easy6",
+  "sample_index": 3,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.0,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 0,
+    "failed": [
+      "::tests.test_render_sprite",
+      "::tests.test_sprite_art"
+    ],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 20,
+    "tool_calls": 20,
+    "completion_tokens": 8517,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

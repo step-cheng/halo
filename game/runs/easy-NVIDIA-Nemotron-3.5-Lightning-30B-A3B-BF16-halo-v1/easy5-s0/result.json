@@ -1,0 +1,31 @@
+{
+  "id": "easy5",
+  "sample_index": 0,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 0.7000000000000003,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 92,
+    "failed": [
+      "tests.test_render_sprite::test_frames_are_laid_out_side_by_side_and_scaled",
+      "tests.test_sprite_art::test_every_sprite_validates[troll_drawn]",
+      "tests.test_sprite_art::test_every_sprite_validates[troll_raised]",
+      "tests.test_sprite_art::test_every_sprite_validates[wolf_bite]",
+      "tests.test_sprite_art::test_every_sprite_validates[wolf_crouch]",
+      "tests.test_sprite_art::test_every_sprite_validates[wolf_run]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 20,
+    "tool_calls": 20,
+    "completion_tokens": 10399,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

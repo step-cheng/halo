@@ -1,0 +1,58 @@
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -105,7 +105,7 @@
+     _ball([(7, y, "s") for y in range(5, 15)] + [(9, 11, "h"), (10, 11, "h"), (9, 12, "h")]),
+ )
+ 
+-# ---------------------------------------------------------------------- gun
++# --------------------------------------------------------------------- hero
+ GUN_PALETTE: dict[str, RGBA] = {
+     "g": (120, 128, 146, 255),
+     "d": (70, 74, 88, 255),
+@@ -196,9 +196,9 @@
+ 
+ # -------------------------------------------------------------------- troll
+ TROLL_PALETTE: dict[str, RGBA] = {
+-    "g": (84, 132, 72, 255),  # skin
+-    "d": (54, 92, 48, 255),  # dark skin
+-    "l": (124, 170, 100, 255),  # highlight
++    "g": (70, 100, 180, 255),  # skin (blue instead of green)
++    "d": (45, 65, 120, 255),  # dark skin (darker blue)
++    "l": (95, 120, 170, 255),  # highlight (lighter blue)
+     "e": (240, 222, 120, 255),  # eye
+     "c": (104, 72, 46, 255),  # loincloth
+     "b": (138, 92, 44, 255),  # bow wood
+@@ -229,7 +229,6 @@
+     ".........ccccccc........",
+ )
+ 
+-
+ def _with_bow(grid: Grid, bow: list[tuple[int, int, str]]) -> Grid:
+     rows = [list(r) for r in grid]
+     for x, y, ch in bow:
+@@ -283,7 +282,6 @@
+     ".........ccccccc........",
+ )
+ 
+-
+ def _bow_raised() -> list[tuple[int, int, str]]:
+     marks = [(21, 4, "b"), (22, 5, "b")]
+     marks += [(22, y, "b") for y in range(6, 12)]
+@@ -312,6 +310,7 @@
+ }
+ BULLET: Grid = (".y.", "ywy", ".y.")
+ 
++# -------------------------------------------------------------- arrow
+ ARROW_PALETTE: dict[str, RGBA] = {
+     "b": (142, 96, 52, 255),
+     "h": (176, 180, 190, 255),
+@@ -323,7 +322,7 @@
+     "f......h.",
+ )
+ 
+-# ------------------------------------------------------------------- torch
++# ------------------------------------------------------------------ torch
+ TORCH_PALETTE: dict[str, RGBA] = {
+     "y": (255, 230, 120, 255),
+     "o": (250, 150, 40, 255),

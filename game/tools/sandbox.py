@@ -8,6 +8,7 @@ an edit cannot change what grades it, and runs pytest there (and, if asked, tool
     python game/tools/sandbox.py new                       # prints the workspace's game folder
     python game/tools/sandbox.py new --patch runs/try1/attempt-000/patch.diff   # replay a result
     python game/tools/sandbox.py play  <workspace> --seed 42  # python -m dungeon on its code
+    python game/tools/sandbox.py try   runs/<run>/<episode> [--keep] [-- --seed 42]
     python game/tools/sandbox.py exec  <workspace> -- claude  # any command, on its code
     python game/tools/sandbox.py diff  <workspace>
     python game/tools/sandbox.py grade <workspace> --eval-episodes 20
@@ -16,6 +17,10 @@ an edit cannot change what grades it, and runs pytest there (and, if asked, tool
     python game/tools/sandbox.py run \\
         --agent 'my-agent --cwd {workspace} --prompt-file {prompt_file}' \\
         --prompt-file prompt.md --attempts 4 --parallel 4 --out-dir runs/try1
+
+`try` replays a run in one step: a workspace with the folder's patch.diff applied on the commit its
+result.json names, the game started on it, the workspace removed when the game closes (--keep leaves
+it). It also takes a patch file (with --ref), or nothing for the pristine game.
 
 `run` makes a workspace per attempt, runs the agent command in it, saves its log, patch and grade
 under --out-dir, then removes the workspace (--keep leaves it).
@@ -168,11 +173,13 @@ def new_workspace(
     _git(game, "commit", "-q", "-m", f"pristine {GAME_NAME} at {sha}")
     _git(game, "tag", PRISTINE_TAG)
     (base / META).write_text(json.dumps({"ref": ref, "commit": sha}, indent=2) + "\n")
-    if patch is not None:
+    # An episode that changed nothing leaves an empty patch, which git apply refuses.
+    diff = Path(patch).read_bytes() if patch is not None else b""
+    if diff:
         applied = subprocess.run(
             ["git", *GIT_ID, "apply", "--binary", "-"],
             cwd=game,
-            input=Path(patch).read_bytes(),
+            input=diff,
             capture_output=True,
         )
         if applied.returncode != 0:
@@ -183,6 +190,44 @@ def new_workspace(
                 "Pass --ref with the base_commit from the attempt's result.json."
             )
     return game
+
+
+def find_replay(target: Path) -> tuple[Path, str | None]:
+    """The patch a run left in ``target`` (an episode or attempt folder, or the patch file itself)
+    and the commit it was made on, from the result.json beside it; None where there is none."""
+    patch = target / "patch.diff" if target.is_dir() else target
+    if not patch.is_file():
+        raise SystemExit(f"no patch at {patch}: give a run's episode folder or a patch file")
+    result = patch.parent / "result.json"
+    if not result.is_file():
+        return patch, None
+    data = json.loads(result.read_text(encoding="utf-8"))
+    # The Halo eval writes base_commit at the top; `run` writes it in its grade.
+    return patch, data.get("base_commit") or data.get("grade", {}).get("base_commit")
+
+
+def play_workspace(game: Path, game_args: list[str]) -> int:
+    """Run ``python -m dungeon`` on the workspace's own code; return its exit code."""
+    command = [sys.executable, "-m", "dungeon", *game_args]
+    return subprocess.run(command, cwd=game, env=workspace_env(game)).returncode
+
+
+def try_run(
+    target: Path | None, ref: str | None, root: Path | None, keep: bool, game_args: list[str]
+) -> int:
+    """Play ``target``'s patch (pristine code without one) in a new workspace, removed afterwards
+    unless ``keep``; ``ref`` overrides the commit its result.json names."""
+    patch, commit = find_replay(target) if target is not None else (None, None)
+    ref = ref or commit or "HEAD"
+    game = new_workspace(ref, root, patch=patch)
+    print(f"playing {patch or 'the pristine game'} on {ref[:12]} in {game}", file=sys.stderr)
+    try:
+        return play_workspace(game, game_args)
+    finally:
+        if keep:
+            print(f"kept {game}; remove it with: sandbox.py remove {game}", file=sys.stderr)
+        else:
+            remove_workspace(game)
 
 
 def workspace_patch(game: Path) -> bytes:
@@ -380,6 +425,16 @@ def main() -> None:
     p_play = sub.add_parser("play", help="python -m dungeon on the workspace's code")
     p_play.add_argument("workspace")
     p_play.add_argument("game_args", nargs=argparse.REMAINDER, help="e.g. --seed 42 --scale 3")
+    p_try = sub.add_parser(
+        "try",
+        help="play a run's patch in a temporary workspace; game options go after --",
+    )
+    p_try.add_argument(
+        "run", nargs="?", type=Path, help="episode folder or patch.diff (default: pristine game)"
+    )
+    p_try.add_argument("--ref", help="commit to apply on (default: result.json's, else HEAD)")
+    p_try.add_argument("--root", type=Path)
+    p_try.add_argument("--keep", action="store_true", help="leave the workspace in place")
 
     for name, help_text in (
         ("diff", "print the workspace's patch"),
@@ -417,20 +472,26 @@ def main() -> None:
             help="grade with the agent's tests/ and tools/",
         )
 
-    args = parser.parse_args()
+    # Options after `try ... --` are the game's (--seed, --scale), not this script's.
+    argv, game_args = sys.argv[1:], []
+    if argv[:1] == ["try"] and "--" in argv:
+        cut = argv.index("--")
+        argv, game_args = argv[:cut], argv[cut + 1 :]
+    args = parser.parse_args(argv)
     if args.cmd == "new":
         print(new_workspace(args.ref, args.root, args.name, args.patch))
+    elif args.cmd == "try":
+        sys.exit(try_run(args.run, args.ref, args.root, args.keep, game_args))
     elif args.cmd == "run":
         run_attempts(args)
     else:
         game, _ = _resolve(args.workspace)
-        if args.cmd in ("exec", "play"):
-            if args.cmd == "play":
-                command = [sys.executable, "-m", "dungeon", *args.game_args]
-            else:
-                command = args.command[1:] if args.command[:1] == ["--"] else args.command
-                if not command:
-                    raise SystemExit("exec needs a command after --")
+        if args.cmd == "play":
+            sys.exit(play_workspace(game, args.game_args))
+        elif args.cmd == "exec":
+            command = args.command[1:] if args.command[:1] == ["--"] else args.command
+            if not command:
+                raise SystemExit("exec needs a command after --")
             sys.exit(subprocess.run(command, cwd=game, env=workspace_env(game)).returncode)
         elif args.cmd == "diff":
             sys.stdout.buffer.write(workspace_patch(game))

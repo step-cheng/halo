@@ -1,0 +1,16 @@
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -122,9 +122,9 @@
+ 
+ # --------------------------------------------------------------------- wolf
+ WOLF_PALETTE: dict[str, RGBA] = {
+-    "g": (128, 134, 146, 255),  # fur
+-    "d": (88, 92, 104, 255),  # darker fur
+-    "l": (170, 176, 186, 255),  # light fur
++    "g": (150, 75, 40, 255),  # fur
++    "d": (100, 50, 25, 255),  # darker fur
++    "l": (190, 110, 70, 255),  # light fur
+     "e": (238, 206, 90, 255),  # eye
+     "t": (245, 245, 240, 255),  # teeth
+ }

@@ -1,0 +1,36 @@
+diff --git a/dungeon_crawler_prompt.md b/dungeon_crawler_prompt.md
+--- a/dungeon_crawler_prompt.md
++++ b/dungeon_crawler_prompt.md
+@@ -186,7 +186,7 @@
+ - **Attack state machine:** `MOVE → WINDUP → LUNGE → RECOVER → MOVE`.
+   - Trigger: hero within 26 px (centre to centre) and attack cooldown ready.
+   - `WINDUP`, 0.35 s: stops, flashes red, faces the hero. Facing tracks the hero for the first 0.20 s, then locks for the last 0.15 s.
+-  - `LUNGE`, 0.10 s: dashes 24 px along the locked facing. The bite hitbox is active for the whole lunge. Damage 1.
++  - `LUNGE`, 0.10 s: dashes 36 px along the locked facing. The bite hitbox is active for the whole lunge. Damage 1.
+   - `RECOVER`, 0.5 s: stands still. This is the window to shoot it.
+   - Then a 1.2 s cooldown before it can trigger again; it uses the behaviour table meanwhile.
+ 
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -148,7 +148,7 @@
+     windup: float = 0.35
+     facing_lock: float = 0.15  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+-    lunge_distance: float = 24.0
++    lunge_distance: float = 36.0
+     recover: float = 0.5
+     cooldown: float = 1.2  # after recovering
+     damage: int = 1
+diff --git a/tests/test_invariants.py b/tests/test_invariants.py
+--- a/tests/test_invariants.py
++++ b/tests/test_invariants.py
+@@ -48,7 +48,7 @@
+         assert m.attack_timer >= 0.0 and m.attack_cooldown >= 0.0
+         assert 0.0 <= m.knockback_timer <= CFG.hit_reaction.knockback_time
+         assert math.isclose(m.facing.length(), 1.0, abs_tol=1e-6)
+-        assert m.vel.length() <= max(mcfg.speed, 240.0) + 1e-6
++        assert m.vel.length() <= max(mcfg.speed, 360.0) + 1e-6
+ 
+     ids = [hero.id] + [m.id for m in state.monsters] + [p.id for p in state.projectiles]
+     assert len(ids) == len(set(ids)), "duplicate entity id"

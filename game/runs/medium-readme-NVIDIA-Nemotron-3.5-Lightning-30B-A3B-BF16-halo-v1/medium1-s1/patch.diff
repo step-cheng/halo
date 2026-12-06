@@ -1,0 +1,277 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -173,6 +173,22 @@
+ 
+ AttackConfig = WolfAttackConfig | TrollAttackConfig
+ 
++@dataclass(frozen=True)
++class SpiderAttackConfig:
++    max_range: float = 260.0
++    max_attack_dist: float = 200.0
++    close_dist: float = 100.0
++    far_dist: float = 220.0
++    draw_time: float = 0.5
++    aim_lock: float = 0.05
++    web_speed: float = 150.0
++    web_radius: float = 3.0
++    web_damage: int = 1
++    web_lifetime: float = 3.0
++    cooldown: tuple[float, float] = (2.0, 3.0)
++    initial_cooldown: tuple[float, float] = (2.0, 3.0)
++    bow_offset: tuple[float, float] = (0.0, 0.0)
++
+ 
+ @dataclass(frozen=True)
+ class MonsterConfig:
+@@ -256,6 +272,50 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++
++SPIDER = MonsterConfig(
++    kind="spider",
++    hp=3,
++    speed=70.0,
++    body=BoxDef(7, 5, 0, -2.5),
++    hurt=BoxDef(8, 6, 0, -3),
++    sprite_size=(14, 10),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                100.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 60),
++                    IntentOption(IntentKind.WANDER, 25),
++                    IntentOption(IntentKind.STOP, 15),
++                ),
++            ),
++            DistanceBand(
++                "medium",
++                100.0,
++                220.0,
++                (
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STOP, 40),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                220.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=SpiderAttackConfig(),
++)
+ )
+ 
+ 
+@@ -299,8 +359,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("spider", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.spider import SpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spider": SpiderBrain(),
+     }
+ )
+ 
+@@ -22,4 +24,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/spider.py b/src/dungeon/sim/ai/spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/spider.py
+@@ -0,0 +1,157 @@
++"""Spider brain: keeps distance, shoots web balls at the hero."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++from dungeon.sim.collision import segment_clear
++
++DRAW = AttackPhase.WINDUP  # the spider's name for its wind-up
++
++
++def spider_attack_config(mcfg: MonsterConfig) -> "SpiderAttackConfig":
++    """The spider attack config, checked."""
++    if not isinstance(mcfg.attack, SpiderAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SpiderAttackConfig")
++    return mcfg.attack
++
++
++class SpiderBrain:
++    """Stateless spider logic; keeps distance and shoots web projectiles."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = spider_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++        # walking animation state
++        monster.attack_timer = 0.0  # reused for attack wind-up
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        target = hero_hurtbox(state.hero, cfg).center
++        dist = (target - monster.pos).length()
++
++        # Count down cooldown while not in attack phase
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++
++            # Decide when to start attacking based on distance
++            if (
++                monster.attack_cooldown <= 0.0
++                and dist <= a.max_attack_dist
++                and has_line_of_sight(state, monster, cfg)
++            ):
++                # Start the attack: raise pose, set wind-up timer
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                # Face the hero
++                aim = target - monster.pos
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim.normalized()
++                # Random cooldown 2-3 seconds between shots
++                lo, hi = a.cooldown
++                monster.attack_cooldown = rng.uniform(lo, hi)
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++
++            # Movement behaviour based on distance to hero
++            if dist < a.close_dist:
++                # Hero too close: retreat
++                offset = monster.pos - target  # away from hero
++                update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            elif dist < a.far_dist:
++                # Hero at medium distance: wander or hold still
++                update_intent(monster, mcfg, dist, state.rng, dt, eps)
++            else:
++                # Hero far away: wander
++                update_intent(monster, mcfg, dist, state.rng, dt, eps)
++
++            direction, factor = intent_velocity_dir(monster, (target - monster.pos).normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if (target - monster.pos).length_sq() > 0.0:
++                monster.facing = (target - monster.pos).normalized()
++            return
++
++        # DRAW phase - wind up to shoot
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps:
++            # Aim at hero
++            aim = target - monster.pos
++            if aim.length_sq() > 0.0:
++                monster.facing = aim.normalized()
++        if monster.attack_timer <= 0.0:
++            # Fire the web
++            self._fire_web(state, monster, a, monster.pos, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def _fire_web(
++        self, state: GameState, monster: Monster, a: "SpiderAttackConfig", pos: Vec2, events: list[Event]
++    ) -> None:
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="web",
++                team=Team.MONSTER,
++                pos=pos,
++                vel=a.web_speed * monster.facing if monster.facing.length_sq() > 0.0 else Vec2(0.0, 0.0),
++                radius=a.web_radius,
++                damage=a.web_damage,
++                lifetime=a.web_lifetime,
++                origin=pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Spiders have no melee hitbox."""
++
++
++# ------------------------------------------------------------
++# Attack config for the spider
++# ------------------------------------------------------------
++
++@dataclass(frozen=True)
++class SpiderAttackConfig:
++    max_range: float = 260.0
++    max_attack_dist: float = 200.0  # start attacking when hero is within 200px
++    close_dist: float = 100.0  # retreat when hero is closer than 100px
++    far_dist: float = 220.0  # wander when hero is 100-220px away
++    draw_time: float = 0.5  # red warning duration
++    aim_lock: float = 0.05  # tiny aim lock at end of wind-up
++    web_speed: float = 150.0  # pixels per second
++    web_radius: float = 3.0  # projectile radius
++    web_damage: int = 1
++    web_lifetime: float = 3.0  # seconds before disappears
++    cooldown: tuple[float, float] = (2.0, 3.0)  # random wait between shots
++    initial_cooldown: tuple[float, float] = (2.0, 3.0)  # at spawn
++    bow_offset: tuple[float, float] = (0.0, 0.0)  # not used; projectiles start at monster pos
+\ No newline at end of file

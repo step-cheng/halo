@@ -1,0 +1,632 @@
+diff --git a/_snake_art.json b/_snake_art.json
+new file mode 100644
+--- /dev/null
++++ b/_snake_art.json
+@@ -0,0 +1 @@
++{"SNAKE_COIL": ["........................", "........................", ".....ww.........ww......", "....wwww.......wwww.....", "...wwwwww.....wwwwww....", "...wsssww.....wwsssw....", "....ssww.......wwss.....", "........................", "........w.lllllw........", "........rrrllllll.......", ".......rrrrllllllrr.....", "......rrrrr....lrllr....", "......rrr.......rllr....", ".....rrrr.......rler....", ".....rrr....rr..........", ".....rrr...rrr.....t....", ".....rrrr...rrr.....t...", "......rrrrrrrrr.........", ".......rrrrrrr..........", "........rrrrr...........", "..........r.............", "........................", "........................", "........................"], "SNAKE_FLY_A": ["........................", "...sswww........wwwss...", "..ssswwww......wwwwsss..", "..wswwwww......wwwwwsw..", "..wssswww......wwwsssw..", "...ssswww......wwwsss...", "...wssww..lllr..wwssw...", ".........rlllrrrrr......", ".........rllrrrrd.......", ".........rrrrrrr..t.....", "..........rrrr.rrr......", "..........rrrr..........", "..........rrr...........", ".........rrr............", "..........rl............", "..........rrr...........", "..........rrl...........", "...........rrr..........", "...........rrl..........", "...........rr...........", "...........rl...........", "..........rrr...........", "..........rr............", "..........rr............"], "SNAKE_FLY_B": ["........................", "........................", "........................", "....www..........www....", "..ssswwww......wwwwsss..", "..ssswwww......wwwwsss..", "..wwsswww.lllr.wwwssww..", "...ssswwwrlllrrrrrsss...", "...ssswwwrllrrrrdwsss...", "....www..rrrrrrr.wtw....", "..........rrrr.rrr......", "..........rrrr..........", "..........rrr...........", ".........rrr............", "..........rl............", "..........rrr...........", "..........rrl...........", "...........rrr..........", "...........rrl..........", "...........rr...........", "...........rl...........", "..........rrr...........", "..........rr............", "..........rr............"], "FIREBALL_0": ["...........", "....rrr....", "..rrrorrr..", "..rooooor..", ".rroyyyorr.", ".rooyyyoor.", ".rroyyyorr.", "..rooooor..", "..rrrorrr..", "....rrr....", "..........."], "FIREBALL_1": [".....r.....", "....rrr....", "..rrrorrr..", "..rooooor..", ".rroyyyorr.", ".rooyyyoorr", ".rroyyyorr.", "..rooooor..", "..rrrorrr..", "....rrr....", "..........."], "FIREBALL_2": ["..r......r.", "....rrr....", "r.rrrorrr..", "..rooooor.r", ".rroyyyorr.", ".rooyyyoor.", ".rroyyyorr.", "..rooooor..", "r.rrrorrr..", "....rrr...r", "..r......r."]}
+\ No newline at end of file
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,23 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SnakeAttackConfig:
++    trigger_range: float = 150.0  # centre-to-centre distance that starts the attack
++    fly_time: float = 1.0  # hover (in the air) before spitting
++    aim_lock: float = 0.2  # aim locks for the final part of the hover
++    fireball_speed: float = 150.0  # medium-slow: slower than an arrow (220)
++    fireball_damage: int = 2  # a fireball is a big hit
++    fireball_lifetime: float = 3.0
++    fireball_radius: float = 4.0  # relatively large ball
++    cooldown: tuple[float, float] = (1.5, 2.5)  # uniform random after spitting
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
++    mouth_offset: tuple[float, float] = (0.0, -24.0)  # fireball origin, at the airborne sprite
++    hurt_offset: float = -12.0  # while airborne the hurtbox shifts this far up (sprite sits above the feet)
++    airborne_hurt: BoxDef = BoxDef(18, 12)  # hurtbox size while airborne
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +272,51 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++SNAKE = MonsterConfig(
++    kind="snake",
++    hp=6,  # medium: more than a wolf (4), less than a troll (8)
++    speed=80.0,
++    body=BoxDef(16, 8, 0, -4),
++    hurt=BoxDef(18, 12, 0, -6),
++    sprite_size=(24, 24),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                110.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 60, jitter_deg=35),
++                    IntentOption(IntentKind.WANDER, 25),
++                    IntentOption(IntentKind.STOP, 15),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                110.0,
++                190.0,
++                (
++                    IntentOption(IntentKind.WANDER, 30),
++                    IntentOption(IntentKind.STRAFE, 25),
++                    IntentOption(IntentKind.STOP, 45),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                190.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.DRIFT_TOWARD, 45),
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=SnakeAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +360,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SNAKE)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("snake", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -75,10 +75,17 @@
+                 self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
+             elif isinstance(e, MonsterDied):
+                 self.monster_flash.pop(e.monster_id, None)
+-                color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
++                color = {
++                    "wolf": (190, 190, 200),
++                    "troll": (150, 190, 130),
++                    "snake": (230, 120, 90),
++                }.get(e.kind, (170, 170, 180))
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+             elif isinstance(e, ProjectileHitWall):
+-                color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
++                color = {
++                    "bullet": (255, 230, 140),
++                    "fireball": (255, 140, 50),
++                }.get(e.kind, (180, 150, 110))
+                 self._burst(e.pos, f.puff_particles, color, 35.0, 0.2)
+ 
+     def update(self, dt: float) -> None:
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -81,6 +81,10 @@
+         s.fill((0, 0, 0))
+         s.blit(self.background, (ox, oy))
+         self._draw_torches(ox, oy)
++
++        for m in state.monsters:
++            if m.kind == "snake" and m.attack_phase is AttackPhase.WINDUP:
++                self._draw_air_shadow(m, ox, oy)
+ 
+         drawables: list[tuple[float, int, Callable[[], None]]] = []
+         for i, pillar in enumerate(self.room.pillars):
+@@ -144,6 +148,13 @@
+             gy = round(y) - glow.get_height() // 2 + oy
+             self.surface.blit(glow, (gx, gy), special_flags=pygame.BLEND_RGB_ADD)
+ 
++    def _draw_air_shadow(self, m: Monster, ox: int, oy: int) -> None:
++        """A soft shadow under a snake hovering in the air (its feet are on the ground)."""
++        sh = pygame.Surface((18, 6), pygame.SRCALPHA)
++        pygame.draw.ellipse(sh, (0, 0, 0, 80), pygame.Rect(0, 0, 18, 6))
++        pygame.draw.ellipse(sh, (0, 0, 0, 55), pygame.Rect(3, 1, 12, 4))
++        self.surface.blit(sh, (round(m.pos.x) - 9 + ox, round(m.pos.y) - 3 + oy))
++
+     def _draw_pillar(self, pillar: AABB, ox: int, oy: int) -> None:
+         r = _rect(pillar).move(ox, oy)
+         top = pygame.Rect(r.left, r.top - PILLAR_HEIGHT, r.width, r.height)
+@@ -210,6 +221,10 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "snake":
++            sprite = self._snake_frame(state, m).pick(flip, white, red)
++            lift = -12 if m.attack_phase is AttackPhase.WINDUP else 0
++            self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy + lift))
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -232,6 +247,15 @@
+         frames = self.sprites.troll_walk
+         if m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 6 + m.id) % len(frames)]
++        return frames[0]
++
++    def _snake_frame(self, state: GameState, m: Monster) -> FrameVariants:
++        if m.attack_phase is AttackPhase.WINDUP:
++            frames = self.sprites.snake_fly
++            return frames[int(state.time * 8 + m.id) % len(frames)]
++        frames = self.sprites.snake_coil
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 10 + m.id) % len(frames)]
+         return frames[0]
+ 
+     def _draw_bite_arc(self, m: Monster, ox: int, oy: int) -> None:
+@@ -256,6 +280,15 @@
+                     s.set_at((round(tp.x) + ox, round(tp.y) + oy), (shade, shade * 4 // 5, 40))
+                 b = self.sprites.bullet
+                 s.blit(b, (round(p.pos.x) - 1 + ox, round(p.pos.y) - 1 + oy))
++            elif p.kind == "fireball":
++                img = self.sprites.fireball(int(state.time * 12 + p.id))
++                self.surface.blit(
++                    img,
++                    (
++                        round(p.pos.x) - img.get_width() // 2 + ox,
++                        round(p.pos.y) - img.get_height() // 2 + oy,
++                    ),
++                )
+             else:
+                 img = self.sprites.arrow(math.atan2(d.y, d.x))
+                 c = p.pos - d * 3.5
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -305,6 +305,183 @@
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+ TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+ 
++# -------------------------------------------------------------------- snake
++
++SNAKE_PALETTE: dict[str, RGBA] = {
++
++    "r": (200, 52, 40, 255),  # red body
++
++    "d": (120, 26, 24, 255),  # dark mouth
++
++    "l": (240, 106, 74, 255),  # light red (top coil, highlights)
++
++    "e": (250, 220, 90, 255),  # eye
++
++    "t": (250, 120, 110, 255),  # tongue
++
++    "w": (245, 245, 250, 255),  # white wing
++
++    "s": (210, 212, 224, 255),  # wing shading
++
++}
++
++
++
++SNAKE_COIL: Grid = (
++    "........................",
++    "........................",
++    ".....ww.........ww......",
++    "....wwww.......wwww.....",
++    "...wwwwww.....wwwwww....",
++    "...wsssww.....wwsssw....",
++    "....ssww.......wwss.....",
++    "........................",
++    "........w.lllllw........",
++    "........rrrllllll.......",
++    ".......rrrrllllllrr.....",
++    "......rrrrr....lrllr....",
++    "......rrr.......rllr....",
++    ".....rrrr.......rler....",
++    ".....rrr....rr..........",
++    ".....rrr...rrr.....t....",
++    ".....rrrr...rrr.....t...",
++    "......rrrrrrrrr.........",
++    ".......rrrrrrr..........",
++    "........rrrrr...........",
++    "..........r.............",
++    "........................",
++    "........................",
++    "........................",
++)
++
++
++
++_SNAKE_FLY_A: Grid = (
++    "........................",
++    "...sswww........wwwss...",
++    "..ssswwww......wwwwsss..",
++    "..wswwwww......wwwwwsw..",
++    "..wssswww......wwwsssw..",
++    "...ssswww......wwwsss...",
++    "...wssww..lllr..wwssw...",
++    ".........rlllrrrrr......",
++    ".........rllrrrrd.......",
++    ".........rrrrrrr..t.....",
++    "..........rrrr.rrr......",
++    "..........rrrr..........",
++    "..........rrr...........",
++    ".........rrr............",
++    "..........rl............",
++    "..........rrr...........",
++    "..........rrl...........",
++    "...........rrr..........",
++    "...........rrl..........",
++    "...........rr...........",
++    "...........rl...........",
++    "..........rrr...........",
++    "..........rr............",
++    "..........rr............",
++)
++
++
++
++_SNAKE_FLY_B: Grid = (
++    "........................",
++    "........................",
++    "........................",
++    "....www..........www....",
++    "..ssswwww......wwwwsss..",
++    "..ssswwww......wwwwsss..",
++    "..wwsswww.lllr.wwwssww..",
++    "...ssswwwrlllrrrrrsss...",
++    "...ssswwwrllrrrrdwsss...",
++    "....www..rrrrrrr.wtw....",
++    "..........rrrr.rrr......",
++    "..........rrrr..........",
++    "..........rrr...........",
++    ".........rrr............",
++    "..........rl............",
++    "..........rrr...........",
++    "..........rrl...........",
++    "...........rrr..........",
++    "...........rrl..........",
++    "...........rr...........",
++    "...........rl...........",
++    "..........rrr...........",
++    "..........rr............",
++    "..........rr............",
++)
++
++
++
++SNAKE_FLY: tuple[Grid, ...] = (_SNAKE_FLY_A, _SNAKE_FLY_B)
++
++
++
++# ------------------------------------------------------------------ fireball
++
++FIREBALL_PALETTE: dict[str, RGBA] = {
++
++    "y": (255, 236, 130, 255),  # hot core
++
++    "o": (250, 150, 40, 255),  # mid flame
++
++    "r": (215, 70, 25, 255),  # outer flame
++
++}
++
++
++
++_FIREBALL_0: Grid = (
++    "...........",
++    "....rrr....",
++    "..rrrorrr..",
++    "..rooooor..",
++    ".rroyyyorr.",
++    ".rooyyyoor.",
++    ".rroyyyorr.",
++    "..rooooor..",
++    "..rrrorrr..",
++    "....rrr....",
++    "...........",
++)
++
++
++
++_FIREBALL_1: Grid = (
++    ".....r.....",
++    "....rrr....",
++    "..rrrorrr..",
++    "..rooooor..",
++    ".rroyyyorr.",
++    ".rooyyyoorr",
++    ".rroyyyorr.",
++    "..rooooor..",
++    "..rrrorrr..",
++    "....rrr....",
++    "...........",
++)
++
++
++
++_FIREBALL_2: Grid = (
++    "..r......r.",
++    "....rrr....",
++    "r.rrrorrr..",
++    "..rooooor.r",
++    ".rroyyyorr.",
++    ".rooyyyoor.",
++    ".rroyyyorr.",
++    "..rooooor..",
++    "r.rrrorrr..",
++    "....rrr...r",
++    "..r......r.",
++)
++
++
++
++FIREBALL: tuple[Grid, ...] = (_FIREBALL_0, _FIREBALL_1, _FIREBALL_2)
++
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+     "y": (255, 222, 64, 255),
+@@ -414,6 +591,9 @@
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
++    "snake_coil": SpriteSpec(SNAKE_COIL, SNAKE_PALETTE, outline=True),
++    "snake_fly": SpriteSpec(SNAKE_FLY, SNAKE_PALETTE, outline=True),
++    "fireball": SpriteSpec(FIREBALL, FIREBALL_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+ }
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -115,8 +115,11 @@
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
++        self.snake_coil = _anim("snake_coil")[0]
++        self.snake_fly = _anim("snake_fly")
+         self.bullet = _surfaces("bullet")[0]
+         self.torch = _surfaces("torch")
++        self._fireball_frames = _surfaces("fireball")
+         self.crosshair = _surfaces("crosshair")[0]
+         self._gun_right = _pivot_centered(_surfaces("gun")[0], GUN_PIVOT)
+         self._gun_left = pygame.transform.flip(self._gun_right, False, True)
+@@ -136,6 +139,10 @@
+     def arrow(self, angle_rad: float) -> pygame.Surface:
+         """The arrow sprite rotated to the nearest of 32 cached angles."""
+         return self._arrow_rot[self._bucket(math.degrees(angle_rad), self.ROTATION_BUCKETS)]
++
++    def fireball(self, frame: int) -> pygame.Surface:
++        """The flame ball of a snake's fireball (cycles through a flicker)."""
++        return self._fireball_frames[frame % len(self._fireball_frames)]
+ 
+     def gun(self, angle_rad: float) -> pygame.Surface:
+         """The gun rotated about its pivot (pivot at the centre of the returned Surface).
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.snake import SnakeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "snake": SnakeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/snake.py b/src/dungeon/sim/ai/snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/snake.py
+@@ -0,0 +1,122 @@
++"""Snake brain: keep range on the ground in a coil, then MOVE -> FLIGHT -> MOVE.
++
++The snake slithers to a preferred distance, then flies into the air and hovers
++over its own spot (hurtbox shifted up to where the sprite actually is) before
++spitting a large, slow, heavy fireball at where the hero was when the aim locked.
++"""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SnakeAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event, FireballSpit
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++FLIGHT = AttackPhase.WINDUP  # the snake's name for its hover: the red telegraph phase
++
++
++def snake_attack_config(mcfg: MonsterConfig) -> SnakeAttackConfig:
++    """The snake attack config, checked."""
++    if not isinstance(mcfg.attack, SnakeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SnakeAttackConfig")
++    return mcfg.attack
++
++
++def mouth_position(monster: Monster, a: SnakeAttackConfig) -> Vec2:
++    """Where fireballs are released from: the open mouth at the airborne sprite."""
++    mx, my = a.mouth_offset
++    shift = a.hurt_offset if monster.attack_phase is FLIGHT else 0.0
++    return Vec2(monster.pos.x + mx, monster.pos.y + my + shift)
++
++
++class SnakeBrain:
++    """Stateless snake logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = snake_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = snake_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        mouth = mouth_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - mouth).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = FLIGHT
++                monster.attack_timer = a.fly_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.fly_time))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # FLIGHT: hover in place, stay aimed, then spit
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _spit_fireball(state, monster, a, mouth, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """The snake has no melee hitbox; its fireball is a projectile."""
++
++
++def _spit_fireball(
++    state: GameState, monster: Monster, a: SnakeAttackConfig, mouth: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="fireball",
++            team=Team.MONSTER,
++            pos=mouth,
++            vel=monster.facing * a.fireball_speed,
++            radius=a.fireball_radius,
++            damage=a.fireball_damage,
++            lifetime=a.fireball_lifetime,
++            origin=mouth,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(FireballSpit(monster.id, pid, mouth, monster.facing))
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -2,7 +2,7 @@
+ 
+ from __future__ import annotations
+ 
+-from dungeon.config import GameConfig
++from dungeon.config import BoxDef, GameConfig, MonsterConfig, SnakeAttackConfig
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.sim.collision import sweep_circle
+ from dungeon.sim.events import (
+@@ -14,6 +14,7 @@
+ )
+ from dungeon.sim.state import (
+     AttackInstance,
++    AttackPhase,
+     GameState,
+     Hero,
+     Monster,
+@@ -29,9 +30,26 @@
+     return box_at(hero.pos, cfg.hero.hurt)
+ 
+ 
++def snake_hurt_offset(monster: Monster, mcfg: MonsterConfig) -> float:
++    """How far above the feet the snake's hurtbox is: its sprite hovers in the air.
++
++    The snake's ``FLIGHT`` is the generic WINDUP phase, so while it hovers the
++    hurtbox sits where the sprite is, not where its feet are on the ground.
++    """
++    attack = mcfg.attack
++    if monster.attack_phase is not AttackPhase.WINDUP or not isinstance(attack, SnakeAttackConfig):
++        return 0.0
++    return attack.hurt_offset
++
++
+ def monster_hurtbox(monster: Monster, cfg: GameConfig) -> AABB:
+-    """A monster's hurtbox in world space."""
+-    return box_at(monster.pos, cfg.monster(monster.kind).hurt)
++    """A monster's hurtbox in world space (a snake's tracks its airborne sprite)."""
++    mcfg = cfg.monster(monster.kind)
++    hurt = mcfg.hurt
++    offset = snake_hurt_offset(monster, mcfg)
++    if offset != 0.0:
++        hurt = BoxDef(hurt.w, hurt.h, hurt.ox, hurt.oy + offset)
++    return box_at(monster.pos, hurt)
+ 
+ 
+ def hero_invincible(hero: Hero, cfg: GameConfig) -> bool:
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class FireballSpit(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

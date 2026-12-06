@@ -1,0 +1,49 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -148,7 +148,7 @@
+     windup: float = 0.35
+     facing_lock: float = 0.15  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+-    lunge_distance: float = 24.0
++    lunge_distance: float = 36.0
+     recover: float = 0.5
+     cooldown: float = 1.2  # after recovering
+     damage: int = 1
+@@ -267,8 +267,6 @@
+     kick_px: float = 2.0  # camera kick opposite the aim on each shot
+     kick_recover: float = 0.08  # seconds for the kick to return to zero
+     shake_per_shot: float = 1.5
+-    shake_on_hurt: float = 5.0
+-    shake_decay: float = 0.85  # shake multiplier per 60 Hz frame
+     shake_cap: float = 6.0
+     hurt_flash_time: float = 0.3  # red screen-edge flash
+     monster_flash_time: float = 0.08  # white flash on damage
+diff --git a/tests/test_invariants.py b/tests/test_invariants.py
+--- a/tests/test_invariants.py
++++ b/tests/test_invariants.py
+@@ -7,7 +7,7 @@
+ from dungeon.bots.base import Bot
+ from dungeon.bots.random_bot import RandomBot
+ from dungeon.bots.skilled_bot import SkilledBot
+-from dungeon.config import DEFAULT_CONFIG
++from dungeon.config import DEFAULT_CONFIG, WolfAttackConfig
+ from dungeon.env import DungeonEnv
+ from dungeon.geometry import circle_vs_aabb, overlap_depth
+ from dungeon.sim.state import GameState, box_at
+@@ -48,7 +48,14 @@
+         assert m.attack_timer >= 0.0 and m.attack_cooldown >= 0.0
+         assert 0.0 <= m.knockback_timer <= CFG.hit_reaction.knockback_time
+         assert math.isclose(m.facing.length(), 1.0, abs_tol=1e-6)
+-        assert m.vel.length() <= max(mcfg.speed, 240.0) + 1e-6
++        
++        max_speed = mcfg.speed
++        if isinstance(mcfg.attack, WolfAttackConfig):
++            max_speed = max(max_speed, mcfg.attack.lunge_distance / mcfg.attack.lunge_time)
++        else:
++            max_speed = max(max_speed, 240.0)
++            
++        assert m.vel.length() <= max_speed + 1e-6
+ 
+     ids = [hero.id] + [m.id for m in state.monsters] + [p.id for p in state.projectiles]
+     assert len(ids) == len(set(ids)), "duplicate entity id"

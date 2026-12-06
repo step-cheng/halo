@@ -1,0 +1,38 @@
+{
+  "id": "medium2",
+  "sample_index": 3,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.550000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 0,
+    "failed": [
+      "::tests.test_behaviours",
+      "::tests.test_collision",
+      "::tests.test_combat",
+      "::tests.test_determinism",
+      "::tests.test_evaluation",
+      "::tests.test_game_flow",
+      "::tests.test_gun",
+      "::tests.test_invariants",
+      "::tests.test_render_sprite",
+      "::tests.test_roll",
+      "::tests.test_sprite_art",
+      "::tests.test_troll",
+      "::tests.test_wolf"
+    ],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 21367,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

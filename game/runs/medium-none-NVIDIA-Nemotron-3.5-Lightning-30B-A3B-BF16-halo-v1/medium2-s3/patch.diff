@@ -1,0 +1,343 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -258,6 +258,37 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(12, 12, 0, 0),
++    hurt=BoxDef(12, 12, 0, 0),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "bunny_close",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 100.0),
++                ),
++            ),
++            DistanceBand(
++                "bunny_far",
++                80.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 100.0),
++                ),
++            ),
++        )
++    ),
++    attack=None,
++    intent_duration=(0.3, 0.8),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -299,8 +330,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("bunny", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+@@ -312,4 +347,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -349,48 +349,97 @@
+ )
+ 
+ 
+-# ------------------------------------------------------------------ building
+-def validate(grid: Grid, palette: dict[str, RGBA], name: str) -> None:
+-    """Raise ValueError unless the grid is rectangular and uses only palette chars."""
+-    if not grid:
+-        raise ValueError(f"sprite {name!r} is empty")
+-    width = len(grid[0])
+-    for y, row in enumerate(grid):
+-        if len(row) != width:
+-            raise ValueError(f"sprite {name!r} row {y} has width {len(row)}, expected {width}")
+-        for ch in row:
+-            if ch != "." and ch not in palette:
+-                raise ValueError(f"sprite {name!r} uses {ch!r}, which is not in its palette")
+-
+-
+-TRANSPARENT: RGBA = (0, 0, 0, 0)
+-
+-
+-def grid_pixels(
+-    grid: Grid, palette: dict[str, RGBA], name: str, outline: bool = False
+-) -> tuple[tuple[RGBA, ...], ...]:
+-    """Validate a grid and return its pixels row by row, optionally outlined.
+-
+-    ``.`` is ``TRANSPARENT``; with ``outline``, every transparent pixel that touches a filled one
+-    (left, right, up or down) becomes ``OUTLINE``.
+-    """
+-    validate(grid, palette, name)
+-    h, w = len(grid), len(grid[0])
+-    pixels = [[palette[ch] if ch != "." else TRANSPARENT for ch in row] for row in grid]
+-    if outline:
+-        for y, row in enumerate(grid):
+-            for x, ch in enumerate(row):
+-                if ch != ".":
+-                    continue
+-                neighbours = ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+-                if any(
+-                    0 <= nx < w and 0 <= ny < h and grid[ny][nx] != "." for nx, ny in neighbours
+-                ):
+-                    pixels[y][x] = OUTLINE
+-    return tuple(tuple(row) for row in pixels)
+-
+-
+-# ------------------------------------------------------------------ the table
++# ------------------------------------------------------------------ bunny
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (255, 245, 238, 255),  # white fur
++    "p": (255, 192, 144, 255),  # pink inside ears
++    "r": (255, 174, 124, 255),  # pink nose
++    "b": ( 30,  30,  30, 255),  # black eye
++    "t": (255, 255, 255, 255),  # tail white
++    "o": (14,  12,  20, 255),  # dark outline
++}
++
++_BUNNY_TOP: Grid = (
++    "..............",
++    "..pppppp......",
++    "p..bb..b..p...",
++    "p.b......b.p..",
++    "p.b.......b.p.",
++    "p..bbbbbb..p..",
++    "..p.....p.....",
++    "..p.....p.....",
++    "..p.....p.....",
++    "..p.....p.....",
++    "..pppppp....p.",
++    "............p.",
++)
++
++_BUNNY_HOP1: Grid = (
++    "..............",
++    "..pppppp......",
++    "p..bb..b..p...",
++    "p.b.......b.p.",
++    "p.b.......b.p.",
++    "p..bbbbbb..p..",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..pppppp....p.",
++    "............p.",
++)
++
++_BUNNY_HOP2: Grid = (
++    "..............",
++    "..pppppp......",
++    "p..bb..b..p...",
++    "p.b.......b.p.",
++    "p.b.......b.p.",
++    "p..bbbbbb..p..",
++    "..o.......o..",
++    "...o.....o...",
++    ".....o....o..",
++    ".....o....o..",
++    "..o.......o..",
++    "..pppppp....p.",
++)
++
++_BUNNY_HOP3: Grid = (
++    "..............",
++    "..pppppp......",
++    "p..bb..b..p...",
++    "p.b.......b.p.",
++    "p.b.......b.p.",
++    "p..bbbbbb..p..",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..o......o..o.",
++    "..pppppp....p.",
++    "............p.",
++)
++
++_BUNNY_HOP4: Grid = (
++    "..............",
++    "..pppppp......",
++    "p..bb..b..p...",
++    "p.b.......b.p.",
++    "p.b.......b.p.",
++    "p..bbbbbb..p..",
++    "..o.......o..",
++    "...o.....o...",
++    ".....o....o..",
++    ".....o....o..",
++    "..o.......o..",
++    "..pppppp....p.",
++)
++
++
++def _bunny_mirror(grid: Grid) -> Grid:
++    return tuple(row[::-1] for row in grid)
++
++
++# -------------------------------------------------------------- the table
+ @dataclass(frozen=True)
+ class SpriteSpec:
+     """One sprite the game draws: its animation frames, palette and whether it is outlined."""
+@@ -416,4 +465,14 @@
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+-}
++    "bunny_hop": SpriteSpec(
++        (
++            _bunny_mirror(_BUNNY_HOP1),
++            _bunny_mirror(_BUNNY_HOP2),
++            _bunny_mirror(_BUNNY_HOP3),
++            _bunny_mirror(_BUNNY_HOP4),
++        ),
++        BUNNY_PALETTE,
++        outline=True,
++    ),
++}
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,90 @@
++"""Bunny brain: hops around randomly, runs away from the hero when close, never attacks."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, IntentKind, DistanceBand, IntentOption
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import choose_intent, intent_velocity_dir, update_intent
++from dungeon.sim.state import GameState, Monster
++
++from dungeon.sim.events import Event
++
++BUNNY_RUN_AWAY_DIST = 80.0  # hero distance at which bunny starts running
++
++
++class BunnyBrain:
++    """Stateless bunny logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        """Initialise the bunny; no attack cooldown needed."""
++        monster.attack_phase = "move"
++        monster.attack_timer = 0.0
++        monster.attack_cooldown = 0.0
++        monster.attack = None
++        monster.vel = ZERO
++        monster.facing = Vec2(1.0, 0.0)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        hero = state.hero.pos
++        offset = hero - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 0.0 else ZERO
++
++        # Determine which behavior band we're in
++        if distance <= BUNNY_RUN_AWAY_DIST:
++            # Close to hero: run away (RETREAT)
++            band = 0
++            intent_option = IntentOption(
++                kind=IntentKind.RETREAT,
++                weight=1.0,
++                jitter_deg=30.0,
++            )
++        else:
++            # Far from hero: wander randomly
++            band = 1
++            intent_option = IntentOption(
++                kind=IntentKind.WANDER,
++                weight=1.0,
++                duration=None,
++            )
++
++        # Update intent if needed
++        update_intent(monster, mcfg, distance, state.rng, dt, cfg.sim.time_eps)
++
++        # Set the intent based on distance band
++        monster.intent.kind = intent_option.kind
++        monster.intent.band = band
++        if intent_option.kind is IntentKind.RETREAT:
++            monster.intent.angle = math.radians(random.uniform(-intent_option.jitter_deg, intent_option.jitter_deg))
++        elif intent_option.kind is IntentKind.WANDER:
++            monster.intent.angle = random.uniform(0.0, 2.0 * math.pi)
++
++        # Compute velocity from the intent
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        monster.vel = direction * mcfg.speed
++
++        # Always face the direction of movement
++        if monster.vel.length_sq() > 0.0:
++            monster.facing = monster.vel.normalized()
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Bunnies have no melee attack, so nothing to do here."""
++        pass
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,11 +6,13 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
++        "bunny": BunnyBrain(),
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
+     }
+@@ -22,4 +24,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file

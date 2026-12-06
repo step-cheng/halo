@@ -1,0 +1,27 @@
+{
+  "id": "snake",
+  "sample_index": 3,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.4500000000000006,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 99,
+    "failed": [
+      "tests.test_sprite_art::test_every_sprite_validates[snake_coil]",
+      "tests.test_sprite_art::test_every_sprite_validates[snake_fly]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 30,
+    "tool_calls": 29,
+    "completion_tokens": 61272,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

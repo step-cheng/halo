@@ -1,0 +1,320 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -256,6 +256,36 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(6, 6, 0, -3),
++    hurt=BoxDef(8, 8, 0, -4),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 80, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                80.0,
++                float("inf"),
++                (IntentOption(IntentKind.WANDER, 100),),
++            ),
++        ),
++    ),
++    attack=None,
++    intent_duration=(0.3, 1.0),
++)
+ )
+ 
+ 
+@@ -299,8 +329,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bunny", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -105,7 +105,7 @@
+     _ball([(7, y, "s") for y in range(5, 15)] + [(9, 11, "h"), (10, 11, "h"), (9, 12, "h")]),
+ )
+ 
+-# ---------------------------------------------------------------------- gun
++# --------------------------------------------------------------------- gun
+ GUN_PALETTE: dict[str, RGBA] = {
+     "g": (120, 128, 146, 255),
+     "d": (70, 74, 88, 255),
+@@ -417,3 +417,98 @@
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+ }
++
++# -------------------------------------------------------------- bunny
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # white fur
++    "p": (255, 192, 203, 255),  # pink inside ears / nose
++    "e": (0, 0, 0, 255),  # black eye
++    "t": (245, 245, 240, 255),  # tail fluff
++    "l": (140, 140, 140, 255),  # outline / dark shade
++}
++
++_BUNNY_TOP: Grid = (
++    "....................",
++    "......pppppp........",
++    ".....ppppppppp......",
++    ".....ppppppppp......",
++    "....pppppppppppp....",
++    "...ppp.......ppp....",
++    "....p.......p.......",
++    "....p.......p.......",
++    "....pppppppppppp....",
++    ".....ppppppppp......",
++    ".....ppppppppp......",
++    "......pppppp........",
++)
++
++_BUNNY_EARS: Grid = (
++    "..........eee.......",
++    ".......eeeeeeee.....",
++    "......eeeeeeeeee....",
++    ".....eeeeeeeeeeee...",
++    ".....e........ee....",
++    "....ee..........ee..",
++    "....e...........e...",
++    "....eeeeeeeeeeee....",
++    "....................",
++)
++
++_BUNNY_HOP: Grid = (
++    "....................",
++    ".......pppppp.......",
++    "......pppppppp......",
++    ".....pppppppppp.....",
++    "....pppppppppppp....",
++    "...ppp.......ppp....",
++    "...ppp.......ppp....",
++    "....pppppppppppp....",
++    ".....ppppppppp......",
++    ".....ppppppppp......",
++    "......pppppp........",
++    ".......ppppp........",
++)
++
++BUNNY_HOP_ANIM: tuple[Grid, ...] = (_BUNNY_TOP, _BUNNY_HOP)
++
++BUNNY_IDLE: Grid = _BUNNY_TOP
++
++def _bunnny_pink_nose() -> list[tuple[int, int, str]]:
++    return [(6, 6, "p"), (7, 6, "p"), (6, 7, "p"), (7, 7, "p")]
++
++def _bunnny_eye() -> list[tuple[int, int, str]]:
++    return [(10, 5, "e"), (11, 5, "e"), (10, 6, "e"), (11, 6, "e")]
++
++def _bunnny_tail() -> list[tuple[int, int, str]]:
++    return [(2, 9, "t")]
++
++def _bunnny_ear_pink_inside() -> list[tuple[int, int, str]]:
++    """Pink inside part of the ear."""
++    marks = []
++    for y, row in enumerate(_BUNNY_EARS):
++        for x, ch in enumerate(row):
++            if ch == "e":
++                marks.append((x, y, "p"))
++    return marks
++
++def _with_pink_inside(grid: Grid, extra_marks: list[tuple[int, int, str]]) -> Grid:
++    rows = [list(r) for r in grid]
++    for x, y, ch in extra_marks:
++        if 0 <= y < len(rows) and 0 <= x < len(rows[y]):
++            rows[y][x] = ch
++    return tuple("".join(r) for r in rows)
++
++BUNNY_SPRITE: Grid = _with_pink_inside(
++    _BUNNY_TOP,
++    _bunnny_ear_pink_inside() + _bunnny_pink_nose() + _bunnny_eye() + _bunnny_tail(),
++)
++
++BUNNY_WALK: tuple[Grid, ...] = (
++    BUNNY_SPRITE,
++    _BUNNY_HOP,
++)
++
++# Add bunny entries to SPRITES after the initial dict definition
++SPRITES["bunny_idle"] = SpriteSpec((BUNNY_IDLE,), BUNNY_PALETTE, outline=True)
++SPRITES["bunny_hop"] = SpriteSpec(BUNNY_HOP_ANIM, BUNNY_PALETTE, outline=True)
++SPRITES["bunny_walk"] = SpriteSpec(BUNNY_WALK, BUNNY_PALETTE, outline=True)
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,114 @@
++"""Brain for the bunny monster: wanders when far from hero, runs away when close. Never attacks."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import (
++    GameConfig,
++    MonsterConfig,
++    DistanceBand,
++    IntentKind,
++    IntentOption,
++    BehaviourTable,
++    BoxDef,
++)
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import (
++    update_intent,
++    intent_velocity_dir,
++    steer,
++)
++from dungeon.sim.state import Monster, AttackPhase
++
++BUNNY_RETREAT_DIST: float = 80.0  # hero within this distance triggers retreat
++
++
++def make_bunny_config() -> MonsterConfig:
++    """Build the MonsterConfig for the bunny.
++
++    Stats:
++      - 1 hp
++      - speed 100 px/s
++      - body/hurt boxes sized for a 12x12 sprite
++    Behaviour:
++      - When hero is < 80 px away: RETREAT (run away) with high weight,
++        occasional WANDER.
++      - When hero is > 80 px away: WANDER (random hopping) with near-100% weight.
++    No attack: attack field is None so the simulation never enters attack phases.
++    """
++    return MonsterConfig(
++        kind="bunny",
++        hp=1,
++        speed=100.0,
++        body=BoxDef(6, 6, 0, -3),
++        hurt=BoxDef(8, 8, 0, -4),
++        sprite_size=(12, 12),
++        behaviour=BehaviourTable(
++            bands=(
++                DistanceBand(
++                    "close",
++                    0.0,
++                    BUNNY_RETREAT_DIST,
++                    (
++                        IntentOption(IntentKind.RETREAT, 80, jitter_deg=30),
++                        IntentOption(IntentKind.WANDER, 20),
++                    ),
++                ),
++                DistanceBand(
++                    "far",
++                    BUNNY_RETREAT_DIST,
++                    float("inf"),
++                    (IntentOption(IntentKind.WANDER, 100),),
++                ),
++            )
++        ),
++        attack=None,  # no attack ever
++        intent_duration=(0.3, 1.0),
++    )
++
++
++class BunnyBrain:
++    """Stateless bunny logic.
++
++    Movement rules:
++      - hero farther than BUNNY_RETREAT_DIST -> wander at random.
++      - hero closer than BUNNY_RETREAT_DIST -> retreat directly away from hero
++        (with small jitter), then wander once far enough again.
++    Attack: never. The bunny has no attack phase, no cooldown, no wind-up,
++    and no melee hitbox. It can still be killed by hero bullets.
++    """
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        """Initialise the bunny with MOVE phase and no attack state."""
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        monster.attack_cooldown = 0.0
++        monster.attack = None
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[object],
++    ) -> None:
++        """Pick intent each step based on hero distance, then steer toward it."""
++        distance = (state.hero.pos - monster.pos).length()
++        update_intent(monster, mcfg, distance, state.rng, dt, cfg.sim.time_eps)
++        to_hero = (state.hero.pos - monster.pos).normalized()
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[object],
++    ) -> None:
++        """Bunnies have no melee hitbox or post-move actions."""
++        pass
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,13 +8,26 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.bunny import BunnyBrain, make_bunny_config
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
++
++# Module-level config instance; built once on import
++_bunny_config: MonsterConfig | None = None
++
++
++def init_bunny_config() -> MonsterConfig:
++    """Initialise the module-level bunny config (call once during app start-up)."""
++    global _bunny_config
++    if _bunny_config is None:
++        _bunny_config = make_bunny_config()
++    return _bunny_config
+ 
+ 
+ def brain_for(kind: str) -> Brain:
+@@ -22,4 +35,4 @@
+     try:
+         return BRAINS[kind]
+     except KeyError:
+-        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
++        raise KeyError(f"no brain registered for monster kind {kind!r}") from None
+\ No newline at end of file

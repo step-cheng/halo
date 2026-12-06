@@ -1,0 +1,18 @@
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -307,10 +307,10 @@
+ 
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
+-}
+-BULLET: Grid = (".y.", "ywy", ".y.")
++    "b": (64, 128, 255, 255),  # blue
++    "l": (170, 210, 255, 255),  # light-blue centre
++}
++BULLET: Grid = (".b.", "blb", ".b.")
+ 
+ ARROW_PALETTE: dict[str, RGBA] = {
+     "b": (142, 96, 52, 255),

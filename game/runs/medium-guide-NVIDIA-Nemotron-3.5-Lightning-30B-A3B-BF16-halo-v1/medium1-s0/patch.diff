@@ -1,0 +1,172 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -158,158 +158,18 @@
+ 
+ 
+ @dataclass(frozen=True)
+-class TrollAttackConfig:
++
++class SpiderAttackConfig:
+     max_range: float = 260.0
+-    draw_time: float = 0.7
++    draw_time: float = 0.5
+     aim_lock: float = 0.15  # aim locks for the final part of the draw
+-    arrow_speed: float = 220.0
+-    arrow_damage: int = 1
+-    arrow_lifetime: float = 3.0
+-    arrow_radius: float = 2.0
+-    cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
++    web_speed: float = 150.0
++    web_damage: int = 1
++    web_lifetime: float = 3.0
++    web_radius: float = 3.0
++    cooldown: tuple[float, float] = (2.0, 3.0)  # uniform random between shots
+     initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
+-    bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
++    web_offset: tuple[float, float] = (0.0, -10.0)  # web origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
+-
+-
+-@dataclass(frozen=True)
+-class MonsterConfig:
+-    """Everything that defines a monster type. ``kind`` selects its brain module."""
+-
+-    kind: str
+-    hp: int
+-    speed: float
+-    body: BoxDef
+-    hurt: BoxDef
+-    sprite_size: tuple[int, int]
+-    behaviour: BehaviourTable
+-    attack: AttackConfig
+-    intent_duration: tuple[float, float] = (0.4, 1.2)
+-
+-
+-WOLF = MonsterConfig(
+-    kind="wolf",
+-    hp=4,
+-    speed=95.0,
+-    body=BoxDef(14, 7, 0, -3.5),
+-    hurt=BoxDef(16, 10, 0, -5),
+-    sprite_size=(20, 14),
+-    behaviour=BehaviourTable(
+-        bands=(
+-            DistanceBand(
+-                "hunt",
+-                0.0,
+-                float("inf"),
+-                (
+-                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
+-                    IntentOption(IntentKind.STRAFE, 20),
+-                    IntentOption(IntentKind.WANDER, 10),
+-                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
+-                ),
+-            ),
+-        )
+-    ),
+-    attack=WolfAttackConfig(),
+-)
+-
+-TROLL = MonsterConfig(
+-    kind="troll",
+-    hp=8,
+-    speed=55.0,
+-    body=BoxDef(16, 8, 0, -4),
+-    hurt=BoxDef(18, 20, 0, -10),
+-    sprite_size=(24, 24),
+-    behaviour=BehaviourTable(
+-        bands=(
+-            DistanceBand(
+-                "close",
+-                0.0,
+-                120.0,
+-                (
+-                    IntentOption(IntentKind.RETREAT, 60, jitter_deg=35),
+-                    IntentOption(IntentKind.WANDER, 25),
+-                    IntentOption(IntentKind.STOP, 15),
+-                ),
+-            ),
+-            DistanceBand(
+-                "preferred",
+-                120.0,
+-                220.0,
+-                (
+-                    IntentOption(IntentKind.WANDER, 25),
+-                    IntentOption(IntentKind.STRAFE, 25),
+-                    IntentOption(IntentKind.STOP, 50),
+-                ),
+-            ),
+-            DistanceBand(
+-                "far",
+-                220.0,
+-                float("inf"),
+-                (
+-                    IntentOption(IntentKind.WANDER, 60),
+-                    IntentOption(IntentKind.STOP, 25),
+-                    IntentOption(IntentKind.DRIFT_TOWARD, 15),
+-                ),
+-            ),
+-        )
+-    ),
+-    attack=TrollAttackConfig(),
+-)
+-
+-
+-@dataclass(frozen=True)
+-class FeelConfig:
+-    """Render-only game feel; never affects the simulation."""
+-
+-    muzzle_frames: int = 2  # render frames the muzzle flash stays up
+-    kick_px: float = 2.0  # camera kick opposite the aim on each shot
+-    kick_recover: float = 0.08  # seconds for the kick to return to zero
+-    shake_per_shot: float = 1.5
+-    shake_on_hurt: float = 5.0
+-    shake_decay: float = 0.85  # shake multiplier per 60 Hz frame
+-    shake_cap: float = 6.0
+-    hurt_flash_time: float = 0.3  # red screen-edge flash
+-    monster_flash_time: float = 0.08  # white flash on damage
+-    poof_particles: int = 14
+-    puff_particles: int = 4
+-
+-
+-@dataclass(frozen=True)
+-class SpawnGroup:
+-    kind: str
+-    count: int
+-
+-
+-@dataclass(frozen=True)
+-class EvalConfig:
+-    max_game_seconds: float = 180.0  # episode step cap; reaching it counts as a timeout
+-
+-
+-@dataclass(frozen=True)
+-class GameConfig:
+-    """Root config. ``DEFAULT_CONFIG`` is the shipped tuning."""
+-
+-    display: DisplayConfig = field(default_factory=DisplayConfig)
+-    sim: SimConfig = field(default_factory=SimConfig)
+-    room: RoomConfig = field(default_factory=RoomConfig)
+-    hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = field(default_factory=GunConfig)
+-    roll: RollConfig = field(default_factory=RollConfig)
+-    steering: SteeringConfig = field(default_factory=SteeringConfig)
+-    hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+-    eval: EvalConfig = field(default_factory=EvalConfig)
+-    feel: FeelConfig = field(default_factory=FeelConfig)
+-
+-    def monster(self, kind: str) -> MonsterConfig:
+-        """Look up a monster type by kind; raises KeyError if it is unknown."""
+-        for m in self.monsters:
+-            if m.kind == kind:
+-                return m
+-        raise KeyError(f"unknown monster kind: {kind!r}")
+-
+-
+-DEFAULT_CONFIG = GameConfig()
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SpiderAttackConfig

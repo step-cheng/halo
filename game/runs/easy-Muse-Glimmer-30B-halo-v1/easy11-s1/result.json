@@ -1,0 +1,17 @@
+{
+  "id": "easy11",
+  "sample_index": 1,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.0,
+  "success": false,
+  "grade": {
+    "status": "no_change"
+  },
+  "stats": {
+    "generations": 20,
+    "tool_calls": 20,
+    "completion_tokens": 7137,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

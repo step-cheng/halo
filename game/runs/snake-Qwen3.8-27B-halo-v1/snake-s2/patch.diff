@@ -1,0 +1,452 @@
+diff --git a/scratch_snake.py b/scratch_snake.py
+new file mode 100644
+--- /dev/null
++++ b/scratch_snake.py
+@@ -0,0 +1,145 @@
++"""Scratch: draft the dragon (red snake) grids with a thick spine on a canvas."""
++
++W, H = 24, 14
++
++
++class Canvas:
++    def __init__(self):
++        self.g = [["."] * W for _ in range(H)]
++
++    def set(self, x, y, ch):
++        if 0 <= y < H and 0 <= x < W:
++            self.g[y][x] = ch
++
++    def fill(self, x, y, ch, r=1):
++        for dy in range(-r, r + 1):
++            for dx in range(-r, r + 1):
++                self.set(x + dx, y + dy, ch)
++
++    def line(self, x0, y0, x1, y1, ch, r=1):
++        x, y = int(x0), int(y0)
++        dx = abs(x1 - x)
++        dy = -abs(y1 - y)
++        sx = 1 if x0 < x1 else -1
++        sy = 1 if y0 < y1 else -1
++        err = dx + dy
++        while True:
++            self.fill(x, y, ch, r)
++            if x == x1 and y == y1:
++                break
++            e2 = 2 * err
++            if e2 >= dy:
++                err += dy
++                x += sx
++            if e2 <= dx:
++                err += dx
++                y += sy
++
++    def rows(self):
++        return tuple("".join(r) for r in self.g)
++
++    def show(self, name):
++        print(f"== {name} ({W}x{H}) ==")
++        for i, row in enumerate(self.rows()):
++            print(f"{i:2d} |{row}|")
++        print()
++        return self.rows()
++
++
++def body(f, head_y=4):
++    """The coiled red body, drawn: low loop, inner loop, raised head to the right."""
++    R = 1
++    # main low loop, tail at left sweeping right then curling up
++    f.line(2, 10, 5, 11, "r", R)
++    f.line(5, 11, 10, 11, "r", R)
++    f.line(10, 11, 14, 10, "r", R)
++    f.line(14, 10, 16, 7, "r", R)
++    f.line(16, 7, 15, 5, "r", R)
++    f.line(15, 5, 11, 5, "r", R)
++    f.line(11, 5, 8, 6, "r", R)
++    f.line(8, 6, 7, 9, "r", R)
++    f.line(7, 9, 10, 10, "r", R)
++    # fill the hole inside the inner loop so the coil reads as solid
++    for x in range(8, 13):
++        for y in range(6, 10):
++            if f.g[y][x] == ".":
++                f.set(x, y, "d")
++    # head rising to the right from the coil
++    f.line(14, 7, 17, 6, "r", R)
++    f.line(17, 6, 20, head_y + 1, "r", R)
++    f.line(20, head_y + 1, 22, head_y, "r", R)
++    f.fill(22, head_y, "r", 1)
++    f.fill(22, head_y + 1, "r", 1)
++    # dark shading along the underside of the low loop
++    f.line(4, 11, 9, 11, "d", 0)
++    f.line(9, 11, 12, 10, "d", 0)
++    # highlight along the top of the coil
++    f.line(11, 4, 14, 4, "l", 0)
++    f.line(15, 4, 16, 4, "l", 0)
++    # eye on the head
++    f.set(21, head_y, "e")
++
++
++# ------------------------------------------------------------------ ground coil
++c = Canvas()
++# a folded white wing resting on the back (drawn after the body so it sits on top)
++body(c)
++c.line(12, 4, 14, 3, "w", 0)
++c.line(13, 3, 15, 2, "w", 0)
++c.set(13, 4, "w")
++c.set(14, 3, "w")
++c.set(12, 3, "s")
++rows = c.show("dragon_coil")
++
++# ------------------------------------------------------------------ flying
++f = Canvas()
++# white wings spread wide, drawn first so the body covers their roots
++wing_rows = [
++    (5, 9, 1),   # row 1: cols 5-9
++    (3, 10, 2),  # row 2: cols 3-10
++    (2, 11, 3),  # row 3: cols 2-11
++    (4, 11, 4),  # row 4: cols 4-11
++]
++for col0, col1, y in wing_rows:
++    for x in range(col0, col1 + 1):
++        f.set(x, y, "w")
++# right wing mirrored about the mid-back (col 13)
++for col0, col1, y in wing_rows:
++    for x in range(2 * 13 - col1, 2 * 13 - col0 + 1):
++        f.set(x, y, "w")
++# inner wing shading
++f.set(6, 2, "s")
++f.set(5, 3, "s")
++f.set(20, 2, "s")
++f.set(21, 3, "s")
++# body on top of the wing roots
++body(f, head_y=4)
++rows2 = f.show("dragon_fly")
++
++# ------------------------------------------------------------------ fireball
++import math
++
++W2, H2 = 9, 9
++fb = []
++for y in range(H2):
++    row = []
++    for x in range(W2):
++        d = math.hypot(x - 4.0, y - 4.0)
++        if d <= 1.3:
++            row.append("w")
++        elif d <= 2.4:
++            row.append("y")
++        elif d <= 3.4:
++            row.append("o")
++        else:
++            row.append(".")
++    fb.append("".join(row))
++print("== fireball ==")
++for row in fb:
++    print(f"|{row}|")
++print()
++
++used = set()
++for r in rows + rows2 + tuple(fb):
++    used.update(ch for ch in r if ch != ".")
++print("used chars:", sorted(used))
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,26 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class DragonAttackConfig:
++    trigger_range: float = 200.0  # centre-to-centre distance that starts the attack
++    windup: float = 0.9  # flies into the air, hovers still, then spits
++    rise_time: float = 0.25  # the first part of the wind-up: the ascent to the hover
++    aim_lock: float = 0.25  # aim locks for the final part of the hover
++    active_time: float = 0.05  # the spit frame before it starts to come down
++    recover: float = 0.6  # settles back to the coils, closed to the next attack
++    drop_time: float = 0.2  # the final part of the recover: the descent to the ground
++    cooldown: tuple[float, float] = (0.8, 1.5)  # uniform random after landing
++    initial_cooldown: tuple[float, float] = (0.5, 2.0)  # uniform random at spawn
++    fireball_speed: float = 110.0  # medium-slow; a troll's arrow flies at 220 px/s
++    fireball_damage: int = 2  # a big ball: a solid chunk of the hero's HP
++    fireball_lifetime: float = 3.0
++    fireball_radius: float = 4.0
++    mouth_offset: tuple[float, float] = (7.0, -9.0)  # mouth relative to the sprite's bottom
++    lift: float = 12.0  # hover height: sprite (and hurtbox) rise this far above the feet
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | DragonAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +275,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++DRAGON = MonsterConfig(
++    kind="dragon",
++    hp=6,
++    speed=70.0,
++    body=BoxDef(14, 8, 0, -4),
++    hurt=BoxDef(18, 12, 0, -6),  # the coils on the ground; lifted by monster.lift while hovering
++    sprite_size=(24, 14),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                110.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 60, jitter_deg=35),
++                    IntentOption(IntentKind.WANDER, 25),
++                    IntentOption(IntentKind.STOP, 15),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                110.0,
++                200.0,
++                (
++                    IntentOption(IntentKind.STOP, 45),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.WANDER, 25),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                200.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 30),
++                ),
++            ),
++        )
++    ),
++    attack=DragonAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +361,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, DRAGON)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("dragon", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/dragon.py b/src/dungeon/sim/ai/dragon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/dragon.py
+@@ -0,0 +1,142 @@
++"""Dragon brain: slither in coils, then MOVE -> RISE (fly up, hover, aim) -> SPIT -> SETTLE.
++
++On the ground the red snake moves in a coil. To attack it flies into the air with
++its white wings, stays still, and spits a big fireball at where the hero is. While
++airborne its sprite and hurtbox ride ``monster.lift`` so they always line up, even
++though its position (the feet) stays on the ground.
++"""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import DragonAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event, FireballFired
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++RISE = AttackPhase.WINDUP  # the dragon's name for its wind-up: flying, hovering, aiming
++SPIT = AttackPhase.ACTIVE  # the dragon's name for its active phase
++
++
++def dragon_attack_config(mcfg: MonsterConfig) -> DragonAttackConfig:
++    """The dragon attack config, checked."""
++    if not isinstance(mcfg.attack, DragonAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a DragonAttackConfig")
++    return mcfg.attack
++
++
++def mouth_position(monster: Monster, attack: DragonAttackConfig) -> Vec2:
++    """The mouth in the air: the sprite-relative offset plus the current lift."""
++    mx, my = attack.mouth_offset
++    return Vec2(monster.pos.x + mx, monster.pos.y + my - monster.lift)
++
++
++class DragonBrain:
++    """Stateless dragon logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = dragon_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = dragon_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - mouth_position(monster, a)).normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            offset = state.hero.pos - monster.pos
++            distance = offset.length()
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = RISE
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # RISE / SPIT / SETTLE: the feet stay put (a level hover), the lift carries
++        # the sprite and the hurtbox, and only the aim may change.
++        monster.vel = ZERO
++        if phase is RISE:
++            rise_left = a.windup - monster.attack_timer
++            monster.lift = min(a.lift, a.lift * rise_left / a.rise_time)
++        elif phase is SPIT:
++            monster.lift = a.lift
++        elif phase is AttackPhase.RECOVER:
++            drop_done = a.recover - monster.attack_timer
++            monster.lift = max(0.0, a.lift * (1.0 - drop_done / a.drop_time))
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is RISE:
++            if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++                monster.facing = aim
++            if monster.attack_timer <= 0.0:
++                _spit_fireball(state, monster, a, mouth_position(monster, a), events)
++                monster.attack_phase = SPIT
++                monster.attack_timer = a.active_time
++        elif phase is SPIT:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++        elif phase is AttackPhase.RECOVER:
++            lo, hi = a.cooldown
++            if monster.attack_timer <= 0.0:
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++                monster.attack_phase = AttackPhase.MOVE
++                monster.lift = 0.0  # landed in the coils
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Dragons have no melee hitbox; the fireball does the work."""
++
++
++def _spit_fireball(
++    state: GameState, monster: Monster, a: DragonAttackConfig, mouth: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="fireball",
++            team=Team.MONSTER,
++            pos=mouth,
++            vel=monster.facing * a.fireball_speed,
++            radius=a.fireball_radius,
++            damage=a.fireball_damage,
++            lifetime=a.fireball_lifetime,
++            origin=mouth,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(FireballFired(monster.id, pid, mouth, monster.facing))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.dragon import DragonBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "dragon": DragonBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -30,8 +30,9 @@
+ 
+ 
+ def monster_hurtbox(monster: Monster, cfg: GameConfig) -> AABB:
+-    """A monster's hurtbox in world space."""
+-    return box_at(monster.pos, cfg.monster(monster.kind).hurt)
++    """A monster's hurtbox in world space, lifted by ``monster.lift`` (the dragon hovers)."""
++    box = cfg.monster(monster.kind).hurt
++    return box_at(monster.pos + Vec2(0.0, -monster.lift), box)
+ 
+ 
+ def hero_invincible(hero: Hero, cfg: GameConfig) -> bool:
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -82,6 +82,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class FireballFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2  # the dragon's mouth while airborne
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class ProjectileHitWall(Event):
+     """A projectile was destroyed by a wall or pillar (the renderer spawns a puff)."""
+ 
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,7 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    lift: float = 0.0  # visual + combat height (dragon hover): sprite and hurtbox rise this far
+ 
+ 
+ @dataclass(slots=True)

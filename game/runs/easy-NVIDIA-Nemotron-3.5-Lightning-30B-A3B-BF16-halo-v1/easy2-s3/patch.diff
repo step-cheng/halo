@@ -1,0 +1,12 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -148,7 +148,7 @@
+     windup: float = 0.35
+     facing_lock: float = 0.15  # facing locks for the final part of the wind-up
+     lunge_time: float = 0.10
+-    lunge_distance: float = 24.0
++    lunge_distance: float = 36.0
+     recover: float = 0.5
+     cooldown: float = 1.2  # after recovering
+     damage: int = 1

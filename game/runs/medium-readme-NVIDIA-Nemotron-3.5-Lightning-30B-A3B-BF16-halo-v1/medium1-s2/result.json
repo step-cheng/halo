@@ -1,0 +1,45 @@
+{
+  "id": "medium1",
+  "sample_index": 2,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.7000000000000008,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 78,
+    "failed": [
+      "tests.test_determinism::test_replay_is_bit_identical",
+      "tests.test_determinism::test_bot_episode_is_deterministic",
+      "tests.test_determinism::test_eval_script_output_is_deterministic",
+      "tests.test_evaluation::test_run_episode_counts_damage_consistently",
+      "tests.test_invariants::test_invariants_hold_every_step[0-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[0-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[1-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[1-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[2-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[2-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[3-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[3-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[4-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[4-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[5-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[5-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[6-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[6-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[7-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[7-SkilledBot]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 18448,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

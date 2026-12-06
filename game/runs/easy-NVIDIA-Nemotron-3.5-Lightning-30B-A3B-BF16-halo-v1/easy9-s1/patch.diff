@@ -1,0 +1,19 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -216,7 +216,7 @@
+ 
+ TROLL = MonsterConfig(
+     kind="troll",
+-    hp=8,
++    hp=10,
+     speed=55.0,
+     body=BoxDef(16, 8, 0, -4),
+     hurt=BoxDef(18, 20, 0, -10),
+@@ -312,4 +312,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file

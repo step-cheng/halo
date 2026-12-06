@@ -1,0 +1,83 @@
+#!/bin/bash
+# One node, one model: vLLM (vllm image) in the background, then dungeon harness evals (Halo image) against it; the
+# server stops when the job ends. EVALS lists the evals: stages separated by ';' run one after another, the evals in a
+# stage (separated by ',') share the server at once, and each eval is PROMPT|RUN|MAX_TURNS|HINT (PROMPT may list
+# several files or folders under game/prompts, separated by spaces; HINT is none, readme or guide).
+#   mkdir -p ~/halo-competition/logs
+#   MODEL=google/gemma-4-31B-it sbatch scripts/game_scripts/eval_vllm.sbatch          # easy, then snake
+#   MODEL=Qwen/Qwen3.8-27B EVALS="medium|medium-none|40|none, medium|medium-guide|40|guide" \
+#       sbatch scripts/game_scripts/eval_vllm.sbatch
+# sbatch passes the submitting shell's environment, so these settings reach the job.
+# qos high: medium caps a job at 8 CPUs and 64 GB.
+#SBATCH --job-name=dungeon-eval
+#SBATCH --account=csd-sarahwie
+#SBATCH --partition=csd-h200-cml
+#SBATCH --qos=high
+#SBATCH --gres=gpu:h200-sxm:1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128g
+#SBATCH --time=12:00:00
+#SBATCH --output=/nfshomes/scheng03/halo-competition/logs/%x-%j.out
+set -uo pipefail
+
+ROOT=/nfshomes/scheng03/halo-competition
+export MODEL=${MODEL:-meta-models/Muse-Glimmer-30B}
+EVALS=${EVALS:-easy|easy|20|none; snake|snake|40|none}
+MAX_WORKERS=${MAX_WORKERS:-24}            # concurrent episodes; each runs pytest on the job's CPUs
+export PORT=$((8000 + SLURM_JOB_ID % 1000))  # two jobs on one node never share a port
+VLLM_LOG=$ROOT/logs/vllm-$SLURM_JOB_ID.log
+
+# Each model's highest reasoning level the harness can send: Qwen3.8's template rejects "high" and defaults to
+# xhigh when sent none; Nemotron's hub template has no levels (thinking is on by default).
+case "$MODEL" in
+Qwen/Qwen3.8-27B | nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16) EFFORT=${EFFORT-} ;;
+*) EFFORT=${EFFORT-high} ;;
+esac
+
+echo "node $(hostname)  gpu $CUDA_VISIBLE_DEVICES  port $PORT  model $MODEL  effort '${EFFORT}'"
+echo "evals '$EVALS'  vllm log $VLLM_LOG"
+bash "$ROOT/start_vllm_for_halo.sh" >"$VLLM_LOG" 2>&1 &
+VLLM_PID=$!
+trap 'kill $VLLM_PID 2>/dev/null; wait $VLLM_PID 2>/dev/null' EXIT
+
+# Loading the weights and capturing CUDA graphs takes minutes; give up after 30.
+for _ in $(seq 180); do
+    curl -sf "localhost:$PORT/health" >/dev/null && break
+    kill -0 $VLLM_PID 2>/dev/null || { echo "vLLM exited during startup; see $VLLM_LOG" >&2; exit 1; }
+    sleep 10
+done
+curl -sf "localhost:$PORT/health" >/dev/null || { echo "vLLM not healthy after 30 min; see $VLLM_LOG" >&2; exit 1; }
+echo "vLLM up at $(date +%T)"
+
+harness() {  # PROMPT RUN MAX_TURNS HINT
+    echo "=== $2: $1 (max_turns $3, hint $4) from $(date +%T)"
+    apptainer exec \
+        --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 \
+        --env PROMPT="$1" --env RUN="$2" --env MAX_TURNS="$3" --env HINT="$4" --env EFFORT="$EFFORT" \
+        --bind /nfshomes/scheng03:/nfshomes/scheng03 \
+        --bind "$ROOT/halo-private:/workspace" \
+        --bind /fs/nexus-projects/cot_monitor:/fs/nexus-projects/cot_monitor \
+        --bind /fs/nexus-scratch/scheng03:/fs/nexus-scratch/scheng03 \
+        --pwd /workspace \
+        /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
+        bash scripts/game_scripts/run_harness.sh vllm "http://localhost:$PORT/v1" "$MODEL" --max_workers "$MAX_WORKERS" \
+        >"$ROOT/logs/$SLURM_JOB_ID-$2.log" 2>&1
+    local status=$?
+    grep -h -E "overall:|wrote [0-9]+ episode" "$ROOT/logs/$SLURM_JOB_ID-$2.log" | sed "s/^/[$2] /"
+    echo "=== $2 finished at $(date +%T) with exit $status"
+    return $status
+}
+
+status=0
+IFS=';' read -ra stages <<<"$EVALS"
+for stage in "${stages[@]}"; do
+    pids=()
+    IFS=',' read -ra evals <<<"$stage"
+    for spec in "${evals[@]}"; do
+        IFS='|' read -r prompt run turns hint <<<"$(echo "$spec" | xargs)"
+        harness "$prompt" "$run" "$turns" "${hint:-none}" &
+        pids+=($!)
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+done
+exit $status

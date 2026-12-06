@@ -1,0 +1,24 @@
+{
+  "id": "easy3",
+  "sample_index": 1,
+  "base_commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+  "reward": 1.0,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "passed": 98,
+    "failed": [],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 20,
+    "tool_calls": 20,
+    "completion_tokens": 12188,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

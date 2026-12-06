@@ -1,0 +1,42 @@
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -61,7 +61,7 @@
+     "................",
+ )
+ 
+-_HERO_PASS: Grid = (
++HERO_PASS: Grid = (
+     *_HERO_TOP,
+     "......wsww......",
+     ".......ww.w.....",
+@@ -196,9 +196,9 @@
+ 
+ # -------------------------------------------------------------------- troll
+ TROLL_PALETTE: dict[str, RGBA] = {
+-    "g": (84, 132, 72, 255),  # skin
+-    "d": (54, 92, 48, 255),  # dark skin
+-    "l": (124, 170, 100, 255),  # highlight
++    "g": (96, 112, 144, 255),  # skin (blue instead of green)
++    "d": (48, 72, 96, 255),  # dark skin (blue)
++    "l": (112, 144, 176, 255),  # highlight (blue)
+     "e": (240, 222, 120, 255),  # eye
+     "c": (104, 72, 46, 255),  # loincloth
+     "b": (138, 92, 44, 255),  # bow wood
+@@ -229,7 +229,6 @@
+     ".........ccccccc........",
+ )
+ 
+-
+ def _with_bow(grid: Grid, bow: list[tuple[int, int, str]]) -> Grid:
+     rows = [list(r) for r in grid]
+     for x, y, ch in bow:
+@@ -323,7 +322,7 @@
+     "f......h.",
+ )
+ 
+-# ------------------------------------------------------------------- torch
++# ------------------------------------------------------------------ torch
+ TORCH_PALETTE: dict[str, RGBA] = {
+     "y": (255, 230, 120, 255),
+     "o": (250, 150, 40, 255),

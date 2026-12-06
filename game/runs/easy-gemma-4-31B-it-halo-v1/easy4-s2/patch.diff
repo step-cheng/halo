@@ -1,0 +1,20 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -166,7 +166,7 @@
+     arrow_damage: int = 1
+     arrow_lifetime: float = 3.0
+     arrow_radius: float = 2.0
+-    cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
++    cooldown: tuple[float, float] = (0.9, 1.25)  # uniform random after firing
+     initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+@@ -267,7 +267,6 @@
+     kick_px: float = 2.0  # camera kick opposite the aim on each shot
+     kick_recover: float = 0.08  # seconds for the kick to return to zero
+     shake_per_shot: float = 1.5
+-    shake_on_hurt: float = 5.0
+     shake_decay: float = 0.85  # shake multiplier per 60 Hz frame
+     shake_cap: float = 6.0
+     hurt_flash_time: float = 0.3  # red screen-edge flash

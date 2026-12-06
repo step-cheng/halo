@@ -10,7 +10,7 @@
 #   MAX_TURNS  default 20, the training config's max_turns
 #   EFFORT     reasoning_effort sent to the model (default high; empty sends none, for a template with no such level)
 #   HINT       extra system-prompt help: none (default), readme (read README.md first) or guide (how to add a monster)
-# Then, on the laptop: python game/tools/sandbox.py new --patch <folder>/patch.diff --ref <base_commit>
+# Then, on the laptop: python game/tools/sandbox.py try game/runs/<run>/<prompt>-s<N>   (plays it, then cleans up)
 PROMPT=${PROMPT:-easy/easy0}
 set -euo pipefail
 cd "$(dirname "$0")/../.."

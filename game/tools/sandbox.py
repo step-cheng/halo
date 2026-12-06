@@ -112,7 +112,12 @@ def _repo_root() -> Path:
 def _extract(ref: str, dest: Path) -> str:
     """Write the game folder at ``ref`` into ``dest``; return the commit it resolved to."""
     root = _repo_root()
-    sha = _git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+    try:
+        sha = _git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+    except subprocess.CalledProcessError:
+        raise SystemExit(
+            f"{ref} is not a commit in {root}: fetch or pull the branch it was made on"
+        ) from None
     rel = GAME_DIR.relative_to(root).as_posix()
     archive = subprocess.run(
         ["git", "archive", "--format=tar", sha, rel], cwd=root, check=True, capture_output=True
@@ -154,6 +159,31 @@ def workspace_env(game: Path, extra: dict[str, str] | None = None) -> dict[str, 
     return {**os.environ, **(extra or {}), "PYTHONPATH": path}
 
 
+def _fill_workspace(game: Path, ref: str, patch: Path | None) -> None:
+    sha = _extract(ref, game)
+    _git(game, "init", "-q")
+    (game / ".git" / "info" / "exclude").write_text("\n".join(IGNORED) + "\n")
+    _git(game, "add", "-A")
+    _git(game, "commit", "-q", "-m", f"pristine {GAME_NAME} at {sha}")
+    _git(game, "tag", PRISTINE_TAG)
+    (game.parent / META).write_text(json.dumps({"ref": ref, "commit": sha}, indent=2) + "\n")
+    # An episode that changed nothing leaves an empty patch, which git apply refuses.
+    diff = Path(patch).read_bytes() if patch is not None else b""
+    if diff:
+        applied = subprocess.run(
+            ["git", *GIT_ID, "apply", "--binary", "-"],
+            cwd=game,
+            input=diff,
+            capture_output=True,
+        )
+        if applied.returncode != 0:
+            raise SystemExit(
+                f"{patch} does not apply to {ref} ({sha[:12]}): "
+                f"{applied.stderr.decode(errors='replace').strip()}\n"
+                "Pass --ref with the base_commit from the attempt's result.json."
+            )
+
+
 def new_workspace(
     ref: str = "HEAD", root: Path | None = None, name: str | None = None, patch: Path | None = None
 ) -> Path:
@@ -166,29 +196,12 @@ def new_workspace(
     if base.exists():
         raise SystemExit(f"{base} already exists")
     game = base / GAME_NAME
-    sha = _extract(ref, game)
-    _git(game, "init", "-q")
-    (game / ".git" / "info" / "exclude").write_text("\n".join(IGNORED) + "\n")
-    _git(game, "add", "-A")
-    _git(game, "commit", "-q", "-m", f"pristine {GAME_NAME} at {sha}")
-    _git(game, "tag", PRISTINE_TAG)
-    (base / META).write_text(json.dumps({"ref": ref, "commit": sha}, indent=2) + "\n")
-    # An episode that changed nothing leaves an empty patch, which git apply refuses.
-    diff = Path(patch).read_bytes() if patch is not None else b""
-    if diff:
-        applied = subprocess.run(
-            ["git", *GIT_ID, "apply", "--binary", "-"],
-            cwd=game,
-            input=diff,
-            capture_output=True,
-        )
-        if applied.returncode != 0:
+    try:
+        _fill_workspace(game, ref, patch)
+    except BaseException:  # Ctrl-C included: a half-made folder is not one `remove` accepts
+        if base.exists():
             _rmtree(base)
-            raise SystemExit(
-                f"{patch} does not apply to {ref} ({sha[:12]}): "
-                f"{applied.stderr.decode(errors='replace').strip()}\n"
-                "Pass --ref with the base_commit from the attempt's result.json."
-            )
+        raise
     return game
 
 
@@ -223,6 +236,8 @@ def try_run(
     print(f"playing {patch or 'the pristine game'} on {ref[:12]} in {game}", file=sys.stderr)
     try:
         return play_workspace(game, game_args)
+    except KeyboardInterrupt:
+        return 130
     finally:
         if keep:
             print(f"kept {game}; remove it with: sandbox.py remove {game}", file=sys.stderr)
@@ -428,6 +443,7 @@ def main() -> None:
     p_try = sub.add_parser(
         "try",
         help="play a run's patch in a temporary workspace; game options go after --",
+        usage="sandbox.py try [run] [--ref REF] [--root ROOT] [--keep] [-- --seed 42 --scale 3]",
     )
     p_try.add_argument(
         "run", nargs="?", type=Path, help="episode folder or patch.diff (default: pristine game)"

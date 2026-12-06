@@ -5,7 +5,7 @@ Run inside the Halo image from the repo root. Every eval_env.py flag passes thro
   --prompts PATH...   .md files or folders of them, one example each (id = file name), in place
                       of --dataset
   --patch_dir DIR     after the eval, write DIR/<id>-s<sample>/patch.diff and result.json for
-                      every episode, for ``game/tools/sandbox.py new --patch ... --ref <base_commit>``
+                      every episode, for ``game/tools/sandbox.py try DIR/<id>-s<sample>``
   --request_timeout S seconds one model turn may take (default 600; eval_env.py has no flag for it and
                       uses 180 without a --training_config, which cuts long reasoning turns of a dense
                       model under load)

@@ -1,0 +1,67 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -176,6 +176,21 @@
+ 
+ 
+ @dataclass(frozen=True)
++
++
++@dataclass(frozen=True)
++class CatAttackConfig:
++    trigger_range: float = 26.0
++    windup: float = 0.25
++    facing_lock: float = 0.05
++    lunge_time: float = 0.10
++    lunge_distance: float = 16.0
++    recover: float = 0.4
++    cooldown: float = 1.0
++    damage: int = 1
++    bite: BoxDef = BoxDef(8, 6)
++    bite_reach: float = 8.0
++    mouth_offset: tuple[float, float] = (0.0, -4.0)
+ class TrollAttackConfig:
+     max_range: float = 260.0
+     draw_time: float = 0.7
+@@ -230,6 +245,32 @@
+     attack=WolfAttackConfig(),
+ )
+ 
++
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3),
++    hurt=BoxDef(14, 8, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=CatAttackConfig(),
++)
++
+ TROLL = MonsterConfig(
+     kind="troll",
+     hp=8,
+@@ -315,7 +356,7 @@
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+     monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("cat", 2), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 

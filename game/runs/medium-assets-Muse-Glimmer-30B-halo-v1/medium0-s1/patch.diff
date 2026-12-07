@@ -1,0 +1,173 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,19 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++CAT_ATTACK = WolfAttackConfig(windup=0.25, lunge_distance=16.0)
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3),
++    hurt=BoxDef(14, 8, 0, -4),
++    behaviour=WOLF.behaviour,
++    attack=CAT_ATTACK,
++)
++
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -314,8 +327,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cat.py b/src/dungeon/render/assets/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cat.py
+@@ -0,0 +1,105 @@
++"""The cat: pixel art, which frame to show. No pygame.
++
++Copy of wolf view for a melee monster with a cat look.
++"""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (210, 130, 60, 255),  # orange fur
++    "d": (160, 100, 50, 255),  # darker stripes
++    "g": (80, 180, 80, 255),  # green eye
++    "w": (245, 245, 240, 255),  # white paws/tail
++}
++
++CAT_TOP: Grid = (
++    "................",
++    ".......o.g......",
++    "......oooo......",
++    ".....od.ood.....",
++    "....ooooooo.....",
++    "....odoodod.....",
++    ".....oooooo.....",
++)
++
++CAT_RUN: tuple[Grid, ...] = (
++    (
++        *CAT_TOP,
++        "....owo..owo....",
++        "....owo..owo....",
++        "......o...o.....",
++        ".......www......",
++        "................",
++    ),
++    (
++        *CAT_TOP,
++        "....owo..owo....",
++        "......o...o.....",
++        "....owo..owo....",
++        ".......www......",
++        "................",
++    ),
++)
++
++CAT_CROUCH: Grid = (
++    *CAT_TOP,
++    "....ooooooo.....",
++    "....ddddddd.....",
++    ".....ooooo......",
++    ".......www......",
++    "................",
++)
++
++CAT_POUNCE: Grid = (
++    *CAT_TOP,
++    "....owooowo.....",
++    "....dwdodwd.....",
++    ".....ooooo......",
++    ".......www......",
++    "................",
++)
++
++
++class CatView(MonsterView):
++    SPRITES = {
++        "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++        "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++        "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 11)
++    POOF_COLOR = (210, 170, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "cat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "cat_pounce", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "cat_run", int(ctx.anim_time * 9 + m.id) % len(CAT_RUN)
++        return "cat_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """A white arc at the mouth while the bite is active."""
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach - 2)
++        angle = math.atan2(-m.facing.y, m.facing.x)
++        canvas.arc((255, 255, 255), center, 12, angle - 1.0, angle + 1.0, 2)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bite_hitbox(m, wolf_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.cat import CatView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "cat": CatView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

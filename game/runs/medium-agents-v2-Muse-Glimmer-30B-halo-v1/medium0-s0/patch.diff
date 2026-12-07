@@ -1,0 +1,57 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -258,6 +258,31 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(10, 6, 0, -3),
++    hurt=BoxDef(12, 8, 0, -4),
++    sprite_size=(16, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(windup=0.25, lunge_distance=16.0),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -299,8 +324,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

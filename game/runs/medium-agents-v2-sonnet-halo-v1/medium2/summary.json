@@ -1,0 +1,86 @@
+[
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "sonnet",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 15,
+      "api_equivalent_usd": 0.25987479999999996,
+      "seconds": 93.5
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "sonnet",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 18,
+      "api_equivalent_usd": 0.2986416,
+      "seconds": 102.7
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "sonnet",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 14,
+      "api_equivalent_usd": 0.22560370000000005,
+      "seconds": 87.5
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "sonnet",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 12,
+      "api_equivalent_usd": 0.23543220000000004,
+      "seconds": 95.7
+    }
+  }
+]

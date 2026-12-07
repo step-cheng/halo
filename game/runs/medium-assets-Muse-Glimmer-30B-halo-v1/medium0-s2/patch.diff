@@ -1,0 +1,51 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -275,6 +275,36 @@
+ 
+ 
+ @dataclass(frozen=True)
++
++CAT_ATTACK = WolfAttackConfig(
++    windup=0.25,
++    lunge_distance=16.0,
++)
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(10, 6, 0, -3.0),
++    hurt=BoxDef(12, 9, 0, -4.0),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=CAT_ATTACK,
++)
++
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+ 
+@@ -314,8 +344,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 

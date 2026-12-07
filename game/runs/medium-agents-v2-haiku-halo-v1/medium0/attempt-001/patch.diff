@@ -1,0 +1,367 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -259,6 +259,32 @@
+ )
+ 
+ 
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(10, 5, 0, -2.5),
++    hurt=BoxDef(12, 8, 0, -4),
++    sprite_size=(16, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(windup=0.25, lunge_distance=16.0),
++)
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -299,8 +325,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("cat", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -75,7 +75,9 @@
+                 self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
+             elif isinstance(e, MonsterDied):
+                 self.monster_flash.pop(e.monster_id, None)
+-                color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
++                color = {"wolf": (190, 190, 200), "cat": (226, 132, 48)}.get(
++                    e.kind, (150, 190, 130)
++                )
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+             elif isinstance(e, ProjectileHitWall):
+                 color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -210,6 +210,11 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "cat":
++            sprite = self._cat_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 10 + oy))
++            if m.attack_phase is AttackPhase.ACTIVE:
++                self._draw_bite_arc(m, ox, oy)
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -222,6 +227,16 @@
+         frames = self.sprites.wolf_run
+         if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 9 + m.id) % len(frames)]
++        return frames[1]
++
++    def _cat_frame(self, m: Monster) -> FrameVariants:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return self.sprites.cat_crouch
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return self.sprites.cat_pounce
++        frames = self.sprites.cat_run
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 12 + m.id) % len(frames)]
+         return frames[1]
+ 
+     def _troll_frame(self, m: Monster) -> FrameVariants:
+@@ -364,7 +379,7 @@
+             mcfg = cfg.monster(m.kind)
+             box(box_at(m.pos, mcfg.body), (40, 220, 80))
+             box(monster_hurtbox(m, cfg), (60, 120, 255))
+-            if m.kind == "wolf" and m.attack_phase is AttackPhase.ACTIVE:
++            if m.kind in ("wolf", "cat") and m.attack_phase is AttackPhase.ACTIVE:
+                 box(bite_hitbox(m, wolf_attack_config(mcfg)), (255, 50, 50))
+             if m.kind == "troll" and m.attack_phase is AttackPhase.WINDUP:
+                 a = troll_attack_config(mcfg)
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -305,6 +305,75 @@
+ TROLL_BOW_RAISED: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
+ TROLL_BOW_DRAWN: Grid = _with_bow((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+ 
++# --------------------------------------------------------------------- cat
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (226, 132, 48, 255),  # orange fur
++    "d": (162, 82, 30, 255),  # darker orange stripes
++    "e": (118, 206, 92, 255),  # green eye
++    "w": (246, 244, 236, 255),  # white paws
++}
++
++CAT_RUN: tuple[Grid, ...] = (
++    (
++        "..........o.o...",
++        "..........oodooo",
++        ".o........ooeooo",
++        "..oooodooooooooo",
++        "..oooodoooooooo.",
++        "...ooooooooooo..",
++        "....oooodooooo..",
++        "....ooooooooo...",
++        "....oo....oo....",
++        "....oo....oo....",
++        "...ww.....ww....",
++        "...ww.....ww....",
++    ),
++    (
++        "..........o.o...",
++        "..........oodooo",
++        ".o........ooeooo",
++        "..oooodooooooooo",
++        "..oooodoooooooo.",
++        "...ooooooooooo..",
++        "....oooodooooo..",
++        "....ooooooooo...",
++        ".....oo...oo....",
++        ".....oo...oo....",
++        "....ww....ww....",
++        "....ww....ww....",
++    ),
++)
++
++CAT_CROUCH: Grid = (
++    "................",
++    "................",
++    "..........o.o...",
++    ".o........oodooo",
++    "..o.......ooeooo",
++    "..oooodooooooooo",
++    "...oooodoooooooo",
++    "...oooooooooooo.",
++    "..ooooooooooo...",
++    "...ww.....ww....",
++    "...ww.....ww....",
++    "................",
++)
++
++CAT_POUNCE: Grid = (
++    "................",
++    "..........o.o...",
++    "..........oodooo",
++    "........ooeoooo.",
++    "oo.dooooooooooo.",
++    "ooddooooooooooo.",
++    ".oo..ooooooooo..",
++    "....oooo.ooo....",
++    "....oo....ww....",
++    "...oo.....ww....",
++    "..www....www....",
++    "................",
++)
++
+ # -------------------------------------------------------------- projectiles
+ BULLET_PALETTE: dict[str, RGBA] = {
+     "y": (255, 222, 64, 255),
+@@ -412,6 +481,9 @@
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++    "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++    "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -115,6 +115,9 @@
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
++        self.cat_run = _anim("cat_run")
++        self.cat_crouch = _anim("cat_crouch")[0]
++        self.cat_pounce = _anim("cat_pounce")[0]
+         self.bullet = _surfaces("bullet")[0]
+         self.torch = _surfaces("torch")
+         self.crosshair = _surfaces("crosshair")[0]
+diff --git a/src/dungeon/sim/ai/cat.py b/src/dungeon/sim/ai/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/cat.py
+@@ -0,0 +1,13 @@
++"""Cat brain: the wolf's hunt and bite (MOVE -> WINDUP -> LUNGE -> RECOVER), with its own numbers.
++
++The cat uses the wolf's state machine unchanged; its speed, hit points, wind-up and lunge
++distance come from ``CAT`` in ``config.py``.
++"""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++
++class CatBrain(WolfBrain):
++    """The wolf's logic for the cat's config."""
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.cat import CatBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": CatBrain(),
+     }
+ )
+ 
+diff --git a/tests/test_cat.py b/tests/test_cat.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_cat.py
+@@ -0,0 +1,117 @@
++import pytest
++
++from dungeon.geometry import Vec2, aabb_overlap
++from dungeon.input import InputState
++from dungeon.sim.ai.wolf import LUNGE, bite_hitbox
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, HeroHurt
++from dungeon.sim.state import AttackPhase, GameState, Monster
++from dungeon.sim.world import World
++from helpers import DEFAULT_CONFIG, DT, add_monster, count, empty_state, run
++
++CFG = DEFAULT_CONFIG
++CAT = CFG.monster("cat")
++WOLF = CFG.monster("wolf")
++A = CAT.attack
++
++
++def steps(seconds: float) -> int:
++    return round(seconds / DT)
++
++
++def _setup() -> tuple[World, GameState, Monster]:
++    """Hero at (160, 200) with a cat 20 px to its left, inside trigger range."""
++    world, state = empty_state(hero_pos=Vec2(160, 200))
++    cat = add_monster(state, CFG, "cat", Vec2(140, 200))
++    return world, state, cat
++
++
++def test_stats_are_the_wolf_with_the_cat_numbers() -> None:
++    assert CAT.hp == 2
++    assert CAT.speed == 110.0
++    assert WOLF.hp == 4 and WOLF.speed == 95.0
++    assert A.windup == 0.25
++    assert A.lunge_distance == 16.0
++    # everything else about the bite is the wolf's
++    assert A.lunge_time == WOLF.attack.lunge_time
++    assert A.recover == WOLF.attack.recover
++    assert A.cooldown == WOLF.attack.cooldown
++    assert A.damage == 1
++    assert A.trigger_range == WOLF.attack.trigger_range
++    assert A.bite == WOLF.attack.bite
++    assert A.bite_reach == WOLF.attack.bite_reach
++    assert A.mouth_offset == WOLF.attack.mouth_offset
++    assert A.facing_lock == WOLF.attack.facing_lock
++    assert CAT.behaviour == WOLF.behaviour
++
++
++def test_starting_wave_has_two_cats_beside_wolves_and_trolls() -> None:
++    spawns = {g.kind: g.count for g in CFG.spawns}
++    assert spawns == {"wolf": 3, "troll": 3, "cat": 2}
++    state = World(CFG).reset(seed=1)
++    kinds = sorted(m.kind for m in state.monsters)
++    assert kinds == ["cat"] * 2 + ["troll"] * 3 + ["wolf"] * 3
++
++
++def test_state_timings() -> None:
++    world, state, cat = _setup()
++    idle = InputState(aim=Vec2(160, 0))
++    events = run(world, state, idle, 1)
++    assert count(events, AttackTelegraphStarted) == 1
++    assert cat.attack_phase is AttackPhase.WINDUP
++    phases = [cat.attack_phase]
++    for _ in range(steps(A.windup + A.lunge_time + A.recover) + 2):
++        world.step(state, idle)
++        phases.append(cat.attack_phase)
++    assert phases.count(AttackPhase.WINDUP) == steps(A.windup)
++    assert phases.count(LUNGE) == steps(A.lunge_time)
++    assert phases.count(AttackPhase.RECOVER) == steps(A.recover)
++    assert phases[-1] is AttackPhase.MOVE
++    assert cat.attack_cooldown == pytest.approx(A.cooldown, abs=DT * 2)
++
++
++def test_lunge_covers_sixteen_pixels() -> None:
++    world, state, cat = _setup()
++    idle = InputState(aim=Vec2(160, 0))
++    run(world, state, idle, 1)
++    # move the hero out of the way so only the lunge itself moves the cat
++    state.hero.pos = Vec2(280, 280)
++    while cat.attack_phase is not LUNGE:
++        start = cat.pos  # the step that starts the lunge already moves the cat
++        world.step(state, idle)
++    run(world, state, idle, steps(A.lunge_time) - 1)
++    assert (cat.pos - start).length() == pytest.approx(A.lunge_distance, abs=0.5)
++
++
++def test_bite_lands_once_and_hurts_for_one() -> None:
++    world, state, cat = _setup()
++    idle = InputState(aim=Vec2(160, 0))
++    events = []
++    for _ in range(steps(A.windup + A.lunge_time + A.recover) + 1):
++        events += world.step(state, idle)
++        if cat.attack_phase is LUNGE:
++            assert cat.attack is not None
++        else:
++            assert cat.attack is None
++    assert count(events, BiteLanded) == 1
++    assert count(events, HeroHurt) == 1
++    assert state.hero.hp == CFG.hero.hp - A.damage
++
++
++def test_bite_hitbox_matches_the_wolf_bite() -> None:
++    _world, _state, cat = _setup()
++    cat.facing = Vec2(1, 0)
++    box = bite_hitbox(cat, A)
++    mx, my = A.mouth_offset
++    assert box.center == Vec2(cat.pos.x + mx + A.bite_reach, cat.pos.y + my)
++    assert box.w == A.bite.w and box.h == A.bite.h
++
++
++def test_bite_misses_hero_who_steps_away() -> None:
++    world, state, cat = _setup()
++    world.step(state, InputState(aim=Vec2(160, 0)))
++    events = run(
++        world, state, InputState(move=Vec2(1, 0), aim=Vec2(300, 0)), steps(A.windup + A.lunge_time)
++    )
++    assert count(events, HeroHurt) == 0
++    assert not aabb_overlap(bite_hitbox(cat, A), hero_hurtbox(state.hero, CFG))

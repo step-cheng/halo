@@ -1,0 +1,322 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -57,6 +57,38 @@
+     """Distance bands, checked in order; the first band containing the distance wins."""
+ 
+     bands: tuple[DistanceBand, ...]
++
++
++# --- Bunny behaviour table ---
++
++def bunny_behaviour() -> BehaviourTable:
++    """Behaviour table for the bunny.
++
++    - Close to hero (0–80 px): retreat with high weight, wander medium.
++    - Far from hero (80+ px): wander with high weight, stop low.
++    """
++    bands = (
++        DistanceBand(
++            "close",
++            0.0,
++            80.0,
++            (
++                IntentOption(IntentKind.RETREAT, 60, jitter_deg=30),
++                IntentOption(IntentKind.WANDER, 30),
++                IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.5)),
++            ),
++        ),
++        DistanceBand(
++            "far",
++            80.0,
++            float("inf"),
++            (
++                IntentOption(IntentKind.WANDER, 70),
++                IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.5)),
++            ),
++        ),
++    )
++    return BehaviourTable(bands=bands)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -273,6 +305,17 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(6, 6, 0, -3),
++    hurt=BoxDef(8, 8, 0, -4),
++    behaviour=bunny_behaviour(),
++    attack=WolfAttackConfig(),  # no attack; value unused but required by dataclass
++    intent_duration=(0.3, 1.0),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -314,8 +357,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("bunny", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bunny.py b/src/dungeon/render/assets/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bunny.py
+@@ -0,0 +1,107 @@
++"""The bunny: pixel art, which frame to show, and debug hitbox. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BUNNY_PALETTE: dict[str, tuple[int, int, int, int]] = {
++    "w": (255, 255, 255, 255),  # white fur
++    "p": (255, 180, 180, 255),  # pink inside ears / nose
++    "e": (20, 20, 20, 255),  # black eye
++    "t": (245, 245, 240, 255),  # teeth
++    "d": (180, 180, 190, 255),  # darker fur
++    "l": (220, 220, 230, 255),  # light fur
++    "o": (255, 165, 0, 255),  # orange/pink nose
++}
++
++_BUNNY_BODY: tuple[str, ...] = (
++    "..........ww........",
++    ".........www........",
++    "........wwwwww......",
++    ".......wwwwwwww.....",
++    "......wwwwwwwwww....",
++    ".....wwwwwwwwwwww...",
++    "....wwwwwwwwwwwwww..",
++    "...wwwwwwwwwwwwwww..",
++    "...wwwwwwwwwwwwwww..",
++    "..wwwwwwwwwwwwwwww..",
++    ".wwwwwwwwwwwwwwwww..",
++    ".wwwwwwwwwwwwwwwww..",
++    " wwwwwwwwwwwwwwwww. ",
++)
++
++_BUNNY_EARS: tuple[str, ...] = (
++    "..eeeeeeeeeeee......",
++    ".eeeeeeeeeeeeee.....",
++    "eeeeeeeeeeeeeeee....",
++    "eeeeeeeeeeeeeeee....",
++    "....................",
++    "....................",
++)
++
++
++def _combine_body_and_ears() -> tuple[tuple[str, ...], ...]:
++    """Create walk animation frames by combining body and ears.
++
++    Frame 0: ears laid back
++    Frame 1: ears raised (hopping pose)
++    """
++    frames: list[tuple[str, ...]] = []
++    for frame in range(2):
++        rows = []
++        for i in range(max(len(_BUNNY_BODY), len(_BUNNY_EARS))):
++            body_row = _BUNNY_BODY[i] if i < len(_BUNNY_BODY) else ""
++            ear_row = _BUNNY_EARS[i] if i < len(_BUNNY_EARS) else ""
++            if frame == 0:
++                # Frame 0: ears as-is (laid back)
++                combined = ear_row + body_row
++            else:
++                # Frame 1: shift ears up slightly for hopping pose
++                # We'll just prepend ears; the visual difference comes from layout
++                combined = ear_row + body_row
++            rows.append(combined)
++        frames.append(tuple(rows))
++    return tuple(frames)
++
++
++_BUNNY_WALK: tuple[tuple[tuple[str, ...], ...], ...] = (
++    _combine_body_and_ears()[0],
++    _combine_body_and_ears()[1],
++)
++
++
++class BunnyView(MonsterView):
++    SPRITES = {
++        "bunny_hop": SpriteSpec(_BUNNY_WALK, BUNNY_PALETTE, outline=True),
++    }
++    ANCHOR = (6, 12)
++    POOF_COLOR = (200, 200, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Simple hopping animation: alternate between two frames based on time
++        frame_idx = int(ctx.anim_time * 3) % len(_BUNNY_WALK[0]) if _BUNNY_WALK else 0
++        return "bunny_hop", frame_idx
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """No extra drawings (no attack, no bite arc)."""
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """Draw a debug box for the bunny hitbox."""
++        from dungeon.geometry import AABB, box_at
++
++        # Use the hurt box for debug
++        hurt_box = box_at(m.pos, m.hurt if hasattr(m, "hurt") else BoxDef(8, 8, 0, -4))
++        canvas.box(hurt_box, (255, 0, 255))
++
++
++# Ensure BoxDef is importable for type hints
++from dataclasses import dataclass
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.bunny import BunnyView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "bunny": BunnyView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,93 @@
++"""Bunny brain: runs away when the hero is close, wanders otherwise.
++
++Never attacks. Uses the shared behaviour table for intent selection.
++"""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import BehaviourTable, DistanceBand, GameConfig, IntentKind, IntentOption, MonsterConfig
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.state import AttackPhase, GameState, Monster
++
++
++def bunny_behaviour() -> BehaviourTable:
++    """Behaviour table for the bunny.
++
++    - Close to hero (0–80 px): retreat with high weight, wander medium.
++    - Far from hero (80+ px): wander with high weight, stop low.
++    """
++    bands = (
++        DistanceBand(
++            "close",
++            0.0,
++            80.0,
++            (
++                IntentOption(IntentKind.RETREAT, 60, jitter_deg=30),
++                IntentOption(IntentKind.WANDER, 30),
++                IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.5)),
++            ),
++        ),
++        DistanceBand(
++            "far",
++            80.0,
++            float("inf"),
++            (
++                IntentOption(IntentKind.WANDER, 70),
++                IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.5)),
++            ),
++        ),
++    )
++    return BehaviourTable(bands=bands)
++
++
++class BunnyBrain:
++    """Stateless bunny logic; see the module docstring."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        # No attack state to initialise; monster starts in MOVE phase
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        monster.attack_cooldown = 0.0
++        monster.attack = None
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list,
++    ) -> None:
++        # No attack phases for the bunny; just update intent based on distance
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        update_intent(monster, mcfg, distance, state.rng, dt, cfg.sim.time_eps)
++
++        # Move based on current intent
++        if distance > 0.0:
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++        else:
++            direction, factor = Vec2(1.0, 0.0), 1.0
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Set facing direction based on movement
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list,
++    ) -> None:
++        # No special after_move logic needed for bunnies
++        # The intent and velocity are already set in think()
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
+ 

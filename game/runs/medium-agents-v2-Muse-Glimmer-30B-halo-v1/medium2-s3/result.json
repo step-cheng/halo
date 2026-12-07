@@ -1,0 +1,31 @@
+{
+  "id": "medium2",
+  "sample_index": 3,
+  "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+  "reward": 1.850000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 92,
+    "failed": [
+      "tests.test_invariants::test_invariants_hold_every_step[2-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[2-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[3-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[4-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[5-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[6-RandomBot]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 26048,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

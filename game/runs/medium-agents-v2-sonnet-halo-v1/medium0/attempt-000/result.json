@@ -1,0 +1,21 @@
+{
+  "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+  "grade": {
+    "status": "passed",
+    "passed": 101,
+    "failed": [],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "agent": {
+    "model": "sonnet",
+    "exit_code": 0,
+    "status": "success",
+    "turns": 13,
+    "api_equivalent_usd": 0.24388390000000001,
+    "seconds": 89.7
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "medium1",
+  "sample_index": 2,
+  "base_commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+  "reward": 1.9000000000000004,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "passed": 111,
+    "failed": [],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 22,
+    "tool_calls": 21,
+    "completion_tokens": 22402,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

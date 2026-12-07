@@ -1,0 +1,72 @@
+[
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "opus",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 35,
+      "api_equivalent_usd": 1.0575082000000002,
+      "seconds": 179.0
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 99,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "opus",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 25,
+      "api_equivalent_usd": 0.7793965999999999,
+      "seconds": 160.7
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "no_change"
+    },
+    "agent": {
+      "model": "opus",
+      "exit_code": 1,
+      "status": "success",
+      "turns": 8,
+      "api_equivalent_usd": 0.0440952,
+      "seconds": 17.4
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "no_change"
+    },
+    "agent": {
+      "model": "opus",
+      "exit_code": 1,
+      "status": "success",
+      "turns": 1,
+      "api_equivalent_usd": 0,
+      "seconds": 13.3
+    }
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+  "grade": {
+    "status": "passed",
+    "passed": 101,
+    "failed": [],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "agent": {
+    "model": "opus",
+    "exit_code": 0,
+    "status": "success",
+    "turns": 21,
+    "api_equivalent_usd": 0.7080782000000001,
+    "seconds": 169.3
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "medium0",
+  "sample_index": 3,
+  "base_commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+  "reward": 2.0,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 110,
+    "failed": [
+      "tests.test_pixels::test_every_sprite_validates[cat_bite]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 43,
+    "completion_tokens": 20427,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,195 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -288,6 +288,32 @@
+ 
+ 
+ @dataclass(frozen=True)
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3.0),
++    hurt=BoxDef(14, 9, 0, -4.5),
++    sprite_size=(16, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(windup=0.25, lunge_distance=16.0),
++)
++
++
+ class GameConfig:
+     """Root config. ``DEFAULT_CONFIG`` is the shipped tuning."""
+ 
+@@ -299,8 +325,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -210,6 +210,11 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "cat":
++            sprite = self._cat_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 6 + oy))
++            if m.attack_phase is AttackPhase.ACTIVE:
++                self._draw_bite_arc(m, ox, oy)
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -222,6 +227,16 @@
+         frames = self.sprites.wolf_run
+         if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 9 + m.id) % len(frames)]
++        return frames[1]
++
++    def _cat_frame(self, m: Monster) -> FrameVariants:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return self.sprites.cat_crouch
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return self.sprites.cat_pounce
++        frames = self.sprites.cat_run
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 9 + m.id + 13) % len(frames)]
+         return frames[1]
+ 
+     def _troll_frame(self, m: Monster) -> FrameVariants:
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -194,6 +194,76 @@
+     "....................",
+ )
+ 
++
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (255, 140, 0, 255),
++    "d": (180, 90, 0, 255),
++    "g": (100, 190, 100, 255),
++    "w": (240, 240, 240, 255),
++    "t": (255, 120, 0, 255),
++}
++
++CAT_RUN: tuple[Grid, ...] = (
++    (
++        "................",
++        ".......o.......",
++        "......o..o.....",
++        ".....o....o....",
++        "....od....do...",
++        "....o..g..o....",
++        "....o......o...",
++        ".....oooooo....",
++        ".......ww......",
++        "................",
++        "................",
++        "................",
++    ),
++    (
++        "................",
++        ".......o.......",
++        "......o..o.....",
++        ".....o....o....",
++        "....od....do...",
++        "....o..g..o....",
++        "....o....o.....",
++        "...o.......o...",
++        "..o...ww...o...",
++        "...o.......o...",
++        "................",
++        "................",
++    ),
++)
++
++CAT_CROUCH: Grid = (
++    "................",
++    "................",
++    "................",
++    ".......o.......",
++    "......o..o.....",
++    "....o..g..o....",
++    "....o....o.....",
++    "...o.......o...",
++    "..o...ww...o...",
++    "...o.......o...",
++    "....o....o.....",
++    "................",
++)
++
++CAT_POUNCE: Grid = (
++    "................",
++    ".......o.......",
++    "......o..o.....",
++    ".....o....o....",
++    "...o..g..o.....",
++    "...o....o......",
++    "..o.......o....",
++    "..o....ww.o....",
++    "...o....o......",
++    "..o..ooooo.....",
++    "................",
++    "................",
++)
++
+ # -------------------------------------------------------------------- troll
+ TROLL_PALETTE: dict[str, RGBA] = {
+     "g": (84, 132, 72, 255),  # skin
+@@ -412,6 +482,10 @@
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
++    "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++    "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++    "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++
+     "bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False),
+     "arrow": SpriteSpec((ARROW,), ARROW_PALETTE, outline=False),
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -115,6 +115,10 @@
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
++        self.cat_run = _anim("cat_run")
++        self.cat_crouch = _anim("cat_crouch")[0]
++        self.cat_pounce = _anim("cat_pounce")[0]
++
+         self.bullet = _surfaces("bullet")[0]
+         self.torch = _surfaces("torch")
+         self.crosshair = _surfaces("crosshair")[0]
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

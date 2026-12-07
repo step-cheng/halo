@@ -1,0 +1,197 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -230,6 +230,33 @@
+     attack=WolfAttackConfig(),
+ )
+ 
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3),
++    hurt=BoxDef(14, 8, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        windup=0.25,
++        lunge_distance=16.0,
++    ),
++)
++
+ TROLL = MonsterConfig(
+     kind="troll",
+     hp=8,
+@@ -314,8 +341,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, CAT, TROLL)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("cat", 2), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cat.py b/src/dungeon/render/assets/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cat.py
+@@ -0,0 +1,116 @@
++"""The cat: pixel art, which frame to show, its bite arc and debug hitbox. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (240, 160, 60, 255),   # orange
++    "d": (180, 110, 40, 255),   # dark orange
++    "g": (100, 220, 100, 255),  # green
++    "w": (255, 255, 255, 255),  # white
++}
++
++CAT_RUN: tuple[Grid, ...] = (
++    (
++        "....................",
++        "..............o.o...",
++        ".............ooooo..",
++        ".............ooogoo.",
++        ".............ooooo..",
++        "....dooooodooood....",
++        "....oooodoooodoo....",
++        "....dooooodooood....",
++        "....ww....ww........",
++        "...ww......ww.......",
++        "..ww........ww......",
++        "....................",
++    ),
++    (
++        "....................",
++        "..............o.o...",
++        ".............ooooo..",
++        ".............ooogoo.",
++        ".............ooooo..",
++        "....dooooodooood....",
++        "....oooodoooodoo....",
++        "....dooooodooood....",
++        ".....ww..ww.........",
++        ".....ww..ww.........",
++        ".....ww..ww.........",
++        "....................",
++    ),
++)
++
++CAT_CROUCH: Grid = (
++    "....................",
++    "....................",
++    "....................",
++    "..............o.o...",
++    ".............ooooo..",
++    ".............ooogoo.",
++    ".............ooooo..",
++    "....dooooodooood....",
++    "....oooodoooodoo....",
++    "....dooooodooood....",
++    "....ww....ww........",
++    "....................",
++)
++
++CAT_POUNCE: Grid = (
++    "....................",
++    "..............o.o...",
++    ".............ooooo..",
++    ".............ooogoo.",
++    ".............ooooo..",
++    "....dooooodooood...w",
++    "....oooodoooodoo..ww",
++    "....dooooodooood...w",
++    "....ww....ww........",
++    "....................",
++    "....................",
++    "....................",
++)
++
++
++class CatView(MonsterView):
++    SPRITES = {
++        "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++        "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++        "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 12)
++    POOF_COLOR = (240, 180, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "cat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "cat_pounce", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "cat_run", int(ctx.anim_time * 9 + m.id) % len(CAT_RUN)
++        return "cat_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """A white arc at the mouth while the bite is active."""
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach - 2)
++        angle = math.atan2(-m.facing.y, m.facing.x)  # pygame arcs use y-up angles
++        canvas.arc((255, 255, 255), center, 14, angle - 1.0, angle + 1.0, 2)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bite_hitbox(m, wolf_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,11 +18,13 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.cat import CatView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
++        "cat": CatView,
+         "troll": TrollView,
+     }
+ )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -12,6 +12,7 @@
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
++        "cat": WolfBrain(),
+         "troll": TrollBrain(),
+     }
+ )

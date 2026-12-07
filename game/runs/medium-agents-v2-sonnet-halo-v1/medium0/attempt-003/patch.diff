@@ -1,0 +1,261 @@
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1,6 +1,6 @@
+ # Dungeon: guide for agents changing the code
+ 
+-A top-down bullet-hell dungeon crawler: one hero with a gun against 3 wolves and 3 trolls in a single stone room.
++A top-down bullet-hell dungeon crawler: one hero with a gun against 3 wolves, 3 trolls and 2 cats in a single stone room.
+ Clearing the room is **Victory**; dropping to 0 HP is **Game Over**. The code is built to be modified and checked
+ automatically: the simulation is pure, deterministic Python that never imports pygame, every gameplay number lives in
+ `src/dungeon/config.py`, and only `render/` and `app.py` use pygame. Tasks are usually a new monster, a changed
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Dungeon: a top-down bullet-hell dungeon crawler
+ 
+-One hero with a gun against 3 wolves and 3 trolls in a single stone room. Clear the
++One hero with a gun against 3 wolves, 3 trolls and 2 cats in a single stone room. Clear the
+ room for **Victory**; drop to 0 HP for **Game Over**.
+ 
+ The code is built to be modified and evaluated automatically: the simulation is pure,
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -212,6 +212,17 @@
+         )
+     ),
+     attack=WolfAttackConfig(),
++)
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(10, 6, 0, -3),
++    hurt=BoxDef(12, 8, 0, -4),
++    sprite_size=(16, 12),
++    behaviour=WOLF.behaviour,
++    attack=WolfAttackConfig(windup=0.25, lunge_distance=16.0),
+ )
+ 
+ TROLL = MonsterConfig(
+@@ -299,8 +310,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("cat", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -75,7 +75,12 @@
+                 self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
+             elif isinstance(e, MonsterDied):
+                 self.monster_flash.pop(e.monster_id, None)
+-                color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
++                if e.kind == "wolf":
++                    color = (190, 190, 200)
++                elif e.kind == "cat":
++                    color = (232, 140, 48)
++                else:
++                    color = (150, 190, 130)
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+             elif isinstance(e, ProjectileHitWall):
+                 color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -210,6 +210,11 @@
+             self.surface.blit(sprite, (round(m.pos.x) - 10 + ox, round(m.pos.y) - 12 + oy))
+             if m.attack_phase is AttackPhase.ACTIVE:
+                 self._draw_bite_arc(m, ox, oy)
++        elif m.kind == "cat":
++            sprite = self._cat_frame(m).pick(flip, white, red)
++            self.surface.blit(sprite, (round(m.pos.x) - 8 + ox, round(m.pos.y) - 10 + oy))
++            if m.attack_phase is AttackPhase.ACTIVE:
++                self._draw_bite_arc(m, ox, oy)
+         else:
+             sprite = self._troll_frame(m).pick(flip, white, red)
+             self.surface.blit(sprite, (round(m.pos.x) - 12 + ox, round(m.pos.y) - 21 + oy))
+@@ -222,6 +227,16 @@
+         frames = self.sprites.wolf_run
+         if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
+             return frames[int(self.anim_time * 9 + m.id) % len(frames)]
++        return frames[1]
++
++    def _cat_frame(self, m: Monster) -> FrameVariants:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return self.sprites.cat_crouch
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return self.sprites.cat_pounce
++        frames = self.sprites.cat_run
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return frames[int(self.anim_time * 11 + m.id) % len(frames)]
+         return frames[1]
+ 
+     def _troll_frame(self, m: Monster) -> FrameVariants:
+@@ -364,7 +379,7 @@
+             mcfg = cfg.monster(m.kind)
+             box(box_at(m.pos, mcfg.body), (40, 220, 80))
+             box(monster_hurtbox(m, cfg), (60, 120, 255))
+-            if m.kind == "wolf" and m.attack_phase is AttackPhase.ACTIVE:
++            if m.kind in ("wolf", "cat") and m.attack_phase is AttackPhase.ACTIVE:
+                 box(bite_hitbox(m, wolf_attack_config(mcfg)), (255, 50, 50))
+             if m.kind == "troll" and m.attack_phase is AttackPhase.WINDUP:
+                 a = troll_attack_config(mcfg)
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -194,6 +194,72 @@
+     "....................",
+ )
+ 
++# ---------------------------------------------------------------------- cat
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (232, 140, 48, 255),  # orange fur
++    "d": (160, 82, 24, 255),  # darker orange stripes
++    "g": (80, 200, 90, 255),  # eye
++    "w": (245, 245, 240, 255),  # paws
++}
++
++_CAT_TOP: Grid = (
++    "................",
++    "...........o..o.",
++    "..o........oooo.",
++    ".o.........oogo.",
++    ".o.dooodooooooo.",
++    ".oodoodoooooooo.",
++    "..oooooooooooo..",
++    "...dddddddddd...",
++)
++
++CAT_RUN: tuple[Grid, ...] = (
++    (
++        *_CAT_TOP,
++        "...oo......oo...",
++        "..oo........oo..",
++        "..ww........ww..",
++        "................",
++    ),
++    (
++        *_CAT_TOP,
++        "....oo....oo....",
++        "....oo....oo....",
++        "....ww....ww....",
++        "................",
++    ),
++)
++
++CAT_CROUCH: Grid = (
++    "................",
++    "................",
++    "................",
++    "...........o..o.",
++    ".o.........oooo.",
++    ".o.........oogo.",
++    ".ooodoodooooooo.",
++    "..ooooooooooooo.",
++    "..dddddddddddd..",
++    "..ww.......wwww.",
++    "................",
++    "................",
++)
++
++CAT_POUNCE: Grid = (
++    "................",
++    "................",
++    "................",
++    "...........o..o.",
++    "..........oooo..",
++    "o.........oogoo.",
++    ".oodoodoooooooo.",
++    "..ooooooooooooo.",
++    "..dddddddddddd..",
++    "ww..........www.",
++    "................",
++    "................",
++)
++
+ # -------------------------------------------------------------------- troll
+ TROLL_PALETTE: dict[str, RGBA] = {
+     "g": (84, 132, 72, 255),  # skin
+@@ -409,6 +475,9 @@
+     "wolf_run": SpriteSpec(WOLF_RUN, WOLF_PALETTE, outline=True),
+     "wolf_crouch": SpriteSpec((WOLF_CROUCH,), WOLF_PALETTE, outline=True),
+     "wolf_bite": SpriteSpec((WOLF_BITE,), WOLF_PALETTE, outline=True),
++    "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++    "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++    "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
+     "troll_walk": SpriteSpec(TROLL_WALK, TROLL_PALETTE, outline=True),
+     "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
+     "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
+diff --git a/src/dungeon/render/sprites.py b/src/dungeon/render/sprites.py
+--- a/src/dungeon/render/sprites.py
++++ b/src/dungeon/render/sprites.py
+@@ -112,6 +112,9 @@
+         self.wolf_run = _anim("wolf_run")
+         self.wolf_crouch = _anim("wolf_crouch")[0]
+         self.wolf_bite = _anim("wolf_bite")[0]
++        self.cat_run = _anim("cat_run")
++        self.cat_crouch = _anim("cat_crouch")[0]
++        self.cat_pounce = _anim("cat_pounce")[0]
+         self.troll_walk = _anim("troll_walk")
+         self.troll_raised = _anim("troll_raised")[0]
+         self.troll_drawn = _anim("troll_drawn")[0]
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),  # a smaller, quicker wolf: same brain, its own config
+     }
+ )
+ 
+diff --git a/tests/test_cat.py b/tests/test_cat.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_cat.py
+@@ -0,0 +1,30 @@
++from dungeon.config import DEFAULT_CONFIG
++from dungeon.geometry import Vec2
++from dungeon.input import InputState
++from dungeon.sim.state import AttackPhase
++from dungeon.sim.world import World
++from helpers import DT, add_monster, empty_state
++
++CFG = DEFAULT_CONFIG
++CAT = CFG.monster("cat")
++
++
++def test_cat_stats_and_spawns() -> None:
++    wolf = CFG.monster("wolf")
++    assert (CAT.hp, CAT.speed) == (2, 110.0)
++    assert CAT.attack.windup == 0.25 and CAT.attack.lunge_distance == 16.0
++    assert CAT.attack.damage == wolf.attack.damage == 1
++    assert CAT.behaviour == wolf.behaviour
++    assert {g.kind: g.count for g in CFG.spawns} == {"wolf": 3, "troll": 3, "cat": 2}
++    assert len(World(CFG).reset(1).monsters) == 8
++
++
++def test_cat_windup_lasts_quarter_second() -> None:
++    world, state = empty_state(hero_pos=Vec2(160, 200))
++    cat = add_monster(state, CFG, "cat", Vec2(140, 200))
++    n = 0
++    world.step(state, InputState(aim=Vec2(160, 0)))
++    while cat.attack_phase is AttackPhase.WINDUP:
++        n += 1
++        world.step(state, InputState(aim=Vec2(160, 0)))
++    assert n == round(0.25 / DT)

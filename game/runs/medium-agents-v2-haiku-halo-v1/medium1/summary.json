@@ -1,0 +1,86 @@
+[
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 101,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "haiku",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 38,
+      "api_equivalent_usd": 0.11361307,
+      "seconds": 303.8
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 101,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "haiku",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 41,
+      "api_equivalent_usd": 0.16108688999999998,
+      "seconds": 313.6
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 101,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "haiku",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 35,
+      "api_equivalent_usd": 0.08304121999999999,
+      "seconds": 249.1
+    }
+  },
+  {
+    "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "grade": {
+      "status": "passed",
+      "passed": 101,
+      "failed": [],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "haiku",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 35,
+      "api_equivalent_usd": 0.14132497,
+      "seconds": 309.8
+    }
+  }
+]

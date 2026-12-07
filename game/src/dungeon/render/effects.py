@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from dungeon.config import FeelConfig
@@ -37,6 +38,8 @@ class Effects:
     """All transient visual state: shake, kick, flashes and particles."""
 
     rng: random.Random
+    death_colors: Mapping[str, tuple[int, int, int]]  # monster kind -> death poof particle colour
+    wall_hit_colors: Mapping[str, tuple[int, int, int]]  # projectile kind -> wall puff colour
     feel: FeelConfig = field(default_factory=FeelConfig)
     shake: float = 0.0
     kick: Vec2 = ZERO
@@ -75,11 +78,10 @@ class Effects:
                 self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
             elif isinstance(e, MonsterDied):
                 self.monster_flash.pop(e.monster_id, None)
-                color = (190, 190, 200) if e.kind == "wolf" else (150, 190, 130)
+                color = self.death_colors[e.kind]
                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
             elif isinstance(e, ProjectileHitWall):
-                color = (255, 230, 140) if e.kind == "bullet" else (180, 150, 110)
-                self._burst(e.pos, f.puff_particles, color, 35.0, 0.2)
+                self._burst(e.pos, f.puff_particles, self.wall_hit_colors[e.kind], 35.0, 0.2)
 
     def update(self, dt: float) -> None:
         """Advance effects by one render frame of ``dt`` seconds."""

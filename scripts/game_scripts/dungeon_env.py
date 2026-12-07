@@ -74,7 +74,7 @@ MONSTER_GUIDE = """
 
 How the game is organised (README.md has more):
 - src/dungeon/config.py holds every tunable number. A monster type is a MonsterConfig (hp, speed, body and hurt
-  boxes, sprite_size, behaviour table, attack config) in GameConfig.monsters, with a SpawnGroup in
+  boxes, behaviour table, attack config) in GameConfig.monsters, with a SpawnGroup in
   GameConfig.spawns. An attack config is a frozen dataclass like WolfAttackConfig or TrollAttackConfig; add a new
   one to the AttackConfig union.
 - src/dungeon/sim/ai/ holds one brain per monster kind, with on_spawn, think and after_move: wolf.py is the melee
@@ -82,14 +82,16 @@ How the game is organised (README.md has more):
   intent_velocity_dir and steer from behaviours.py. An attack sets attack_phase to WINDUP, ACTIVE, RECOVER and emits
   AttackTelegraphStarted; a melee hit calls combat.melee_hit in after_move; a projectile is a Projectile appended
   like troll._fire_arrow.
-- src/dungeon/render/sprite_art.py holds the sprite grids (tuples of equal-length strings; '.' is transparent and
-  every other character must be in the palette), the palettes, and the SPRITES table of frames, palette and
-  outline. Define a name above its first use. render/sprites.py builds SPRITES entries into SpriteBank attributes;
-  render/renderer.py draws each monster kind in Renderer._draw_monster and each projectile in _draw_projectiles.
-- Collision, combat, spawning, events and evaluation need no changes for a new monster.
+- src/dungeon/render/assets/ holds one file per thing drawn: its sprite grids (tuples of equal-length strings; '.'
+  is transparent and every other character must be in the palette), palette, and a view class. wolf.py is the
+  template for a monster: SPRITES (name -> frames, palette, outline), ANCHOR, POOF_COLOR and frame(), which picks the
+  sprite and frame for each attack phase. Register a view in render/assets/registry.py. Projectiles (bullet.py,
+  arrow.py) and the gun (pistol.py, numbers in config.PISTOL) work the same way.
+- Collision, combat, spawning, events, the renderer and evaluation need no changes for a new monster.
 Work in small steps and run the tests after each edit: an ImportError, NameError or a test file that fails to load
 means the last edit broke an import or used a name before defining it. Check a new sprite with
-`python tools/render_sprite.py <name>` and `PYTHONPATH=src python -m pytest -q tests/test_sprite_art.py`."""
+`python tools/render_sprite.py <name>` and
+`PYTHONPATH=src python -m pytest -q tests/test_pixels.py tests/test_asset_views.py`."""
 
 # Extra help appended to the system prompt, chosen by the ``hint`` env kwarg.
 HINTS = {"none": "", "readme": README_HINT, "agents": AGENTS_HINT, "guide": MONSTER_GUIDE}

@@ -101,21 +101,39 @@ class HeroConfig:
     hurt_iframes: float = 0.75  # invincibility after taking damage
     body: BoxDef = BoxDef(10, 6, 0, -3)
     hurt: BoxDef = BoxDef(6, 10, 0, -6)
-    sprite_size: tuple[int, int] = (16, 16)
     hand_offset: tuple[float, float] = (0.0, -7.0)  # gun pivot relative to position
-    muzzle_offset: float = 9.0  # muzzle distance from the pivot along the aim
 
 
 @dataclass(frozen=True)
 class GunConfig:
-    fire_cooldown: float = 0.20
-    magazine: int = 6
-    reload_time: float = 1.2
-    bullet_speed: float = 600.0
-    bullet_damage: int = 1
-    bullet_lifetime: float = 1.0
-    bullet_radius: float = 2.0
-    spread_deg: float = 0.0  # +- random spread per shot
+    """The hero's gun. ``kind`` selects its look (render/assets); ``projectile`` the shot's look."""
+
+    kind: str
+    projectile: str  # Projectile.kind of each shot
+    fire_cooldown: float
+    magazine: int
+    reload_time: float
+    bullet_speed: float
+    bullet_damage: int
+    bullet_lifetime: float
+    bullet_radius: float
+    spread_deg: float  # +- random spread per shot
+    muzzle_offset: float  # muzzle distance from the hand along the aim
+
+
+PISTOL = GunConfig(
+    kind="pistol",
+    projectile="bullet",
+    fire_cooldown=0.20,
+    magazine=6,
+    reload_time=1.2,
+    bullet_speed=600.0,
+    bullet_damage=1,
+    bullet_lifetime=1.0,
+    bullet_radius=2.0,
+    spread_deg=0.0,
+    muzzle_offset=9.0,
+)
 
 
 @dataclass(frozen=True)
@@ -183,7 +201,6 @@ class MonsterConfig:
     speed: float
     body: BoxDef
     hurt: BoxDef
-    sprite_size: tuple[int, int]
     behaviour: BehaviourTable
     attack: AttackConfig
     intent_duration: tuple[float, float] = (0.4, 1.2)
@@ -195,7 +212,6 @@ WOLF = MonsterConfig(
     speed=95.0,
     body=BoxDef(14, 7, 0, -3.5),
     hurt=BoxDef(16, 10, 0, -5),
-    sprite_size=(20, 14),
     behaviour=BehaviourTable(
         bands=(
             DistanceBand(
@@ -220,7 +236,6 @@ TROLL = MonsterConfig(
     speed=55.0,
     body=BoxDef(16, 8, 0, -4),
     hurt=BoxDef(18, 20, 0, -10),
-    sprite_size=(24, 24),
     behaviour=BehaviourTable(
         bands=(
             DistanceBand(
@@ -295,7 +310,7 @@ class GameConfig:
     sim: SimConfig = field(default_factory=SimConfig)
     room: RoomConfig = field(default_factory=RoomConfig)
     hero: HeroConfig = field(default_factory=HeroConfig)
-    gun: GunConfig = field(default_factory=GunConfig)
+    gun: GunConfig = PISTOL
     roll: RollConfig = field(default_factory=RollConfig)
     steering: SteeringConfig = field(default_factory=SteeringConfig)
     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)

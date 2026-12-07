@@ -6,7 +6,8 @@ import sys
 import zlib
 from pathlib import Path
 
-from dungeon.render.sprite_art import SPRITES, grid_pixels
+from dungeon.render.assets.registry import SPRITES
+from dungeon.render.pixels import grid_pixels
 
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "render_sprite.py"
 

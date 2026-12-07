@@ -4,16 +4,10 @@ import os
 
 import pytest
 
-from dungeon.render.sprite_art import (
-    OUTLINE,
-    SPRITES,
-    TRANSPARENT,
-    grid_pixels,
-)
+from dungeon.render.assets.registry import SPRITES
+from dungeon.render.pixels import OUTLINE, TRANSPARENT, grid_pixels, stamp
 
 PALETTE = {"a": (10, 20, 30, 255), "b": (200, 100, 50, 255)}
-# Built pivot-padded and rotated, so their Surfaces are not their grids; the bank only has methods.
-ROTATED = {"gun", "arrow"}
 
 
 def test_grid_pixels_maps_palette_and_transparency() -> None:
@@ -43,6 +37,10 @@ def test_invalid_grids_raise(grid: tuple[str, ...], message: str) -> None:
         grid_pixels(grid, PALETTE, "t")
 
 
+def test_stamp_overwrites_marked_pixels_only() -> None:
+    assert stamp(("...", "..."), [(0, 0, "a"), (2, 1, "b")]) == ("a..", "..b")
+
+
 @pytest.mark.parametrize("name", sorted(SPRITES))
 def test_every_sprite_validates(name: str) -> None:
     spec = SPRITES[name]
@@ -50,26 +48,21 @@ def test_every_sprite_validates(name: str) -> None:
         grid_pixels(grid, spec.palette, f"{name}[{i}]", spec.outline)
 
 
-def test_sprite_bank_draws_exactly_the_table() -> None:
-    """Every Surface SpriteBank builds equals grid_pixels of its SPRITES entry."""
-    pygame = pytest.importorskip("pygame")
+def test_built_surfaces_are_exactly_the_table() -> None:
+    """Every Surface the renderer builds for a SPRITES entry equals grid_pixels of that entry."""
+    pytest.importorskip("pygame")
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-    from dungeon.render.sprites import FrameVariants, SpriteBank
+    from dungeon.render.surfaces import build_sprites
 
-    bank = SpriteBank()
+    built = build_sprites(SPRITES)
     for name, spec in SPRITES.items():
-        if name in ROTATED:
-            continue
-        built = getattr(bank, name)
-        frames = built if isinstance(built, tuple) else (built,)
+        frames = built[name]
         assert len(frames) == len(spec.frames), name
         for i, (frame, grid) in enumerate(zip(frames, spec.frames, strict=True)):
-            surf = frame.normal if isinstance(frame, FrameVariants) else frame
+            surf = frame.normal
             expected = grid_pixels(grid, spec.palette, name, spec.outline)
             got = tuple(
                 tuple(tuple(surf.get_at((x, y))) for x in range(surf.get_width()))
                 for y in range(surf.get_height())
             )
             assert got == expected, f"{name}[{i}]"
-    assert isinstance(bank.gun(0.0), pygame.Surface)
-    assert isinstance(bank.arrow(0.0), pygame.Surface)

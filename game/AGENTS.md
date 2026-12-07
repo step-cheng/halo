@@ -30,9 +30,14 @@ src/dungeon/
       wolf.py      MOVE -> WINDUP -> LUNGE -> RECOVER (melee template)
       troll.py     MOVE -> DRAW -> MOVE (ranged template)
   render/          reads GameState + events, never mutates them
-    sprite_art.py  pixel-art grids + palettes, SPRITES table, grid_pixels (no pygame)
-    sprites.py     SPRITES -> pygame Surfaces (+ flipped/white/red variants), SpriteBank
-    renderer.py    floor, y-sorted characters and pillars, projectiles, vignette, HUD, debug
+    assets/        one file per thing drawn: its pixel art + view class (no pygame)
+      base.py      MonsterView, ProjectileView, WeaponView: what a view sets and may override
+      registry.py  kind -> view (MONSTER_VIEWS, PROJECTILE_VIEWS, WEAPON_VIEWS); SPRITES
+      hero.py  pistol.py  wolf.py  troll.py  bullet.py  arrow.py  props.py (torch, crosshair)
+    pixels.py      grid rules: SpriteSpec, grid_pixels, mirror, stamp (no pygame)
+    renderer.py    builds the views, y-sorts and draws them by kind; debug boxes
+    room.py, hud.py  floor/walls/pillars/torches/vignette; HUD, crosshair, overlays
+    canvas.py, surfaces.py  pygame drawing with camera offset; Surfaces + tinted variants
     effects.py     shake, kick, muzzle flash, hit flashes, particles (own RNG)
   app.py           window, fixed-timestep accumulator, screens, input mapping
   env.py           DungeonEnv: reset(seed) / step(InputState) -> StepResult
@@ -40,7 +45,7 @@ src/dungeon/
   bots/            base helpers + RandomBot, BasicBot, SkilledBot
 tests/             pytest; tests/helpers.py builds states and runs steps
 tools/eval.py      bots play many episodes and report win rate and damage per monster kind
-tools/render_sprite.py  a SPRITES entry -> PNG, no pygame (`--list` to see them)
+tools/render_sprite.py  a sprite -> PNG, no pygame (`--list` to see them)
 ```
 
 **One step** (`World.step`, fixed `dt = 1/60`):
@@ -90,7 +95,6 @@ Example: a **bat** that zig-zags in and dives.
        speed=110.0,
        body=BoxDef(8, 4, 0, -2),
        hurt=BoxDef(10, 8, 0, -6),
-       sprite_size=(12, 10),
        behaviour=BehaviourTable(
            bands=(
                DistanceBand(
@@ -116,21 +120,34 @@ Example: a **bat** that zig-zags in and dives.
    emit `AttackTelegraphStarted`. For a melee hit, call `combat.melee_hit` in `after_move`; for a projectile, append
    a `Projectile` like `troll._fire_arrow`.
 3. **Register** it in `sim/ai/registry.py`: `"bat": BatBrain()`.
-4. **Art**: add grids (tuples of equal-length strings; `.` is transparent, every other character must be in the
-   palette) and a palette in `render/sprite_art.py`, defined before first use, and a `SPRITES` entry per animation
-   (frames, palette, outline). Build each entry in `SpriteBank` (`self.bat_fly = _anim("bat_fly")`) and add a branch in
-   `Renderer._draw_monster` (projectiles: `Renderer._draw_projectiles`). Check the drawing with
+4. **Art** (`render/assets/bat.py`): copy `render/assets/wolf.py` (melee) or `troll.py` (ranged). Draw grids
+   (tuples of equal-length strings; `.` is transparent, every other character must be in the palette), list each
+   animation in `SPRITES` with names starting `bat_`, set `ANCHOR` (the sprite pixel drawn at the monster's position,
+   between its feet) and `POOF_COLOR`, and return `(sprite name, frame index)` from `frame()` for each attack phase.
+   The base class adds facing flip, the white hit flash and the red WINDUP pulse. Register it in
+   `render/assets/registry.py`: `"bat": BatView`. A new projectile gets its own file the same way (copy `arrow.py`
+   or `bullet.py`) and a `PROJECTILE_VIEWS` entry keyed by its `Projectile.kind`. Check the drawing with
    `python tools/render_sprite.py bat_fly`.
-5. **Tests**: copy `tests/test_wolf.py` for state timings. The invariant tests and `tools/eval.py` cover the new
-   type automatically.
+5. **Tests**: copy `tests/test_wolf.py` for state timings. The invariant tests, `tests/test_asset_views.py` and
+   `tools/eval.py` cover the new type automatically.
 
-Collision, combat, projectiles, spawning, events and the eval metrics need no changes.
+Collision, combat, projectiles, spawning, events, the renderer and the eval metrics need no changes.
+
+## Changing the gun or the hero's look
+
+- **The gun** is `PISTOL` in `config.py` (magazine, reload, fire rate, bullet speed/damage/size, spread, muzzle
+  distance), equipped as `GameConfig.gun`; `sim/gun.py` fires it. Its `kind` selects its look in
+  `render/assets/<kind>.py` (`pistol.py`: grid drawn pointing right, `GRIP` = the pixel in the hand), and its
+  `projectile` selects the shot's look (`bullet.py`). A new gun is a `GunConfig` constant plus its own asset file and
+  `WEAPON_VIEWS` entry; `hero.py` draws whichever gun is equipped.
+- **The hero** is `render/assets/hero.py`: palette, the grids (idle, walk, roll) and `ANCHOR`. If a redraw moves
+  the hand, update `HeroConfig.hand_offset` in `config.py`: bullets start there.
 
 ## Checking your work
 
 ```bash
 PYTHONPATH=src python -m pytest -q tests --ignore=tests/test_smoke.py   # test_smoke.py needs pygame
-PYTHONPATH=src python -m pytest -q tests/test_sprite_art.py             # every sprite grid is well formed
+PYTHONPATH=src python -m pytest -q tests/test_pixels.py tests/test_asset_views.py  # sprites well formed, views valid
 python tools/render_sprite.py --list                                    # sprites the game can draw
 python tools/eval.py --bot skilled --episodes 20 --workers 2            # does the game still play and finish
 ```

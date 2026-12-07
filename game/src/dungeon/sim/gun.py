@@ -63,12 +63,12 @@ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
     if g.spread_deg > 0.0:
         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
     pivot = gun_pivot(hero, cfg)
-    muzzle = pivot + direction * cfg.hero.muzzle_offset
+    muzzle = pivot + direction * g.muzzle_offset
     pid = state.new_id()
     state.projectiles.append(
         Projectile(
             id=pid,
-            kind="bullet",
+            kind=g.projectile,
             team=Team.HERO,
             pos=muzzle,
             vel=direction * g.bullet_speed,

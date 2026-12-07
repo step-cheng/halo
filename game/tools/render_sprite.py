@@ -5,35 +5,47 @@
     python tools/render_sprite.py troll_drawn --flip --scale 12 --out troll.png
     python tools/render_sprite.py --grid SNAKE_SPIT --palette SNAKE_PALETTE --outline
 
-NAME is an entry of ``SPRITES`` in ``src/dungeon/render/sprite_art.py``: exactly what ``SpriteBank``
-builds for the game (frames, palette, outline). ``--grid`` renders a grid constant the table does
-not use yet. ``--game`` picks the game folder (default: the one holding this script), so the tool
-renders a sandbox workspace's own code. Background ``#2e323e`` is the game's floor colour.
+NAME is an entry of ``SPRITES`` in ``src/dungeon/render/assets/registry.py``: every sprite of
+every registered asset, exactly as the game builds it (frames, palette, outline). ``--grid``
+renders a grid constant of any ``render/assets`` module that no view uses yet, with a
+``--palette`` constant from the same modules. ``--game`` picks the game folder (default: the one
+holding this script), so the tool renders a sandbox workspace's own code. Background ``#2e323e``
+is the game's floor colour.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
+import pkgutil
 import struct
 import sys
 import zlib
 from pathlib import Path
-from types import ModuleType
+from types import SimpleNamespace
 
 RGBA = tuple[int, int, int, int]
 CHECKER: tuple[RGBA, RGBA] = ((204, 204, 204, 255), (153, 153, 153, 255))
 CHECKER_CELL = 4  # output pixels per checkerboard square
 
 
-def load_art(game: Path) -> ModuleType:
-    """``dungeon.render.sprite_art`` from ``game``'s own ``src``, ahead of any installed copy."""
+def load_art(game: Path) -> SimpleNamespace:
+    """The public constants of every ``dungeon.render.assets`` module, plus ``SPRITES`` and
+    ``grid_pixels``, from ``game``'s own ``src`` ahead of any installed copy."""
     sys.path.insert(0, str(game.resolve() / "src"))
-    from dungeon.render import sprite_art
+    from dungeon.render import assets, pixels
+    from dungeon.render.assets import registry
 
-    return sprite_art
+    names = {}
+    for info in pkgutil.iter_modules(assets.__path__):
+        module = importlib.import_module(f"dungeon.render.assets.{info.name}")
+        names.update({k: v for k, v in vars(module).items() if not k.startswith("_")})
+    names["SPRITES"] = registry.SPRITES
+    names["grid_pixels"] = pixels.grid_pixels
+    return SimpleNamespace(**names)
 
 
-def grids_by_name(art: ModuleType) -> dict[str, tuple[tuple[str, ...], ...]]:
+def grids_by_name(art: SimpleNamespace) -> dict[str, tuple[tuple[str, ...], ...]]:
     """Public module constants that are a grid or a tuple of grids, as frames (``_`` names are
     building blocks such as ``_WOLF_TOP``, not sprites)."""
     found = {}
@@ -47,7 +59,7 @@ def grids_by_name(art: ModuleType) -> dict[str, tuple[tuple[str, ...], ...]]:
     return found
 
 
-def unused_grids(art: ModuleType) -> list[str]:
+def unused_grids(art: SimpleNamespace) -> list[str]:
     """Grid constants whose frames no ``SPRITES`` entry draws."""
     drawn = {frame for spec in art.SPRITES.values() for frame in spec.frames}
     return [
@@ -58,7 +70,11 @@ def unused_grids(art: ModuleType) -> list[str]:
 
 
 def render_frames(
-    art: ModuleType, frames: tuple[tuple[str, ...], ...], palette: dict, name: str, outline: bool
+    art: SimpleNamespace,
+    frames: tuple[tuple[str, ...], ...],
+    palette: dict,
+    name: str,
+    outline: bool,
 ) -> list[tuple[tuple[RGBA, ...], ...]]:
     return [art.grid_pixels(g, palette, f"{name}[{i}]", outline) for i, g in enumerate(frames)]
 
@@ -124,7 +140,7 @@ def _parse_color(text: str) -> RGBA | None:
     return (int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16), 255)
 
 
-def _list(art: ModuleType) -> None:
+def _list(art: SimpleNamespace) -> None:
     print("Sprites the game draws (SPRITES):")
     for name, spec in art.SPRITES.items():
         h, w = len(spec.frames[0]), len(spec.frames[0][0])

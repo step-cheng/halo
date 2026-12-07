@@ -1,0 +1,26 @@
+{
+  "id": "medium1",
+  "sample_index": 2,
+  "base_commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+  "reward": 1.9,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 100,
+    "failed": [
+      "tests.test_sprite_art::test_every_sprite_validates[spider_walk]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 46,
+    "completion_tokens": 37768,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

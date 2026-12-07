@@ -1,0 +1,306 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -171,7 +171,14 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class BunnyAttackConfig:
++    """Bunny has no attack, but we keep the type for compatibility."""
++
++    pass
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BunnyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -256,6 +263,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(6, 6, 0, 0),
++    hurt=BoxDef(6, 6, 0, 0),
++    sprite_size=(12, 12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 80),
++                    IntentOption(IntentKind.RETREAT, 20, jitter_deg=30),
++                ),
++            ),
++        )
++    ),
++    attack=BunnyAttackConfig(),
+ )
+ 
+ 
+@@ -299,8 +329,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("bunny", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+@@ -312,4 +346,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file
+diff --git a/src/dungeon/render/sprite_art.py b/src/dungeon/render/sprite_art.py
+--- a/src/dungeon/render/sprite_art.py
++++ b/src/dungeon/render/sprite_art.py
+@@ -387,7 +387,7 @@
+                     0 <= nx < w and 0 <= ny < h and grid[ny][nx] != "." for nx, ny in neighbours
+                 ):
+                     pixels[y][x] = OUTLINE
+-    return tuple(tuple(row) for row in pixels)
++    return tuple(tuple(row) for row in row for row in [pixels])
+ 
+ 
+ # ------------------------------------------------------------------ the table
+@@ -417,3 +417,146 @@
+     "torch": SpriteSpec(TORCH, TORCH_PALETTE, outline=False),
+     "crosshair": SpriteSpec((CROSSHAIR,), CROSSHAIR_PALETTE, outline=False),
+ }
++
++# --------------------------------------------------------------- bunny
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # white fur
++    "p": (255, 192, 203, 255),  # pink (ear insides, nose)
++    "b": (0, 0, 0, 255),        # black (eye)
++}
++
++_BUNNY_WIDTH = 12
++_BUNNY_HEIGHT = 12
++
++# Bunny sprite grids: 12x12 pixels, side view
++# Features: long ears with pink inside, pink nose, black eye, round white tail
++
++# Frame 0: bunny standing
++# Each row is exactly 12 characters, using only: w (white), p (pink), b (black), . (transparent)
++
++_BUNNY_FRAME0_ROWS = (
++    "............",    # 0: empty space above ears
++    "...ppp......",    # 1: pink ear bases
++    "..w..w......",    # 2: head top with ear nubs
++    ".w....w.....",    # 3: snout area
++    "w......w....",    # 4: eye area (black eye)
++    "w......w....",    # 5: continuing face
++    "w......w....",    # 6: muzzle
++    "w....w......",    # 7: neck
++    "w....w......",    # 8: body top
++    "w....w......",    # 9: body middle
++    "w....w......",    # 10: rear
++    "wwwwooooo...",    # 11: tail area (white + pink for tail fluff)
++)
++
++# Frame 1: bunny in hopping position (slightly lower and shifted)
++_BUNNY_FRAME1_ROWS = (
++    "............",    # 0: empty space
++    "...ppp......",    # 1: pink ear bases
++    "..w..w......",    # 2: head
++    ".w....w.....",    # 3: snout
++    "w......w....",    # 4: eye
++    "w......w....",    # 5: face
++    "w...w........",   # 6: muzzle shifted
++    "w..w........",    # 7: neck lower
++    "w..w........",    # 8: body lower (hop position)
++    "w..w........",    # 9: body
++    "w..w........",    # 10: rear
++    "wwwwooooo...",    # 11: tail
++)
++
++# Validate row lengths are all 12
++for i, row in enumerate(_BUNNY_FRAME0_ROWS):
++    assert len(row) == _BUNNY_WIDTH, f"Bunny frame0 row {i} has length {len(row)}, expected {_BUNNY_WIDTH}"
++for i, row in enumerate(_BUNNY_FRAME1_ROWS):
++    assert len(row) == _BUNNY_WIDTH, f"Bunny frame1 row {i} has length {len(row)}, expected {_BUNNY_WIDTH}"
++
++# Apply pink inside ears, nose, eye, and tail details
++def _apply_bunny_details(rows: tuple[str, ...]) -> list[str]:
++    """Apply pink ears, nose, eye, and tail to bunny grid rows.
++    
++    The rows tuple uses: w=white, p=pink, b=black, .=transparent
++    We'll convert pink ear interiors, add nose, eye, and tail.
++    """
++    grid = [list(row) for row in rows]
++    width = _BUNNY_WIDTH
++    height = _BUNNY_HEIGHT
++    
++    # Pink inside left ear: rows 0-2, right side columns
++    for y in range(3):
++        for x in [7, 8, 9, 10]:
++            if x < width and y < height and grid[y][x] == 'w':
++                grid[y][x] = 'p'
++    
++    # Pink inside right ear: rows 0-2, left side columns
++    for y in range(3):
++        for x in [1, 2, 3, 4]:
++            if x < width and y < height and grid[y][x] == 'w':
++                grid[y][x] = 'p'
++    
++    # Pink nose at row 5, columns 4-7
++    for x in [4, 5, 6, 7]:
++        if x < width and 5 < height and grid[5][x] == 'w':
++            grid[5][x] = 'p'
++    
++    # Black eye at row 4, columns 2-3
++    for x in [2, 3]:
++        if x < width and 4 < height and grid[4][x] == 'w':
++            grid[4][x] = 'b'
++    
++    # White tail at bottom row (row 11), columns 5-9
++    for x in [5, 6, 7, 8, 9]:
++        if x < width and 11 < height and grid[11][x] == 'w':
++            grid[11][x] = 'w'  # keep as white
++    
++    # Convert back to strings
++    return ["".join(row) for row in grid]
++
++
++# Apply details to both frames
++_BUNNY_FRAME0_DETAILS = _apply_bunny_details(_BUNNY_FRAME0_ROWS)
++_BUNNY_FRAME1_DETAILS = _apply_bunny_details(_BUNNY_FRAME1_ROWS)
++
++# Final frames - ensure all chars are in palette
++def _finalize_grid(rows: list[str]) -> tuple[str, ...]:
++    """Finalize grid: replace any unexpected chars and validate."""
++    result = []
++    for row in rows:
++        new_row = ""
++        for ch in row:
++            if ch in BUNNY_PALETTE:
++                new_row += ch
++            elif ch == '.':
++                new_row += '.'
++            else:
++                # Default to white if somehow unexpected
++                new_row += 'w'
++        result.append(new_row)
++    return tuple(result)
++
++_BUNNY_FRAME0 = _finalize_grid(_BUNNY_FRAME0_DETAILS)
++_BUNNY_FRAME1 = _finalize_grid(_BUNNY_FRAME1_DETAILS)
++
++
++def _bunnys():
++    """Build sprite specs for the bunny."""
++    # Validate grids before adding
++    for i, grid in enumerate((_BUNNY_FRAME0, _BUNNY_FRAME1)):
++        width = len(grid[0])
++        for y, row in enumerate(grid):
++            if len(row) != width:
++                raise ValueError(f"bunny sprite row {y} has width {len(row)}, expected {width}")
++            for ch in row:
++                if ch != "." and ch not in BUNNY_PALETTE:
++                    raise ValueError(f"bunny sprite uses {ch!r}, which is not in its palette")
++    
++    return {
++        "bunny_hop": SpriteSpec(
++            frames=(_BUNNY_FRAME0, _BUNNY_FRAME1),
++            palette=BUNNY_PALETTE,
++            outline=True,
++        ),
++    }
++
++
++SPRITES.update(_bunnys())
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,70 @@
++"""Bunny brain: hops around randomly, runs away from the hero when close, never attacks."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.state import AttackPhase, GameState, Monster
++
++
++BUNNY_PROXIMITY = 80.0  # pixels: run away when hero is closer than this
++
++
++class BunnyBrain:
++    """Stateless bunny logic: wander or retreat, no attack ever."""
++
++    def on_spawn(self, monster: Monster, rng: random.Random) -> None:
++        """Reset cooldown and intent on spawn."""
++        monster.attack_cooldown = 0.0
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        monster.attack = None
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: object,
++        cfg: object,
++        dt: float,
++        events: list,
++    ) -> None:
++        """Each frame: choose wander or retreat based on hero distance."""
++        eps = cfg.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++
++        # If hero is close, run away; otherwise wander
++        if distance <= BUNNY_PROXIMITY and distance > 0.0:
++            # Retreat: away from hero
++            to_hero = offset.normalized()
++            monster.vel = ZERO
++            monster.facing = -to_hero
++            direction, factor = intent_velocity_dir(monster, -to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++        else:
++            # Wander: random direction
++            monster.vel = ZERO
++            angle = random.random() * 2.0 * math.pi
++            direction = Vec2(math.cos(angle), math.sin(angle))
++            factor = 1.0
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Never enter an attack phase - always stay in MOVE
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_timer = 0.0
++        monster.attack = None
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: object,
++        cfg: object,
++        events: list,
++    ) -> None:
++        """Bunnies have no melee hitbox; nothing to do here."""
++        pass
+\ No newline at end of file

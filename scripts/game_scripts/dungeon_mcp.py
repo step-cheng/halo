@@ -6,6 +6,9 @@ Run inside the Halo image from the repo root, on your Claude login (never an API
     python scripts/game_scripts/dungeon_mcp.py run --prompt-file game/prompts/snake.md \\
         --out-dir game/runs/snake-opus-halo-v1 --model opus --attempts 2 --max-turns 40
 
+``--task-file`` (a game/tasks spec or generated row, as JSON) in place of ``--prompt-file`` asks the task's
+prompt and adds its verifier to the grade.
+
 Each attempt writes patch.diff, result.json (grade, base_commit, Claude's turns) and
 transcript.jsonl under <out-dir>/attempt-NNN. Claude Code runs the loop, so its context handling
 applies; the tools, their texts, the system prompt, the workspace and the grade are the
@@ -184,7 +187,7 @@ def _attempt(
                         print(f"  {out_dir.name}: {block['name'].split('__')[-1]}", flush=True)
             proc.wait()
     patch = (out_dir / "patch.diff").read_text(encoding="utf-8") if (out_dir / "patch.diff").exists() else ""
-    result = {"base_commit": grader.game_commit, "grade": grader.grade_patch(patch)}
+    result = {"base_commit": grader.game_commit, "grade": grader.grade_patch(patch, args.task)}
     result["agent"] = {
         "model": args.model,
         "exit_code": proc.returncode,
@@ -206,6 +209,13 @@ def run(args: argparse.Namespace) -> None:
         else DUNGEON_SYSTEM_PROMPT + HINTS[args.hint]
     )
     out_dir = Path(args.out_dir)
+    args.task = None
+    if args.task_file:
+        row = json.loads(Path(args.task_file).read_text(encoding="utf-8"))
+        args.task = json.loads(row["task"]) if "task" in row else row
+        out_dir.mkdir(parents=True, exist_ok=True)
+        args.prompt_file = str(out_dir / "prompt.md")
+        Path(args.prompt_file).write_text(args.task["prompt"], encoding="utf-8")
     # Grades each attempt's patch after Claude exits, on a fresh copy of the game at the same ref.
     grader = DungeonSweEnvironment(game_ref=args.game_ref)
     summary = []
@@ -231,7 +241,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="mode", required=True)
     for name in ("run", "serve"):
         p = sub.add_parser(name)
-        p.add_argument("--prompt-file", required=True)
+        p.add_argument("--prompt-file", required=(name == "serve"))
         p.add_argument("--out-dir", required=True)
         p.add_argument("--game-ref", default="HEAD")
         p.add_argument("--code-timeout", type=float, default=60.0)
@@ -241,10 +251,13 @@ def main() -> None:
             p.add_argument("--max-turns", type=int, default=40)
             p.add_argument("--hint", choices=sorted(HINTS), default=DEFAULT_HINT, help="as the environment's hint")
             p.add_argument("--system-prompt-file", help="default: the environment's, with --hint")
+            p.add_argument("--task-file", help="a game/tasks spec or row (JSON), in place of --prompt-file")
             # Claude Code's installer puts it in ~/.local/bin, which the image's PATH lacks.
             search = os.pathsep.join((os.environ.get("PATH", ""), str(Path.home() / ".local/bin")))
             p.add_argument("--claude", default=shutil.which("claude", path=search))
     args = parser.parse_args()
+    if args.mode == "run" and bool(args.prompt_file) == bool(args.task_file):
+        parser.error("run needs exactly one of --prompt-file and --task-file")
     serve(args) if args.mode == "serve" else run(args)
 
 

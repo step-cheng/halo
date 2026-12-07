@@ -56,8 +56,9 @@ META = "sandbox.json"
 PRISTINE_TAG = "pristine"
 # Restored from the base before grading, so an agent cannot rewrite its own grader.
 PROTECTED = ("tests", "tools")
-# Prompts and past runs (patches that solve the prompts) stay out of the agent's copy.
-NOT_IN_WORKSPACE = ("prompts", "runs")
+# Prompts, past runs (patches that solve the prompts) and task verifiers stay out of the agent's
+# copy.
+NOT_IN_WORKSPACE = ("prompts", "runs", "tasks")
 # Needs pygame, which the Halo image lacks; skipped where pygame does not import.
 PYGAME_TESTS = ("tests/test_smoke.py",)
 # Caches that running the code leaves behind are not part of a patch.

@@ -2,7 +2,8 @@
 # One node, one model: vLLM (vllm image) in the background, then dungeon harness evals (Halo image) against it; the
 # server stops when the job ends. EVALS lists the evals: stages separated by ';' run one after another, the evals in a
 # stage (separated by ',') share the server at once, and each eval is PROMPT|RUN|MAX_TURNS|HINT (PROMPT may list
-# several files or folders under game/prompts, separated by spaces; HINT is none, readme or guide).
+# several files or folders under game/prompts, separated by spaces; HINT is agents, readme, guide or none, and left
+# empty takes the environment's default, agents).
 #   mkdir -p ~/halo-competition/logs
 #   MODEL=google/gemma-4-31B-it sbatch scripts/game_scripts/eval_vllm.sbatch          # easy, then snake
 #   MODEL=Qwen/Qwen3.8-27B EVALS="medium|medium-none|40|none, medium|medium-guide|40|guide" \
@@ -55,13 +56,13 @@ echo "vLLM up at $(date +%T)"
 # and the node's /tmp; --cleanenv keeps the submitting shell's variables (cache paths, tokens) out. datasets caches the
 # prompt file under HF_HOME.
 harness() {  # PROMPT RUN MAX_TURNS HINT
-    echo "=== $2: $1 (max_turns $3, hint $4) from $(date +%T)"
+    echo "=== $2: $1 (max_turns $3, hint ${4:-default}) from $(date +%T)"
     local work
     work=$(mktemp -d "/tmp/halo-eval-$SLURM_JOB_ID-XXXXXX") || return 1
     apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
         --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env HF_HOME=/tmp/hf \
         --env PROMPT="$1" --env RUN="$2" --env MAX_TURNS="$3" --env HINT="$4" --env EFFORT="$EFFORT" \
-        --env SANDBOX="${SANDBOX:-}" \
+        --env SANDBOX="${SANDBOX:-}" --env CARRY_REASONING="${CARRY_REASONING:-}" \
         --bind "$ROOT/halo-private:/workspace:ro" \
         --bind "$ROOT/halo-private/game/runs:/workspace/game/runs" \
         --pwd /workspace \
@@ -81,7 +82,7 @@ for stage in "${stages[@]}"; do
     IFS=',' read -ra evals <<<"$stage"
     for spec in "${evals[@]}"; do
         IFS='|' read -r prompt run turns hint <<<"$(echo "$spec" | xargs)"
-        harness "$prompt" "$run" "$turns" "${hint:-none}" &
+        harness "$prompt" "$run" "$turns" "${hint:-}" &
         pids+=($!)
     done
     for pid in "${pids[@]}"; do wait "$pid" || status=1; done

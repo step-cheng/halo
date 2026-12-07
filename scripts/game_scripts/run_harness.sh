@@ -1,7 +1,7 @@
 #!/bin/bash
 # Game prompts through the dungeon_swe environment (Halo's swe tools, loop and grader).
 # Run inside the Halo image (enter_halo.sh), from anywhere:
-#   bash scripts/game_scripts/run_harness.sh claude [model]           # claude -p on your login
+#   bash scripts/game_scripts/run_harness.sh claude [model]           # claude -p on your login (haiku, sonnet, opus)
 #   bash scripts/game_scripts/run_harness.sh vllm <base_url> <model> [eval_env flags]  # a served model, e.g. Glimmer
 # Settings from the environment:
 #   PROMPT     files or folders under game/prompts, space-separated (default easy/easy0; PROMPT=easy runs every
@@ -9,8 +9,12 @@
 #   RUN        output name: game/runs/<RUN>-<model>-halo-v1 (default: PROMPT)
 #   MAX_TURNS  default 20, the training config's max_turns
 #   EFFORT     reasoning_effort sent to the model (default high; empty sends none, for a template with no such level)
-#   HINT       extra system-prompt help: none (default), readme (read README.md first) or guide (how to add a monster)
-#   SANDBOX    where the model's commands run: landlock (default, confined to the episode's folder) or local (unconfined)
+#   HINT       extra system-prompt help: agents (the environment's default: read AGENTS.md first), readme (read
+#              README.md first), guide (how to add a monster, in the prompt itself) or none
+#   SANDBOX    where the model's commands run: landlock (default, kept inside the episode's folder) or local
+#   CARRY_REASONING  1 (default) sends each turn's reasoning back with the next request; 0 strips it, Halo's default
+#                    (vllm only: Claude Code keeps its own context)
+# Every prompt gets 4 samples: --num_samples for vllm, --attempts (one claude process per prompt file) for claude.
 # Then, on the laptop: python game/tools/sandbox.py try game/runs/<run>/<prompt>-s<N>   (plays it, then cleans up)
 PROMPT=${PROMPT:-easy/easy0}
 set -euo pipefail
@@ -20,18 +24,40 @@ cd "$(dirname "$0")/../.."
 max_turns=${MAX_TURNS:-20}
 run=${RUN:-$PROMPT}
 effort=${EFFORT-high}
-env_kwargs="{\"hint\": \"${HINT:-none}\""
-[ -z "$effort" ] || env_kwargs+=", \"reasoning_effort\": \"$effort\""
-[ -z "${SANDBOX:-}" ] || env_kwargs+=", \"sandbox_backend\": \"$SANDBOX\""
-env_kwargs+="}"
+# An unset setting is left out, so the environment's own default applies.
+kwargs=()
+[ -z "${HINT:-}" ] || kwargs+=("\"hint\": \"$HINT\"")
+[ -z "$effort" ] || kwargs+=("\"reasoning_effort\": \"$effort\"")
+[ -z "${SANDBOX:-}" ] || kwargs+=("\"sandbox_backend\": \"$SANDBOX\"")
+[ "${CARRY_REASONING:-1}" = 0 ] || kwargs+=("\"carry_reasoning\": true")
+env_kwargs="{$(IFS=,; echo "${kwargs[*]}")}"
+hint_flag=()
+[ -z "${HINT:-}" ] || hint_flag=(--hint "$HINT")
+
+prompts=()
+for name in $PROMPT; do  # a folder runs every .md in it
+    path=game/prompts/$name
+    [ -d "$path" ] || path=$path.md
+    prompts+=("$path")
+done
 
 case "${1:-claude}" in
 claude)
     model=${2:-opus}
-    python scripts/game_scripts/dungeon_mcp.py run \
-        --prompt-file game/prompts/${PROMPT}.md \
-        --out-dir "game/runs/${run}-$model-halo-v1" \
-        --model "$model" --max-turns "$max_turns"
+    pids=()
+    for file in $(find "${prompts[@]}" -name '*.md' | sort); do
+        id=$(basename "$file" .md)
+        (  # a subshell, so wait reports python's status (pipefail) and not sed's
+            python scripts/game_scripts/dungeon_mcp.py run \
+                --prompt-file "$file" --out-dir "game/runs/${run}-$model-halo-v1/$id" \
+                --model "$model" --max-turns "$max_turns" "${hint_flag[@]}" --attempts 4 \
+                2>&1 | sed "s|^|[$id] |"
+        ) &
+        pids+=($!)
+    done
+    status=0
+    for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+    exit $status
     ;;
 vllm)
     base_url=${2:?give the server url, e.g. http://localhost:8000/v1}
@@ -39,17 +65,11 @@ vllm)
     [[ $base_url == */v1 ]] || base_url=$base_url/v1  # the OpenAI client appends only /chat/completions
     model=${3:?give the served model name}
     shift 3  # anything after the model passes through to eval_env.py, e.g. --max_workers 24
-    prompts=()
-    for name in $PROMPT; do  # a folder runs every .md in it
-        path=game/prompts/$name
-        [ -d "$path" ] || path=$path.md
-        prompts+=("$path")
-    done
     python scripts/game_scripts/eval_dungeon.py \
         --prompts "${prompts[@]}" \
         --base_url "$base_url" --model "$model" \
         --max_turns "$max_turns" --env_kwargs "$env_kwargs" \
-        --temperature 1.0 --top_p 0.95 --num_samples 4 \
+        --temperature 1.0 --top_p 0.95 --num_samples 4 --save_reasoning \
         --patch_dir "game/runs/${run}-$(basename "$model")-halo-v1" "$@"
     ;;
 *)

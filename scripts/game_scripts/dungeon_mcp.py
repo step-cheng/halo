@@ -25,7 +25,9 @@ from pathlib import Path
 from typing import Any
 
 from scripts.game_scripts.dungeon_env import (
+    DEFAULT_HINT,
     DUNGEON_SYSTEM_PROMPT,
+    HINTS,
     REPO_ROOT,
     DungeonSweEnvironment,
 )
@@ -199,7 +201,9 @@ def run(args: argparse.Namespace) -> None:
     if not args.claude:
         raise SystemExit("claude is not on PATH")
     system_prompt = (
-        Path(args.system_prompt_file).read_text(encoding="utf-8") if args.system_prompt_file else DUNGEON_SYSTEM_PROMPT
+        Path(args.system_prompt_file).read_text(encoding="utf-8")
+        if args.system_prompt_file
+        else DUNGEON_SYSTEM_PROMPT + HINTS[args.hint]
     )
     out_dir = Path(args.out_dir)
     # Grades each attempt's patch after Claude exits, on a fresh copy of the game at the same ref.
@@ -235,7 +239,8 @@ def main() -> None:
             p.add_argument("--model", default="opus")
             p.add_argument("--attempts", type=int, default=1)
             p.add_argument("--max-turns", type=int, default=40)
-            p.add_argument("--system-prompt-file", help="default: the environment's")
+            p.add_argument("--hint", choices=sorted(HINTS), default=DEFAULT_HINT, help="as the environment's hint")
+            p.add_argument("--system-prompt-file", help="default: the environment's, with --hint")
             # Claude Code's installer puts it in ~/.local/bin, which the image's PATH lacks.
             search = os.pathsep.join((os.environ.get("PATH", ""), str(Path.home() / ".local/bin")))
             p.add_argument("--claude", default=shutil.which("claude", path=search))

@@ -31,8 +31,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GAME_PATH = "game"
 # The grader restores these from the original before running the tests.
 PROTECTED = ("tests", "tools")
-# Prompts and past runs (patches that solve the prompts) stay out of the agent's copy.
-NOT_IN_WORKSPACE = ("prompts", "runs")
+# Prompts, past runs (patches that solve the prompts) and the game's original build spec stay out of the agent's copy.
+NOT_IN_WORKSPACE = ("prompts", "runs", "dungeon_crawler_prompt.md")
 # What run_code and run_bash_command write at the workspace root, and caches: never part of a patch.
 # The sandbox sets TMPDIR to the workspace, so pytest's tmp_path folders land there too.
 RUNNER_FILES = ("main.py", "main.sh")
@@ -66,6 +66,10 @@ The workspace is a Python game: the package is in src/dungeon and its tests are 
 README_HINT = """
 - README.md explains how the code is laid out and how to add a monster. Read it before you change anything."""
 
+AGENTS_HINT = """
+- AGENTS.md explains how the code is laid out, the rules it keeps and how to add a monster. Read it before you change
+  anything."""
+
 MONSTER_GUIDE = """
 
 How the game is organised (README.md has more):
@@ -88,7 +92,8 @@ means the last edit broke an import or used a name before defining it. Check a n
 `python tools/render_sprite.py <name>` and `PYTHONPATH=src python -m pytest -q tests/test_sprite_art.py`."""
 
 # Extra help appended to the system prompt, chosen by the ``hint`` env kwarg.
-HINTS = {"none": "", "readme": README_HINT, "guide": MONSTER_GUIDE}
+HINTS = {"none": "", "readme": README_HINT, "agents": AGENTS_HINT, "guide": MONSTER_GUIDE}
+DEFAULT_HINT = "agents"
 
 
 def load_game(ref: str) -> tuple[dict[str, str], str]:
@@ -189,7 +194,7 @@ class DungeonSweEnvironment(SweEnvironment):
         grade_timeout: float = 300.0,
         code_timeout: float = 60.0,
         system_prompt: str | None = None,
-        hint: str = "none",
+        hint: str = DEFAULT_HINT,
         sandbox_backend: str | None = LANDLOCK_BACKEND,
         sandbox_options: dict[str, Any] | None = None,
         **kwargs: Any,

@@ -1,0 +1,67 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-bullet_damage-37277d246b",
+    "area": "weapons",
+    "family": "bullet_damage",
+    "tier": "easy",
+    "split": "train",
+    "template": "absolute",
+    "params": {
+      "damage": 2
+    },
+    "prompt": "Each of the hero's bullets should deal 2 damage. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "damage dealt by one bullet",
+        "ok": true,
+        "expected": 2,
+        "got": 2
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "damage dealt by one bullet",
+        "ok": false,
+        "expected": 2,
+        "got": 1
+      }
+    ],
+    "collateral": []
+  }
+}

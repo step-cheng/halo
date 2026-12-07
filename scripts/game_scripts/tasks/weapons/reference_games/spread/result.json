@@ -1,0 +1,79 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-spread-cd5fcd1273",
+    "area": "weapons",
+    "family": "spread",
+    "tier": "easy",
+    "split": "train",
+    "template": "absolute",
+    "params": {
+      "degrees": 10
+    },
+    "prompt": "Make the gun less accurate: each shot should leave at a random angle up to 10 degrees either side of where the hero aims. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "widest stray angle",
+        "ok": true,
+        "expected": "7.5..10.25",
+        "got": 9.977
+      },
+      {
+        "name": "shots vary",
+        "ok": true,
+        "expected": ">= 10 angles",
+        "got": 59
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "widest stray angle",
+        "ok": false,
+        "expected": "7.5..10.25",
+        "got": 0.0
+      },
+      {
+        "name": "shots vary",
+        "ok": false,
+        "expected": ">= 10 angles",
+        "got": 1
+      }
+    ],
+    "collateral": []
+  }
+}

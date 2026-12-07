@@ -1,0 +1,121 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-archetype-89236e691d",
+    "area": "weapons",
+    "family": "archetype",
+    "tier": "medium",
+    "split": "train",
+    "template": "list",
+    "params": {
+      "kind": "submachine gun",
+      "stats": {
+        "rate": 10,
+        "magazine": 25,
+        "spread": 8,
+        "reload": 1.5
+      }
+    },
+    "prompt": "Turn the hero's pistol into a submachine gun: held, it fires 10 shots per second; it holds 25 rounds before reloading; shots stray randomly up to 8\u00b0 either side of the aim; a reload takes 1.5 seconds. Anything not listed stays as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "shots per magazine",
+        "ok": true,
+        "expected": 25,
+        "got": 25
+      },
+      {
+        "name": "reload time",
+        "ok": true,
+        "expected": 1.5,
+        "got": 1.5
+      },
+      {
+        "name": "time between shots",
+        "ok": true,
+        "expected": 0.1,
+        "got": 0.1
+      },
+      {
+        "name": "widest stray angle",
+        "ok": true,
+        "expected": "6..8.25",
+        "got": 7.976
+      },
+      {
+        "name": "shots vary",
+        "ok": true,
+        "expected": ">= 10 angles",
+        "got": 117
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "shots per magazine",
+        "ok": false,
+        "expected": 25,
+        "got": 6
+      },
+      {
+        "name": "reload time",
+        "ok": false,
+        "expected": 1.5,
+        "got": 1.2
+      },
+      {
+        "name": "time between shots",
+        "ok": false,
+        "expected": 0.1,
+        "got": 0.2
+      },
+      {
+        "name": "widest stray angle",
+        "ok": false,
+        "expected": "6..8.25",
+        "got": 0.0
+      },
+      {
+        "name": "shots vary",
+        "ok": false,
+        "expected": ">= 10 angles",
+        "got": 1
+      }
+    ],
+    "collateral": []
+  }
+}

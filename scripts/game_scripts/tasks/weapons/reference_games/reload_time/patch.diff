@@ -1,0 +1,12 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -126,7 +126,7 @@
+     projectile="bullet",
+     fire_cooldown=0.20,
+     magazine=6,
+-    reload_time=1.2,
++    reload_time=0.6,
+     bullet_speed=600.0,
+     bullet_damage=1,
+     bullet_lifetime=1.0,

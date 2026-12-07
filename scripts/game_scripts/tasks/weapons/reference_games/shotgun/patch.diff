@@ -1,0 +1,66 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    pellets: int = 5  # projectiles per trigger pull, fanned evenly
++    pellet_fan_deg: float = 40.0  # angle between the outermost pellets
+ 
+ 
+ PISTOL = GunConfig(
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,31 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    aim = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        aim = aim.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    for k in range(g.pellets):
++        offset = 0.0 if g.pellets == 1 else -g.pellet_fan_deg / 2 + g.pellet_fan_deg * k / (g.pellets - 1)
++        direction = aim.rotated(math.radians(offset))
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
+         )
+-    )
++        if k == g.pellets // 2:
++            events.append(ShotFired(pid, pivot + aim * g.muzzle_offset, aim))
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))

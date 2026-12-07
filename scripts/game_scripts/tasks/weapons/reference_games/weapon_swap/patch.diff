@@ -1,0 +1,258 @@
+diff --git a/src/dungeon/app.py b/src/dungeon/app.py
+--- a/src/dungeon/app.py
++++ b/src/dungeon/app.py
+@@ -44,6 +44,7 @@
+         self.running = True
+         self._roll_pressed = False
+         self._reload_pressed = False
++        self._weapon_pressed: int | None = None
+ 
+     # ---------------------------------------------------------------- set-up
+     def _open_window(self) -> pygame.Surface:
+@@ -95,6 +96,7 @@
+             # edge-triggered presses are delivered to one step only
+             self._roll_pressed = False
+             self._reload_pressed = False
++            self._weapon_pressed = None
+             if self.state.phase is Phase.VICTORY:
+                 self.screen = Screen.VICTORY
+                 break
+@@ -130,6 +132,8 @@
+                 self.accumulator = 0.0
+         elif key == pygame.K_SPACE:
+             self._roll_pressed = True
++        elif pygame.K_1 <= key <= pygame.K_9:
++            self._weapon_pressed = key - pygame.K_1
+         elif key == pygame.K_r:
+             self._reload_pressed = True
+ 
+@@ -145,6 +149,7 @@
+             fire=pygame.mouse.get_pressed()[0],
+             reload_pressed=self._reload_pressed,
+             roll_pressed=self._roll_pressed,
++            weapon=self._weapon_pressed,
+         )
+ 
+     def mouse_logical(self) -> Vec2:
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    pellets: int = 1  # projectiles per trigger pull, fanned evenly
++    pellet_fan_deg: float = 0.0  # angle between the outermost pellets
+ 
+ 
+ PISTOL = GunConfig(
+@@ -133,6 +135,22 @@
+     bullet_radius=2.0,
+     spread_deg=0.0,
+     muzzle_offset=9.0,
++)
++
++SHOTGUN = GunConfig(  # drawn like the pistol
++    kind="pistol",
++    projectile="bullet",
++    fire_cooldown=0.5,
++    magazine=4,
++    reload_time=1.2,
++    bullet_speed=600.0,
++    bullet_damage=1,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=9.0,
++    pellets=5,
++    pellet_fan_deg=30.0,
+ )
+ 
+ 
+@@ -311,6 +329,7 @@
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+     gun: GunConfig = PISTOL
++    spare_guns: tuple[GunConfig, ...] = (SHOTGUN,)  # more guns, on keys 2, 3, ...
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/input.py b/src/dungeon/input.py
+--- a/src/dungeon/input.py
++++ b/src/dungeon/input.py
+@@ -21,3 +21,4 @@
+     fire: bool = False
+     reload_pressed: bool = False
+     roll_pressed: bool = False
++    weapon: int | None = None  # a gun slot picked this step (0 is the first), edge-triggered
+diff --git a/src/dungeon/render/hud.py b/src/dungeon/render/hud.py
+--- a/src/dungeon/render/hud.py
++++ b/src/dungeon/render/hud.py
+@@ -8,6 +8,7 @@
+ from dungeon.geometry import Vec2
+ from dungeon.render.effects import Effects
+ from dungeon.render.pixels import TELEGRAPH_RED
++from dungeon.sim.gun import active_gun
+ from dungeon.sim.state import GameState
+ 
+ Color = tuple[int, int, int]
+@@ -24,15 +25,16 @@
+ ) -> None:
+     """HP pips, magazine, roll readiness, monster count, reload bar and the red hurt flash."""
+     hero = state.hero
++    gun = active_gun(hero, cfg)
+     for i in range(cfg.hero.hp):
+         r = pygame.Rect(6 + i * 9, 5, 7, 7)
+         pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
+         pygame.draw.rect(s, HP_PIP if i < hero.hp else HUD_DIM, r)
+-    for i in range(cfg.gun.magazine):
++    for i in range(gun.magazine):
+         r = pygame.Rect(6 + i * 5, 16, 3, 6)
+         pygame.draw.rect(s, AMMO_PIP if i < hero.gun.ammo else HUD_DIM, r)
+-    ammo = font.render(f"{hero.gun.ammo}/{cfg.gun.magazine}", False, HUD_TEXT)
+-    s.blit(ammo, (8 + cfg.gun.magazine * 5, 15))
++    ammo = font.render(f"{hero.gun.ammo}/{gun.magazine}", False, HUD_TEXT)
++    s.blit(ammo, (8 + gun.magazine * 5, 15))
+     # dodge-roll readiness bar
+     bar = pygame.Rect(6, 26, 28, 3)
+     pygame.draw.rect(s, HUD_DIM, bar)
+@@ -45,7 +47,7 @@
+     s.blit(label, (s.get_width() - label.get_width() - 6, 5))
+ 
+     if hero.gun.reloading:
+-        progress = 1.0 - hero.gun.reload_timer / cfg.gun.reload_time
++        progress = 1.0 - hero.gun.reload_timer / gun.reload_time
+         r = pygame.Rect(round(hero.pos.x) - 8, round(hero.pos.y) - 22, 16, 3)
+         pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
+         pygame.draw.rect(s, HUD_DIM, r)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -4,11 +4,11 @@
+ 
+ import math
+ 
+-from dungeon.config import GameConfig
++from dungeon.config import GameConfig, GunConfig
+ from dungeon.geometry import Vec2
+ from dungeon.input import InputState
+ from dungeon.sim.events import Event, ReloadFinished, ReloadStarted, ShotFired
+-from dungeon.sim.state import GameState, Hero, Projectile, Team
++from dungeon.sim.state import GameState, GunState, Hero, Projectile, Team
+ from dungeon.sim.timers import tick
+ 
+ 
+@@ -26,21 +26,39 @@
+     return d
+ 
+ 
++
++def active_gun(hero: Hero, cfg: GameConfig) -> GunConfig:
++    """The config of the gun in the hero's hand."""
++    return cfg.gun if hero.weapon == 0 else cfg.spare_guns[hero.weapon - 1]
++
++
++def _switch(hero: Hero, cfg: GameConfig, slot: int) -> None:
++    """Holster the gun in hand and draw the one in ``slot`` (a full one the first time); unknown slots do nothing."""
++    if slot == hero.weapon or not 0 <= slot <= len(cfg.spare_guns):
++        return
++    hero.holstered[hero.weapon] = hero.gun
++    hero.weapon = slot
++    hero.gun = hero.holstered.pop(slot, None) or GunState(ammo=active_gun(hero, cfg).magazine)
++
++
+ def update_gun(
+     state: GameState, inp: InputState, cfg: GameConfig, dt: float, events: list[Event]
+ ) -> None:
+     """Advance reload/cooldown timers, then handle reload and fire requests."""
+     hero = state.hero
++    if inp.weapon is not None:
++        _switch(hero, cfg, inp.weapon)
+     gun = hero.gun
++    g = active_gun(hero, cfg)
+     eps = cfg.sim.time_eps
+     gun.cooldown = tick(gun.cooldown, dt, eps)
+     if gun.reloading:
+         gun.reload_timer = tick(gun.reload_timer, dt, eps)
+         if not gun.reloading:
+-            gun.ammo = cfg.gun.magazine
++            gun.ammo = g.magazine
+             events.append(ReloadFinished())
+ 
+-    if inp.reload_pressed and gun.ammo < cfg.gun.magazine and not gun.reloading:
++    if inp.reload_pressed and gun.ammo < g.magazine and not gun.reloading:
+         _start_reload(hero, cfg, events)
+ 
+     if not inp.fire or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
+@@ -52,34 +70,38 @@
+ 
+ 
+ def _start_reload(hero: Hero, cfg: GameConfig, events: list[Event]) -> None:
+-    hero.gun.reload_timer = cfg.gun.reload_time
++    hero.gun.reload_timer = active_gun(hero, cfg).reload_time
+     events.append(ReloadStarted())
+ 
+ 
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+-    g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    g = active_gun(hero, cfg)
++    aim = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        aim = aim.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    for k in range(g.pellets):
++        offset = 0.0 if g.pellets == 1 else -g.pellet_fan_deg / 2 + g.pellet_fan_deg * k / (g.pellets - 1)
++        direction = aim.rotated(math.radians(offset))
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
+         )
+-    )
++        if k == g.pellets // 2:
++            events.append(ShotFired(pid, pivot + aim * g.muzzle_offset, aim))
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -83,6 +83,8 @@
+     facing: int = 1  # +1 right, -1 left
+     hurt_timer: float = 0.0  # post-hit invincibility left
+     roll: RollState = field(default_factory=RollState)
++    weapon: int = 0  # gun in hand: 0 is cfg.gun, then cfg.spare_guns in order
++    holstered: dict[int, GunState] = field(default_factory=dict)  # the other guns' state, by slot
+ 
+ 
+ @dataclass(slots=True)

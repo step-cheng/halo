@@ -1,0 +1,249 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-explosive-d6ee389956",
+    "area": "weapons",
+    "family": "explosive",
+    "tier": "hard",
+    "split": "train",
+    "template": "designer",
+    "params": {
+      "radius": 50,
+      "damage": 2,
+      "flash": true
+    },
+    "prompt": "Make the hero's bullets explosive. When a bullet hits a monster or a wall it explodes at the point of impact, and every monster within 50 px of that point takes 2 damage (the monster it hit included; that is all the damage it takes). Explosions never hurt the hero. Show each explosion: draw a bright flash or ring that reaches the blast radius and is gone within half a second. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "blast from a monster hit",
+        "ok": true,
+        "expected": {
+          "inside": 2,
+          "outside": 0,
+          "hit": 2
+        },
+        "got": {
+          "inside": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "outside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "hit": 2
+        }
+      },
+      {
+        "name": "blast from a wall hit",
+        "ok": true,
+        "expected": {
+          "inside": 2,
+          "outside": 0
+        },
+        "got": {
+          "inside": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "outside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "name": "flash reaches the blast radius, then fades",
+        "ok": true,
+        "expected": {
+          "reach": "40..66.5",
+          "pixels left after 1.2 s": "<= 12"
+        },
+        "got": {
+          "reach": 50.29,
+          "pixels left after 1.2 s": 0
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "blast from a monster hit",
+        "ok": false,
+        "expected": {
+          "inside": 2,
+          "outside": 0,
+          "hit": 2
+        },
+        "got": {
+          "inside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "outside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "hit": 1
+        }
+      },
+      {
+        "name": "blast from a wall hit",
+        "ok": false,
+        "expected": {
+          "inside": 2,
+          "outside": 0
+        },
+        "got": {
+          "inside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "outside": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "name": "flash reaches the blast radius, then fades",
+        "ok": false,
+        "expected": {
+          "reach": "40..66.5",
+          "pixels left after 1.2 s": "<= 12"
+        },
+        "got": {
+          "reach": 3.0,
+          "pixels left after 1.2 s": 0
+        }
+      }
+    ],
+    "collateral": []
+  }
+}

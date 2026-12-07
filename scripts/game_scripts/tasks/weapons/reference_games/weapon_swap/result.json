@@ -1,0 +1,207 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-weapon_swap-39ed5a4b3b",
+    "area": "weapons",
+    "family": "weapon_swap",
+    "tier": "hard",
+    "split": "eval",
+    "template": "designer",
+    "params": {
+      "kind": "shotgun",
+      "pellets": 5,
+      "fan": 30,
+      "magazine": 4,
+      "rate": 2
+    },
+    "prompt": "Give the hero a second weapon: a shotgun that fires 5 pellets fanned evenly across 30\u00b0 per trigger pull, holds 4 shells and fires 2 times per second while the trigger is held. The game starts with the pistol in hand; pressing 2 switches to the shotgun and pressing 1 back to the pistol. Each weapon keeps its own ammo: switching never refills or empties either one. Anything not mentioned about the shotgun (reload time, range, look) is the same as the pistol's. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "pressing 2 draws the shotgun",
+        "ok": true,
+        "expected": {
+          "pellets": 5,
+          "fan": [
+            -15.0,
+            -7.5,
+            0.0,
+            7.5,
+            15.0
+          ],
+          "speed": 600.0,
+          "damage": 1
+        },
+        "got": {
+          "pellets": 5,
+          "fan": [
+            -15.0,
+            -7.5,
+            0.0,
+            7.5,
+            15.0
+          ],
+          "speed": 600.0,
+          "damage": 1,
+          "cooldown": 0.5,
+          "magazine": 4
+        }
+      },
+      {
+        "name": "the shotgun's fire rate and magazine",
+        "ok": true,
+        "expected": {
+          "cooldown": 0.5,
+          "magazine": 4
+        },
+        "got": {
+          "cooldown": 0.5,
+          "magazine": 4
+        }
+      },
+      {
+        "name": "pressing 1 then draws the pistol again",
+        "ok": true,
+        "expected": {
+          "pellets": 1,
+          "fan": [
+            0.0
+          ],
+          "speed": 600.0,
+          "damage": 1
+        },
+        "got": {
+          "pellets": 1,
+          "fan": [
+            0.0
+          ],
+          "speed": 600.0,
+          "damage": 1,
+          "cooldown": 0.2,
+          "magazine": 6
+        }
+      },
+      {
+        "name": "each weapon keeps its own ammo",
+        "ok": true,
+        "expected": {
+          "pistol left": 4,
+          "shotgun left": 3
+        },
+        "got": {
+          "pistol left": 4,
+          "shotgun left": 3
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "pressing 2 draws the shotgun",
+        "ok": false,
+        "expected": {
+          "pellets": 5,
+          "fan": [
+            -15.0,
+            -7.5,
+            0.0,
+            7.5,
+            15.0
+          ],
+          "speed": 600.0,
+          "damage": 1
+        },
+        "got": {
+          "pellets": 1,
+          "fan": [
+            0.0
+          ],
+          "speed": 600.0,
+          "damage": 1,
+          "cooldown": 0.2,
+          "magazine": 6
+        }
+      },
+      {
+        "name": "the shotgun's fire rate and magazine",
+        "ok": false,
+        "expected": {
+          "cooldown": 0.5,
+          "magazine": 4
+        },
+        "got": {
+          "cooldown": 0.2,
+          "magazine": 6
+        }
+      },
+      {
+        "name": "pressing 1 then draws the pistol again",
+        "ok": false,
+        "expected": {
+          "pellets": 1,
+          "fan": [
+            0.0
+          ],
+          "speed": 600.0,
+          "damage": 1
+        },
+        "got": {
+          "pellets": 1,
+          "fan": [
+            0.0
+          ],
+          "speed": 600.0,
+          "damage": 1,
+          "cooldown": 0.2,
+          "magazine": 6
+        }
+      },
+      {
+        "name": "each weapon keeps its own ammo",
+        "ok": false,
+        "expected": {
+          "pistol left": 4,
+          "shotgun left": 3
+        },
+        "got": {
+          "pistol left": 3,
+          "shotgun left": 6
+        }
+      }
+    ],
+    "collateral": []
+  }
+}

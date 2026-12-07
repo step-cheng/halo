@@ -1,0 +1,135 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    explosion_radius: float = 50.0  # blast reach from the impact point
++    explosion_damage: int = 2  # damage to every monster in the blast
+ 
+ 
+ PISTOL = GunConfig(
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -14,6 +14,7 @@
+ from dungeon.config import FeelConfig
+ from dungeon.geometry import ZERO, Vec2
+ from dungeon.sim.events import (
++    Explosion,
+     Event,
+     HeroHurt,
+     MonsterDied,
+@@ -49,6 +50,7 @@
+     muzzle_pos: Vec2 = ZERO
+     monster_flash: dict[int, float] = field(default_factory=dict)
+     particles: list[Particle] = field(default_factory=list)
++    explosions: list[list] = field(default_factory=list)  # [pos, radius, age] of live blast rings
+ 
+     def reset(self) -> None:
+         """Clear everything (new game)."""
+@@ -59,6 +61,7 @@
+         self.muzzle_frames = 0
+         self.monster_flash.clear()
+         self.particles.clear()
++        self.explosions.clear()
+ 
+     def consume(self, events: list[Event]) -> None:
+         """React to one simulation step's events."""
+@@ -80,6 +83,9 @@
+                 self.monster_flash.pop(e.monster_id, None)
+                 color = self.death_colors[e.kind]
+                 self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
++            elif isinstance(e, Explosion):
++                self.explosions.append([e.pos, e.radius, 0.0])
++                self._add_shake(2.0)
+             elif isinstance(e, ProjectileHitWall):
+                 self._burst(e.pos, f.puff_particles, self.wall_hit_colors[e.kind], 35.0, 0.2)
+ 
+@@ -104,6 +110,9 @@
+                 p.vel = p.vel * 0.9
+                 alive.append(p)
+         self.particles = alive
++        for blast in self.explosions:
++            blast[2] += dt
++        self.explosions = [b for b in self.explosions if b[2] < 0.4]
+ 
+     def camera_offset(self) -> Vec2:
+         """Current camera displacement from shake plus kick."""
+diff --git a/src/dungeon/render/renderer.py b/src/dungeon/render/renderer.py
+--- a/src/dungeon/render/renderer.py
++++ b/src/dungeon/render/renderer.py
+@@ -118,6 +118,13 @@
+         if fx.muzzle_frames > 0:
+             self.canvas.circle((255, 230, 120), fx.muzzle_pos, 3)
+             self.canvas.circle((255, 255, 240), fx.muzzle_pos, 1)
++        for pos, radius, age in fx.explosions:
++            grow = min(1.0, age / 0.12)
++            fade = 1.0 - age / 0.4
++            if age < 0.1:
++                self.canvas.circle((255, 250, 210), pos, max(2, round(radius * grow * 0.5)))
++            ring = (255, round(120 + 120 * fade), round(60 * fade))
++            self.canvas.circle(ring, pos, max(2, round(radius * grow)), 2)
+         for p in fx.particles:
+             fade = p.life / p.max_life
+             r, g, b = (round(ch * (0.4 + 0.6 * fade)) for ch in p.color)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -7,6 +7,7 @@
+ from dungeon.sim.collision import sweep_circle
+ from dungeon.sim.events import (
+     Event,
++    Explosion,
+     HeroHurt,
+     MonsterDied,
+     MonsterHurt,
+@@ -114,11 +115,13 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.team is Team.HERO:
++                _explode(state, contact, cfg, events)
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                _explode(state, start + (end - start) * hit.t, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -129,6 +132,17 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++
++def _explode(state: GameState, centre: Vec2, cfg: GameConfig, events: list[Event]) -> None:
++    """Damage every live monster whose hurtbox centre is within the blast radius of ``centre``."""
++    g = cfg.gun
++    events.append(Explosion(centre, g.explosion_radius))
++    for m in state.monsters:
++        middle = monster_hurtbox(m, cfg).center
++        if m.hp > 0 and middle.distance_to(centre) <= g.explosion_radius:
++            damage_monster(m, g.explosion_damage, middle - centre, cfg, events)
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -98,3 +98,11 @@
+ @dataclass(frozen=True, slots=True)
+ class GameOver(Event):
+     time: float
++
++
++@dataclass(frozen=True, slots=True)
++class Explosion(Event):
++    """A hero bullet exploded at ``pos``, damaging monsters within ``radius``."""
++
++    pos: Vec2
++    radius: float

@@ -5,7 +5,7 @@ import os
 import pytest
 
 from dungeon.render.assets.registry import SPRITES
-from dungeon.render.pixels import OUTLINE, TRANSPARENT, grid_pixels, stamp
+from dungeon.render.pixels import OUTLINE, TRANSPARENT, grid_pixels, overlay, stamp
 
 PALETTE = {"a": (10, 20, 30, 255), "b": (200, 100, 50, 255)}
 
@@ -39,6 +39,17 @@ def test_invalid_grids_raise(grid: tuple[str, ...], message: str) -> None:
 
 def test_stamp_overwrites_marked_pixels_only() -> None:
     assert stamp(("...", "..."), [(0, 0, "a"), (2, 1, "b")]) == ("a..", "..b")
+
+
+def test_overlay_draws_filled_piece_pixels_at_its_offset() -> None:
+    grid = ("aaaa", "aaaa", "aaaa")
+    assert overlay(grid, ("b.", ".b"), 2, 1) == ("aaaa", "aaba", "aaab")
+
+
+@pytest.mark.parametrize(("x", "y"), [(-1, 0), (0, -1), (3, 0), (0, 2)])
+def test_overlay_refuses_a_piece_that_does_not_fit(x: int, y: int) -> None:
+    with pytest.raises(ValueError, match="does not fit"):
+        overlay(("....", "....", "...."), ("bb", "bb"), x, y)
 
 
 @pytest.mark.parametrize("name", sorted(SPRITES))

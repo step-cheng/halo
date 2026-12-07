@@ -91,3 +91,43 @@ def test_bite_misses_hero_who_steps_away() -> None:
     )
     assert count(events, HeroHurt) == 0
     assert not aabb_overlap(bite_hitbox(wolf, A), hero_hurtbox(state.hero, CFG))
+
+
+@pytest.mark.parametrize("facing", [Vec2(1, 0), Vec2(-1, 0), Vec2(0, -1), Vec2(0.6, 0.8)])
+def test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing(
+    facing: Vec2, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    import pygame
+
+    from dungeon.render.assets.base import DrawContext
+    from dungeon.render.assets.wolf import WolfView
+    from dungeon.render.canvas import Canvas
+    from dungeon.render.surfaces import build_sprites
+
+    view = WolfView(build_sprites(WolfView.SPRITES))
+    _world, state, wolf = _setup()
+    wolf.pos, wolf.facing = Vec2(100, 100), facing
+    mx, my = A.mouth_offset
+    mouth = Vec2(wolf.pos.x + mx, wolf.pos.y + my)
+
+    def lit_pixels(phase: AttackPhase) -> list[Vec2]:
+        surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+        wolf.attack_phase = phase
+        view.draw_extras(Canvas(surface), wolf, DrawContext(CFG, state, 0.0, ()))
+        return [Vec2(x, y) for x in range(200) for y in range(200) if surface.get_at((x, y)).a]
+
+    assert not lit_pixels(AttackPhase.WINDUP)
+    lit = lit_pixels(AttackPhase.ACTIVE)
+    assert lit
+    mean = Vec2(sum(p.x for p in lit) / len(lit), sum(p.y for p in lit) / len(lit)) - mouth
+    ahead = mean.x * facing.x + mean.y * facing.y
+    across = mean.x * facing.y - mean.y * facing.x
+    assert ahead > A.bite_reach, "the arc sits beyond the bite centre, in front of the jaws"
+    assert abs(across) < 2.0, "the arc is centred on the line the bite points along"
+
+    def spread(axis: Vec2) -> float:
+        projections = [(p.x - mouth.x) * axis.x + (p.y - mouth.y) * axis.y for p in lit]
+        return max(projections) - min(projections)
+
+    assert spread(Vec2(facing.y, -facing.x)) > 2 * spread(facing), "the arc spans across the bite"

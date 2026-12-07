@@ -34,7 +34,7 @@ src/dungeon/
       base.py      MonsterView, ProjectileView, WeaponView: what a view sets and may override
       registry.py  kind -> view (MONSTER_VIEWS, PROJECTILE_VIEWS, WEAPON_VIEWS); SPRITES
       hero.py  pistol.py  wolf.py  troll.py  bullet.py  arrow.py  props.py (torch, crosshair)
-    pixels.py      grid rules: SpriteSpec, grid_pixels, mirror, stamp (no pygame)
+    pixels.py      grid rules: SpriteSpec, grid_pixels, mirror, stamp, overlay (no pygame)
     renderer.py    builds the views, y-sorts and draws them by kind; debug boxes
     room.py, hud.py  floor/walls/pillars/torches/vignette; HUD, crosshair, overlays
     canvas.py, surfaces.py  pygame drawing with camera offset; Surfaces + tinted variants

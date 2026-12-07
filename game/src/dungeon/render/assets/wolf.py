@@ -90,12 +90,46 @@ WOLF_BITE: Grid = (
     "....................",
 )
 
+WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
+    "w": (255, 255, 255, 255),  # arc
+    "p": (200, 214, 230, 255),  # fading tips
+}
+
+WOLF_BITE_ARC: Grid = (  # pointing right
+    "p......",
+    "pp.....",
+    "ppp....",
+    ".www...",
+    "..www..",
+    "...ww..",
+    "...www.",
+    "....ww.",
+    "....ww.",
+    ".....ww",
+    ".....ww",
+    ".....ww",
+    ".....ww",
+    ".....ww",
+    ".....ww",
+    ".....ww",
+    "....ww.",
+    "....ww.",
+    "...www.",
+    "...ww..",
+    "..www..",
+    ".www...",
+    "ppp....",
+    "pp.....",
+    "p......",
+)
+
 
 class WolfView(MonsterView):
     SPRITES = {
         "wolf_run": SpriteSpec(WOLF_RUN, WOLF_PALETTE, outline=True),
         "wolf_crouch": SpriteSpec((WOLF_CROUCH,), WOLF_PALETTE, outline=True),
         "wolf_bite": SpriteSpec((WOLF_BITE,), WOLF_PALETTE, outline=True),
+        "wolf_bite_arc": SpriteSpec((WOLF_BITE_ARC,), WOLF_BITE_ARC_PALETTE, outline=False),
     }
     ANCHOR = (10, 12)
     POOF_COLOR = (190, 190, 200)
@@ -110,14 +144,14 @@ class WolfView(MonsterView):
         return "wolf_run", 1
 
     def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
-        """A white arc at the mouth while the bite is active."""
+        """While the bite is active, the bite arc just in front of it, turned to the facing."""
         if m.attack_phase is not AttackPhase.ACTIVE:
             return
         a = wolf_attack_config(ctx.cfg.monster(m.kind))
         mx, my = a.mouth_offset
-        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach - 2)
-        angle = math.atan2(-m.facing.y, m.facing.x)  # pygame arcs use y-up angles
-        canvas.arc((255, 255, 255), center, 14, angle - 1.0, angle + 1.0, 2)
+        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 9)
+        arc = self.frames["wolf_bite_arc"][0].normal
+        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
 
     def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
         if m.attack_phase is AttackPhase.ACTIVE:

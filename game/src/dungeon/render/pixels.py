@@ -39,6 +39,24 @@ def stamp(grid: Grid, marks: list[tuple[int, int, str]]) -> Grid:
     return tuple("".join(r) for r in rows)
 
 
+def overlay(grid: Grid, piece: Grid, x: int, y: int) -> Grid:
+    """A copy of ``grid`` with ``piece`` drawn over it, its top-left pixel at ``(x, y)``.
+
+    ``.`` in ``piece`` leaves the pixel below unchanged. Raises ValueError if ``piece`` sticks out.
+    """
+    w, h = (len(grid[0]) if grid else 0), len(grid)
+    pw, ph = max((len(row) for row in piece), default=0), len(piece)
+    if x < 0 or y < 0 or x + pw > w or y + ph > h:
+        raise ValueError(f"a {pw}x{ph} piece at ({x}, {y}) does not fit a {w}x{h} grid")
+    marks = [
+        (x + dx, y + dy, ch)
+        for dy, row in enumerate(piece)
+        for dx, ch in enumerate(row)
+        if ch != "."
+    ]
+    return stamp(grid, marks)
+
+
 def validate(grid: Grid, palette: dict[str, RGBA], name: str) -> None:
     """Raise ValueError unless the grid is rectangular and uses only palette chars."""
     if not grid:

@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dungeon.render.assets.base import DrawContext, MonsterView
-from dungeon.render.pixels import RGBA, Grid, SpriteSpec, stamp
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec, overlay
 from dungeon.sim.ai.troll import bow_position, troll_attack_config
 from dungeon.sim.combat import hero_hurtbox
 from dungeon.sim.state import AttackPhase, Monster
@@ -83,39 +83,38 @@ _TROLL_LEGS_B: Grid = (
 )
 
 
-def _bow_at_side(top: int) -> list[tuple[int, int, str]]:
-    """A vertical bow held low on the right side, starting at row ``top``."""
-    marks = [(20, top, "b"), (21, top + 1, "b")]
-    marks += [(21, y, "b") for y in range(top + 2, top + 8)]
-    marks += [(20, top + 9, "b"), (21, top + 8, "b")]
-    marks += [(20, y, "s") for y in range(top + 1, top + 9)]
-    return marks
-
-
-def _bow_raised() -> list[tuple[int, int, str]]:
-    marks = [(21, 4, "b"), (22, 5, "b")]
-    marks += [(22, y, "b") for y in range(6, 12)]
-    marks += [(21, 13, "b"), (22, 12, "b")]
-    marks += [(21, y, "s") for y in range(5, 13)]
-    return marks
-
-
-def _bow_drawn() -> list[tuple[int, int, str]]:
-    marks = [(21, 4, "b"), (22, 5, "b")]
-    marks += [(22, y, "b") for y in range(6, 12)]
-    marks += [(21, 13, "b"), (22, 12, "b")]
-    marks += [(20, 5, "s"), (19, 6, "s"), (18, 7, "s"), (17, 8, "s")]
-    marks += [(18, 9, "s"), (19, 10, "s"), (20, 11, "s"), (21, 12, "s")]
-    marks += [(x, 8, "c") for x in range(17, 23)] + [(23, 8, "a")]
-    return marks
-
-
-TROLL_WALK: tuple[Grid, ...] = (
-    stamp((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_A), _bow_at_side(10)),
-    stamp((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_B), _bow_at_side(10)),
+_BOW: Grid = (  # upright, string on the left
+    "b.",
+    "sb",
+    "sb",
+    "sb",
+    "sb",
+    "sb",
+    "sb",
+    "sb",
+    "sb",
+    "b.",
 )
-TROLL_BOW_RAISED: Grid = stamp((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_raised())
-TROLL_BOW_DRAWN: Grid = stamp((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _bow_drawn())
+
+_BOW_DRAWN: Grid = (  # string pulled back, arrow nocked
+    "....b..",
+    "...s.b.",
+    "..s..b.",
+    ".s...b.",
+    "cccccca",
+    ".s...b.",
+    "..s..b.",
+    "...s.b.",
+    "....sb.",
+    "....b..",
+)
+
+TROLL_WALK: tuple[Grid, ...] = (  # bow held low at the side
+    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_A), _BOW, 20, 10),
+    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_B), _BOW, 20, 10),
+)
+TROLL_BOW_RAISED: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW, 21, 4)
+TROLL_BOW_DRAWN: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW_DRAWN, 17, 4)
 
 
 class TrollView(MonsterView):

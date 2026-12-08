@@ -15,12 +15,13 @@ import shlex
 import subprocess
 import tarfile
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from halo.environments.episodes.episode_keys import CONTEXT_KEY, SOLVE_RATE_KEY
 from halo.environments.episodes.episode_scoring import EpisodeGrade
-from halo.environments.episodes.messages import Trajectory
+from halo.environments.episodes.messages import Message, Trajectory
 from halo.environments.registry import register_environment
 from halo.environments.sandbox.base import SandboxSession
 from halo.environments.sandbox.local import PYTHON_INTERPRETER, LocalSubprocessSandbox
@@ -54,6 +55,10 @@ TEST_COMMAND = "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider"
 JUNIT_FILE = ".grade.xml"
 PATCH_FILE = ".grade.diff"
 SMOKE_TEST = "tests/test_smoke.py"
+
+# Which assistant turns' reasoning the next request carries: "last" is Halo's view (the latest turn only, under
+# carry_reasoning); "all" keeps every turn's, as the Muse chat templates render a conversation.
+REASONING_HISTORIES = ("last", "all")
 
 LANDLOCK_BACKEND = "landlock"
 LOCAL_BACKEND = "local"
@@ -259,10 +264,14 @@ class DungeonSweEnvironment(SweEnvironment):
         sandbox_backend: str | None = LANDLOCK_BACKEND,
         sandbox_options: dict[str, Any] | None = None,
         max_observation_chars: int = MAX_OBSERVATION_CHARS,
+        reasoning_history: str = "last",
         **kwargs: Any,
     ):
         if hint not in HINTS:
             raise ValueError(f"hint must be one of {sorted(HINTS)}, got {hint!r}")
+        if reasoning_history not in REASONING_HISTORIES:
+            raise ValueError(f"reasoning_history must be one of {REASONING_HISTORIES}, got {reasoning_history!r}")
+        self.reasoning_history = reasoning_history
         sandboxes = {LANDLOCK_BACKEND: LandlockSandbox, LOCAL_BACKEND: DungeonLocalSandbox}
         if sandbox_backend in sandboxes and "sandbox" not in kwargs:
             kwargs["sandbox"] = sandboxes[sandbox_backend](**(sandbox_options or {}))
@@ -278,6 +287,17 @@ class DungeonSweEnvironment(SweEnvironment):
             max_observation_chars=max_observation_chars,
             **kwargs,
         )
+        if reasoning_history == "all" and not self.carry_reasoning:
+            raise ValueError(
+                "reasoning_history='all' sends earlier turns' reasoning back, which needs carry_reasoning: true."
+            )
+
+    def observation_view(self, messages: Sequence[Message]) -> list[Message]:
+        """Under ``reasoning_history="all"`` every assistant turn keeps its reasoning, so each request only appends to
+        the previous one; otherwise Halo's view."""
+        if self.reasoning_history == "all":
+            return list(messages)
+        return super().observation_view(messages)
 
     def _session_for(self, trajectory: Trajectory) -> SandboxSession:
         new = trajectory.info["episode_id"] not in self._sessions

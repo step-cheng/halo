@@ -1,0 +1,39 @@
+{
+  "id": "snake",
+  "sample_index": 0,
+  "base_commit": "4484b4ae36354652e7d15e0f5f2f69d43a17fefc",
+  "reward": 2.750000000000001,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "passed": 123,
+    "failed": [],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "ending": "answered",
+  "stats": {
+    "generations": 36,
+    "tool_calls": 35,
+    "completion_tokens": 17656,
+    "length_capped": false,
+    "empty_turns": 0
+  },
+  "settings": {
+    "model": "meta-models/Muse-Glimmer-30B",
+    "max_turns": 100,
+    "max_tool_calls": 500,
+    "hint": "agents",
+    "reasoning_history": "all",
+    "max_tool_calls_per_turn": 5,
+    "reasoning_effort": "high",
+    "carry_reasoning": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "max_tokens": 32768,
+    "num_samples": 8
+  }
+}

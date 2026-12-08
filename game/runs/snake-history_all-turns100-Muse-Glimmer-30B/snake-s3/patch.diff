@@ -1,0 +1,401 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -189,7 +189,21 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class SerpentAttackConfig:
++    trigger_range: float = 180.0
++    windup: float = 0.9
++    lift_height: float = 40.0
++    fireball_speed: float = 180.0
++    fireball_damage: int = 3
++    fireball_radius: float = 8.0
++    fireball_lifetime: float = 3.0
++    recover: float = 0.5
++    cooldown: float = 2.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SerpentAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -273,6 +287,31 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++
++
++SERPENT = MonsterConfig(
++    kind="serpent",
++    hp=6,
++    speed=80.0,
++    body=BoxDef(16, 8, 0, -4),
++    hurt=BoxDef(18, 12, 0, -6),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 15),
++                    IntentOption(IntentKind.STOP, 5),
++                ),
++            ),
++        )
++    ),
++    attack=SerpentAttackConfig(),
++)
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -314,8 +353,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SERPENT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("serpent", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/fireball.py b/src/dungeon/render/assets/fireball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fireball.py
+@@ -0,0 +1,28 @@
++"""Fireball projectile fired by the serpent."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FIREBALL_PALETTE: dict[str, RGBA] = {
++    "f": (255, 110, 20, 255),
++    "o": (255, 200, 60, 255),
++}
++
++FIREBALL_GRID: Grid = (
++    ".......",
++    "...f...",
++    "..fof..",
++    ".foff..",
++    "..fof..",
++    "...f...",
++    ".......",
++)
++
++
++class FireballView(ProjectileView):
++    SPRITES = {
++        "fireball": SpriteSpec((FIREBALL_GRID,), FIREBALL_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (255, 150, 50)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,10 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fireball import FireballView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.serpent import SerpentView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "serpent": SerpentView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "fireball": FireballView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/serpent.py b/src/dungeon/render/assets/serpent.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/serpent.py
+@@ -0,0 +1,85 @@
++"""Red snake with white wings: coil on ground, flies up to spit fireball."""
++
++from __future__ import annotations
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++SERPENT_PALETTE: dict[str, RGBA] = {
++    "r": (210, 60, 50, 255),   # red
++    "d": (150, 40, 35, 255),   # dark red
++    "w": (245, 245, 245, 255), # white wing
++    "e": (255, 230, 120, 255), # eye
++}
++
++# 8x8 coil frames (ground)
++COIL_FRAME_A: Grid = (
++    "........",
++    "...rrrr.",
++    "..rrrrr.",
++    ".rrrrrr.",
++    ".rrrrrr.",
++    "..rrrrr.",
++    "...rrrr.",
++    "........",
++)
++
++COIL_FRAME_B: Grid = (
++    "........",
++    "..rrrrr.",
++    ".rrrrrr.",
++    "rrrrrrr.",
++    "rrrrrrr.",
++    ".rrrrrr.",
++    "..rrrrr.",
++    "........",
++)
++
++# Air / hover sprite with white wings
++SERPENT_AIR: Grid = (
++    "........",
++    "...wwww.",
++    "..wrrrw.",
++    ".wrrrrw.",
++    ".wrrrrw.",
++    ".wrrrw..",
++    "...wwww.",
++    "........",
++)
++
++
++class SerpentView(MonsterView):
++    SPRITES = {
++        "serpent_coil": SpriteSpec((COIL_FRAME_A, COIL_FRAME_B), SERPENT_PALETTE, outline=True),
++        "serpent_air": SpriteSpec((SERPENT_AIR,), SERPENT_PALETTE, outline=True),
++    }
++    ANCHOR = (4, 6)
++    POOF_COLOR = (210, 80, 80)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP or m.attack_phase is AttackPhase.RECOVER:
++            return "serpent_air", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "serpent_coil", int(ctx.anim_time * 8 + m.id) % 2
++        return "serpent_coil", 0
++
++    def draw(self, canvas, m: Monster, ctx: DrawContext) -> None:
++        # Offset sprite upward when airborne so hurtbox (which is also offset) matches
++        name, index = self.frame(m, ctx)
++        flip = m.facing.x < 0.0
++        white = m.id in ctx.flashing
++        red = m.attack_phase is AttackPhase.WINDUP and int(ctx.state.time * 20) % 2 == 0
++        # Compute visual offset
++        offset = Vec2(0, 0)
++        if m.attack_phase in (AttackPhase.WINDUP, AttackPhase.RECOVER):
++            # lift height from config
++            try:
++                a = ctx.cfg.monster(m.kind).attack
++                lift = getattr(a, "lift_height", 0)
++                offset = Vec2(0, -lift)
++            except Exception:
++                offset = Vec2(0, 0)
++        canvas.blit(self.frames[name][index].pick(flip, white, red), m.pos + offset, self.ANCHOR)
++        self.draw_extras(canvas, m, ctx)
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.serpent import SerpentBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "serpent": SerpentBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/serpent.py b/src/dungeon/sim/ai/serpent.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/serpent.py
+@@ -0,0 +1,112 @@
++"""Serpent brain: red snake with white wings, coils on ground, flies up to spit fireball."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SerpentAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def serpent_attack_config(mcfg: MonsterConfig) -> SerpentAttackConfig:
++    if not isinstance(mcfg.attack, SerpentAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SerpentAttackConfig")
++    return mcfg.attack
++
++
++class SerpentBrain:
++    """Stateless serpent logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = serpent_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 0 else Vec2(0, 0)
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP: hover in air, stay still
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            if to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                _fire_fireball(state, monster, a)
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++            return
++
++        # RECOVER: back on ground
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer <= 0.0:
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # No melee hitbox
++        pass
++
++
++def _fire_fireball(state: GameState, monster: Monster, a: SerpentAttackConfig) -> None:
++    pid = state.new_id()
++    # Fire from visual position (lifted)
++    lift = a.lift_height
++    origin_pos = Vec2(monster.pos.x, monster.pos.y - lift) + monster.facing * 12.0
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="fireball",
++            team=Team.MONSTER,
++            pos=origin_pos,
++            vel=monster.facing * a.fireball_speed,
++            radius=a.fireball_radius,
++            damage=a.fireball_damage,
++            lifetime=a.fireball_lifetime,
++            origin=origin_pos,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -2,7 +2,7 @@
+ 
+ from __future__ import annotations
+ 
+-from dungeon.config import GameConfig
++from dungeon.config import GameConfig, SerpentAttackConfig
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.sim.collision import sweep_circle
+ from dungeon.sim.events import (
+@@ -14,6 +14,7 @@
+ )
+ from dungeon.sim.state import (
+     AttackInstance,
++    AttackPhase,
+     GameState,
+     Hero,
+     Monster,
+@@ -31,6 +32,13 @@
+ 
+ def monster_hurtbox(monster: Monster, cfg: GameConfig) -> AABB:
+     """A monster's hurtbox in world space."""
++    # Serpent hurtbox follows visual sprite when airborne
++    if monster.kind == "serpent" and monster.attack_phase in (AttackPhase.WINDUP, AttackPhase.RECOVER):
++        mcfg = cfg.monster(monster.kind)
++        if isinstance(mcfg.attack, SerpentAttackConfig):
++            lift = mcfg.attack.lift_height
++            pos = Vec2(monster.pos.x, monster.pos.y - lift)
++            return box_at(pos, mcfg.hurt)
+     return box_at(monster.pos, cfg.monster(monster.kind).hurt)
+ 
+ 
+@@ -83,7 +91,7 @@
+     hitbox: AABB,
+     damage: int,
+     cfg: GameConfig,
+-    events: list[Event],
++    events: list[Event]
+ ) -> bool:
+     """Resolve a monster's melee hitbox against the hero. Returns True on a damaging hit.
+ 

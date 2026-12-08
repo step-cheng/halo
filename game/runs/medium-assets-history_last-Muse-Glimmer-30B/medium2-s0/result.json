@@ -14,11 +14,26 @@
       "tools"
     ]
   },
+  "ending": "turn_limit",
   "stats": {
     "generations": 40,
     "tool_calls": 40,
     "completion_tokens": 21172,
     "length_capped": false,
     "empty_turns": 0
+  },
+  "settings": {
+    "model": "meta-models/Muse-Glimmer-30B",
+    "max_turns": 40,
+    "max_tool_calls": 200,
+    "hint": "agents",
+    "reasoning_history": "last",
+    "max_tool_calls_per_turn": 5,
+    "reasoning_effort": "high",
+    "carry_reasoning": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "max_tokens": 32768,
+    "num_samples": 8
   }
 }

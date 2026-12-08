@@ -1,0 +1,21 @@
+model: zai-org/GLM-5.4
+kind: coyote
+effort: low/body
+finish: stop
+tokens: 289 (21 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 22x13 for every grid. Running, the coyote fills about 19x10 (rows 1-10), a little longer than the hero is tall, and its feet end on row 10, so ANCHOR is (11, 11).
+- Palette: s sandy-brown fur, d darker sandy brown for the ears, paws and tail root, c cream for the throat and belly, e amber eye, k black tail tip, t white teeth.
+- `_COYOTE_TOP` (rows 0-8: tall pointed ears, narrow muzzle, amber eye, cream throat and belly, body, bushy tail hanging low with its black tip) is shared by both running frames, which differ only in the legs below it.
+- coyote_run, 2 frames: a lope - legs stretched long front and back, then all gathered under the body.
+- coyote_crouch, 1 frame: head and chest dropped two rows, ears back, tail sagging, legs folded into one short row.
+- coyote_snap, 1 frame: muzzle pushed right with the jaws apart, a tooth on each jaw, front legs reaching forward and back legs pushing off.
+
+```python
+from dungeon import annotations  # noqa: F401
+```
+
+==================== REASONING ====================
+Canvas 22x13; feet end row 11, ANCHOR (11,12).

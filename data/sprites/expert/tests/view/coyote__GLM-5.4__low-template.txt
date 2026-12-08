@@ -1,0 +1,108 @@
+model: zai-org/GLM-5.4
+kind: coyote
+effort: low/template
+finish: stop
+tokens: 1034 (35 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 22x14 for every grid. The coyote is long and lean, about 19x10 (rows 2-11) and its feet end on row 11, so ANCHOR is (10, 12).
+- Palette: s sandy-brown fur, d darker sandy shade for the ears, paws and tail, c cream for the throat and belly, e amber eye, k black tail tip, t white teeth for the snapping pose.
+- `_COYOTE_TOP` (rows 0-8: tall pointed ears, narrow muzzle, amber eye, cream throat and long body, bushy tail hanging low with its black tip) is shared by both running frames, which differ only in the legs below it.
+- coyote_run, 2 frames: a lope - frame one has the front legs reaching forward and the back legs trailing, frame two has them gathered under the body.
+- coyote_crouch, 1 frame: the whole top dropped two rows, the tail sagging onto the floor, legs folded to a short row.
+- coyote_snap, 1 frame: muzzle stretched to the right edge with the jaws open and a tooth on each, front legs braced forward, back legs kicked out.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (196, 158, 100, 255),  # sandy fur
+    "d": (148, 112, 66, 255),  # darker fur
+    "c": (232, 214, 172, 255),  # cream throat and belly
+    "e": (226, 158, 48, 255),  # amber eye
+    "k": (34, 30, 28, 255),  # black tail tip
+    "t": (246, 246, 240, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "......................",
+    "...............d.d....",
+    "..............sdsds...",
+    "..............ssssss..",
+    "..k...........sses....",
+    "..kks.........ssssss..",
+    "...kssssssssssscsss...",
+    "....sssssssssssscc....",
+    ".....dssssssssssd.....",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        ".....dd.......dd......",
+        "...dd...........dd....",
+        "..dd.............dd...",
+        "......................",
+        "......................",
+    ),
+    (
+        *_COYOTE_TOP,
+        "......dd....dd........",
+        "......dd....dd........",
+        "......dd....dd........",
+        "......................",
+        "......................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "......................",
+    "...............d.d....",
+    "..............sdsds...",
+    ".k............sses....",
+    ".kks..........ssssss..",
+    "..kssssssssssscsssss..",
+    "....sssssssssssscc....",
+    ".....dssssssssssd.....",
+    ".....ddd......ddd.....",
+    "......................",
+    "......................",
+    "......................",
+)
+
+COYOTE_SNAP: Grid = (
+    "......................",
+    "...............d.d....",
+    "..............sdsds...",
+    "..............ssssss..",
+    "..k...........sses....",
+    "..kks.........ssssssss",
+    "...kssssssssssscss.t.t",
+    "....sssssssssssscc....",
+    ".....dssssssssssdsssss",
+    "...dd..........dd.t.t.",
+    "..dd.............dd...",
+    "......................",
+    "......................",
+    "......................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (10, 12)
+    POOF_COLOR = (190, 156, 104)
+```
+
+==================== REASONING ====================
+Similar to wolf. Canvas ~22x14, feet row 11, anchor (10,12). Amber eye, sandy body, cream belly, dark tail tip.

@@ -1,0 +1,555 @@
+[
+  {
+    "kind": "cat",
+    "score": 3,
+    "episode": "medium-agents-v2-opus-halo-v1/medium0/attempt-000",
+    "folder": "cat-3__medium-agents-v2-opus-halo-v1",
+    "layout": "sprite_art",
+    "commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "edge:cat_run",
+        "edge:cat_crouch",
+        "edge:cat_pounce"
+      ],
+      "sprites": {
+        "cat_run": {
+          "view": "CatView",
+          "frames": 2,
+          "size": [
+            16,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-3__medium-agents-v2-opus-halo-v1/png/cat_run.png"
+        },
+        "cat_crouch": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            16,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-3__medium-agents-v2-opus-halo-v1/png/cat_crouch.png"
+        },
+        "cat_pounce": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            16,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-3__medium-agents-v2-opus-halo-v1/png/cat_pounce.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "cat",
+    "score": 2,
+    "episode": "medium-assets-Qwen3.8-27B-halo-v1/medium0-s1",
+    "folder": "cat-2__medium-assets-Qwen3.8-27B-halo-v1",
+    "layout": "assets",
+    "commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "edge:cat_run",
+        "edge:cat_crouch",
+        "edge:cat_pounce",
+        "anchor_off_canvas"
+      ],
+      "sprites": {
+        "cat_run": {
+          "view": "CatView",
+          "frames": 2,
+          "size": [
+            16,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-2__medium-assets-Qwen3.8-27B-halo-v1/png/cat_run.png"
+        },
+        "cat_crouch": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            16,
+            11
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-2__medium-assets-Qwen3.8-27B-halo-v1/png/cat_crouch.png"
+        },
+        "cat_pounce": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            16,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-2__medium-assets-Qwen3.8-27B-halo-v1/png/cat_pounce.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "cat",
+    "score": 1,
+    "episode": "medium-assets-Qwen3.8-27B-halo-v1/medium0-s2",
+    "folder": "cat-1__medium-assets-Qwen3.8-27B-halo-v1",
+    "layout": "assets",
+    "commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "edge:cat_run",
+        "edge:cat_crouch",
+        "edge:cat_pounce"
+      ],
+      "sprites": {
+        "cat_run": {
+          "view": "CatView",
+          "frames": 2,
+          "size": [
+            17,
+            15
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-1__medium-assets-Qwen3.8-27B-halo-v1/png/cat_run.png"
+        },
+        "cat_crouch": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            17,
+            20
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-1__medium-assets-Qwen3.8-27B-halo-v1/png/cat_crouch.png"
+        },
+        "cat_pounce": {
+          "view": "CatView",
+          "frames": 1,
+          "size": [
+            17,
+            20
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/cat-1__medium-assets-Qwen3.8-27B-halo-v1/png/cat_pounce.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "spider",
+    "score": 3,
+    "episode": "medium-agents-v2-sonnet-halo-v1/medium1/attempt-000",
+    "folder": "spider-3__medium-agents-v2-sonnet-halo-v1",
+    "layout": "sprite_art",
+    "commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "changed_elsewhere": [],
+    "guessed": [
+      "POOF_COLOR (game fallback)",
+      "PUFF_COLOR (game fallback)"
+    ],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "unrequested_projectile_view",
+        "edge:spider_raised"
+      ],
+      "sprites": {
+        "spider_walk": {
+          "view": "SpiderView",
+          "frames": 2,
+          "size": [
+            14,
+            10
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-3__medium-agents-v2-sonnet-halo-v1/png/spider_walk.png"
+        },
+        "spider_raised": {
+          "view": "SpiderView",
+          "frames": 1,
+          "size": [
+            14,
+            10
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-3__medium-agents-v2-sonnet-halo-v1/png/spider_raised.png"
+        },
+        "web": {
+          "view": "WebView",
+          "frames": 1,
+          "size": [
+            5,
+            5
+          ],
+          "outline": false,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-3__medium-agents-v2-sonnet-halo-v1/png/web.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "spider",
+    "score": 2,
+    "episode": "medium-assets-gemma-4-31B-it-halo-v1/medium1-s0",
+    "folder": "spider-2__medium-assets-gemma-4-31B-it-halo-v1",
+    "layout": "assets",
+    "commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "unrequested_projectile_view",
+        "edge:spider_walk",
+        "edge:spider_raised"
+      ],
+      "sprites": {
+        "spider_walk": {
+          "view": "SpiderView",
+          "frames": 2,
+          "size": [
+            14,
+            10
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-2__medium-assets-gemma-4-31B-it-halo-v1/png/spider_walk.png"
+        },
+        "spider_raised": {
+          "view": "SpiderView",
+          "frames": 1,
+          "size": [
+            14,
+            10
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-2__medium-assets-gemma-4-31B-it-halo-v1/png/spider_raised.png"
+        },
+        "web": {
+          "view": "WebView",
+          "frames": 1,
+          "size": [
+            5,
+            5
+          ],
+          "outline": false,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-2__medium-assets-gemma-4-31B-it-halo-v1/png/web.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "spider",
+    "score": 1,
+    "episode": "medium-readme-r2-Qwen3.8-27B-halo-v1/medium1-s2",
+    "folder": "spider-1__medium-readme-r2-Qwen3.8-27B-halo-v1",
+    "layout": "sprite_art",
+    "commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+    "changed_elsewhere": [],
+    "guessed": [
+      "ANCHOR",
+      "POOF_COLOR (game fallback)",
+      "PUFF_COLOR (game fallback)"
+    ],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:3!=0",
+        "unrequested_projectile_view",
+        "edge:spider_walk",
+        "edge:spider_raised"
+      ],
+      "sprites": {
+        "spider_walk": {
+          "view": "SpiderView",
+          "frames": 2,
+          "size": [
+            14,
+            13
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-1__medium-readme-r2-Qwen3.8-27B-halo-v1/png/spider_walk.png"
+        },
+        "spider_raised": {
+          "view": "SpiderView",
+          "frames": 1,
+          "size": [
+            14,
+            13
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-1__medium-readme-r2-Qwen3.8-27B-halo-v1/png/spider_raised.png"
+        },
+        "web": {
+          "view": "WebView",
+          "frames": 1,
+          "size": [
+            5,
+            5
+          ],
+          "outline": false,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/spider-1__medium-readme-r2-Qwen3.8-27B-halo-v1/png/web.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "bunny",
+    "score": 3,
+    "episode": "medium-agents-v2-opus-halo-v1/medium2/attempt-000",
+    "folder": "bunny-3__medium-agents-v2-opus-halo-v1",
+    "layout": "sprite_art",
+    "commit": "286b604fe6b93c23c58f64c92cb427070e97edb2",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:1!=0"
+      ],
+      "sprites": {
+        "bunny_hop": {
+          "view": "BunnyView",
+          "frames": 2,
+          "size": [
+            12,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/bunny-3__medium-agents-v2-opus-halo-v1/png/bunny_hop.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "bunny",
+    "score": 2,
+    "episode": "medium-assets-Qwen3.8-27B-halo-v1/medium2-s0",
+    "folder": "bunny-2__medium-assets-Qwen3.8-27B-halo-v1",
+    "layout": "assets",
+    "commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:1!=0",
+        "edge:bunny_hop"
+      ],
+      "sprites": {
+        "bunny_hop": {
+          "view": "BunnyView",
+          "frames": 2,
+          "size": [
+            12,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/bunny-2__medium-assets-Qwen3.8-27B-halo-v1/png/bunny_hop.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "bunny",
+    "score": 1,
+    "episode": "medium-assets-gemma-4-31B-it-halo-v1/medium2-s0",
+    "folder": "bunny-1__medium-assets-gemma-4-31B-it-halo-v1",
+    "layout": "assets",
+    "commit": "8e83e73b5598f4b9e9a64bb2b03f4c4beedbcbed",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:1!=0",
+        "edge:bunny_run",
+        "anchor_off_canvas"
+      ],
+      "sprites": {
+        "bunny_run": {
+          "view": "BunnyView",
+          "frames": 2,
+          "size": [
+            12,
+            12
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/bunny-1__medium-assets-gemma-4-31B-it-halo-v1/png/bunny_run.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "snake",
+    "score": 3,
+    "episode": "snake-assets-sonnet-halo-v1/snake/attempt-000",
+    "folder": "snake-3__snake-assets-sonnet-halo-v1",
+    "layout": "assets",
+    "commit": "5f69a494219f576161d9779510d77868483234d4",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:5!=0",
+        "unrequested_projectile_view",
+        "edge:fireball"
+      ],
+      "sprites": {
+        "snake_coil": {
+          "view": "SnakeView",
+          "frames": 2,
+          "size": [
+            24,
+            18
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-3__snake-assets-sonnet-halo-v1/png/snake_coil.png"
+        },
+        "snake_fly": {
+          "view": "SnakeView",
+          "frames": 2,
+          "size": [
+            34,
+            26
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-3__snake-assets-sonnet-halo-v1/png/snake_fly.png"
+        },
+        "snake_spit": {
+          "view": "SnakeView",
+          "frames": 1,
+          "size": [
+            34,
+            26
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-3__snake-assets-sonnet-halo-v1/png/snake_spit.png"
+        },
+        "snake_shadow": {
+          "view": "SnakeView",
+          "frames": 1,
+          "size": [
+            16,
+            5
+          ],
+          "outline": false,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-3__snake-assets-sonnet-halo-v1/png/snake_shadow.png"
+        },
+        "fireball": {
+          "view": "FireballView",
+          "frames": 2,
+          "size": [
+            14,
+            14
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-3__snake-assets-sonnet-halo-v1/png/fireball.png"
+        }
+      }
+    }
+  },
+  {
+    "kind": "snake",
+    "score": 1,
+    "episode": "snake-Qwen3.8-27B-halo-v1/snake-s1",
+    "folder": "snake-1__snake-Qwen3.8-27B-halo-v1",
+    "layout": "sprite_art",
+    "commit": "0b13a80c5521860cfe51cee7bf4a47550231ad5e",
+    "changed_elsewhere": [],
+    "guessed": [],
+    "check": {
+      "ok": true,
+      "reason": null,
+      "detail": null,
+      "flags": [
+        "sprite_count:4!=0",
+        "unrequested_projectile_view",
+        "edge:snake_spit",
+        "anchor_off_canvas"
+      ],
+      "sprites": {
+        "snake_coil": {
+          "view": "SnakeView",
+          "frames": 1,
+          "size": [
+            20,
+            20
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-1__snake-Qwen3.8-27B-halo-v1/png/snake_coil.png"
+        },
+        "snake_fly": {
+          "view": "SnakeView",
+          "frames": 1,
+          "size": [
+            20,
+            20
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-1__snake-Qwen3.8-27B-halo-v1/png/snake_fly.png"
+        },
+        "snake_spit": {
+          "view": "SnakeView",
+          "frames": 1,
+          "size": [
+            20,
+            20
+          ],
+          "outline": true,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-1__snake-Qwen3.8-27B-halo-v1/png/snake_spit.png"
+        },
+        "fireball": {
+          "view": "FireballView",
+          "frames": 1,
+          "size": [
+            9,
+            9
+          ],
+          "outline": false,
+          "png": "/nfshomes/scheng03/halo-competition/halo-private/judge/sprites/few-shot-examples/snake-1__snake-Qwen3.8-27B-halo-v1/png/fireball.png"
+        }
+      }
+    }
+  }
+]

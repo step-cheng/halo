@@ -1,0 +1,1124 @@
+model: nvidia/Nemotron-3.5-Super-VL
+kind: coyote
+effort: default
+finish: length
+tokens: 16384 (16342 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 20×14 for every grid; the feet end on row 10, so `ANCHOR` is `(9, 11)`—centred between
+
+==================== REASONING ====================
+The user wants sprites for a `coyote` monster. Let me analyze the requirements:
+
+1. Kind: `coyote`
+2. Description: lean sandy-brown coyote seen from the side, a little longer than the hero is tall (hero is ~10 wide x 14 tall, so coyote is maybe 16-18 wide, 12-14 tall?), cream throat and belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail hanging low.
+3. Animations:
+   - 2-frame loping running animation
+   - crouched wind-up pose
+   - snapping pose with jaws open
+   - same dark outline as other monsters (outline=True)
+4. Facing right, game mirrors for left.
+5. No outline drawn manually, leave transparent margin.
+6. Floor is dark blue-grey #2e323e, keep body colors different enough.
+7. Sizes: medium/hero-sized about 12-16. Coyote is "a little longer than the hero is tall" - hero is 14 tall, so coyote might be ~16-18 long (width), height maybe 10-12.
+8. Canvas: every grid same width and height. ANCHOR centered between feet, on row just below them.
+9. Plan section first, then python block with:
+   - imports only from specified modules
+   - palette `<KIND>_PALETTE` (COYOTE_PALETTE)
+   - grids, one public constant `<KIND>_<POSE>` per sprite
+   - view class `<Kind>View(MonsterView)` with exactly three class attributes: SPRITES, ANCHOR, POOF_COLOR. No methods.
+   - No projectile mentioned, so no ProjectileView.
+   - No `frame()` or other methods, no other imports, nothing after code block.
+
+Let me design the canvas.
+
+Hero: 10 wide x 14 tall.
+Coyote: medium, side view, lean, longer than hero is tall. So width maybe 16-18, height maybe 11-12. Let's say canvas 20x14 to be safe and consistent with previous examples.
+
+Feet row: maybe row 10 or 11. ANCHOR: (center_x, feet_row+1).
+
+Palette:
+- s: sandy brown base (196, 156, 100?) 
+- d: darker brown for legs, tail tip, shading (120, 90, 60?)
+- l: cream for throat/belly (240, 235, 210?)
+- e: amber eye (230, 160, 60?)
+- t: black/dark for nose, tail tip, maybe pupils? Actually black-tipped tail. Let's use k for black (nose, tail tip). But k might conflict? No, any lowercase letter. Let's use k for black/dark brown.
+
+Wait, outline is automatic dark outline, so don't draw outline. But internal dark colors are fine.
+
+Let's define:
+- s: sandy brown base (200, 160, 110)
+- d: darker brown (140, 100, 60) for legs, back shading, muzzle?
+- c: cream (245, 240, 220) for throat/belly
+- e: amber (235, 170, 70) for eye
+- k: black (30, 30, 30) for nose, tail tip, maybe inner ear?
+
+Shared rows: I can use a shared top part like `_COYOTE_TOP` for ears, head, back, body, and vary legs below. Or share upper body and vary lower.
+
+Let's design 20x14 canvas.
+
+Row indices 0-13.
+
+Running frame 1 (loap): legs spread, body horizontal.
+Running frame 2: legs gathered, body slightly different.
+
+Let's sketch:
+
+`_COYOTE_TOP` rows 0-7 maybe:
+Row 0: "...................." (empty)
+Row 1: "..........k........." (ear tip left?)
+Row 2: ".......kkkkk........" (ears)
+Row 3: "......sssskss......." (head with ear)
+Row 4: ".....ssssseess......" (face, eye)
+Row 5: "....ssssssssss......" (muzzle/head)
+Row 6: "...ssccccccsss......" (throat/cream)
+Row 7: "..ssccccccccss......" (belly cream)
+Row 8: ".sscccccccccss......" ... hmm need to make it look like a coyote.
+
+Actually, let's be more careful. Side view facing right. Head on right, tail on left? Or head on right, tail on left trailing behind. Since facing right, head is on the right side, tail on the left.
+
+Tail hanging low, bushy, black-tipped.
+
+Let's lay out a 20x14 grid.
+
+Tail on left side, low. Body extends to head on right.
+
+Row 0: empty margin
+Row 1: tail top? maybe not.
+
+Let's do:
+
+Row 0: "...................."
+Row 1: ".....kk............."  (tail tip black? or ear)
+Row 2: "....kkkk............"
+Row 3: "...sskk............."
+Row 4: "..ssssk............." (back)
+Row 5: ".ssssss............." (neck)
+Row 6: "ssssssse............" (head? no, head should be right)
+
+Hmm, maybe better to think of it as:
+Left side: tail (bushy, low)
+Middle: legs
+Right side: head facing right.
+
+Let's try:
+
+`_COYOTE_TOP` (shared ears, head, back, upper body, tail base):
+Rows 0-8 maybe.
+
+Row 0: "...................."
+Row 1: ".............k......" (left ear tip? No, ears on head which is right)
+Actually if facing right, head is on right. Ears on top of head, right side.
+
+Let me sketch a side profile:
+
+Tail: left side, rows 6-10 maybe, bushy.
+Body: middle.
+Head: right side, rows 2-6.
+Legs: bottom.
+
+Example:
+
+Row 0: "...................."
+Row 1: "............kk......" (ears)
+Row 2: "...........sksk....." (head top, ears)
+Row 3: "..........ssssss...." (head back)
+Row 4: ".........ssssse.s..." (eye on right side of head)
+Row 5: "........ssssssss...." (muzzle)
+Row 6: ".....ssccccccss....." (throat/cream under neck)
+Row 7: "....ssccccccccss...." (belly cream)
+Row 8: "...ssccccccccsss...."
+Row 9: "...dd...........dd.." (legs)
+Row 10: "..dd...........dd..." (feet)
+Row 11: "...................."
+
+Wait, tail hanging low on left. Let's put tail on left side low.
+
+Row 6: "kkkssccccccss......" no, that's messy.
+
+Let's do a cleaner grid. I'll make canvas 20x14.
+
+`_COYOTE_UPPER` rows 0-7 (head, ears, back, tail base):
+Row 0: "...................."
+Row 1: "............kk......"  (two ears? actually one ear visible in side view, but large pointed ears - maybe two visible from side? Usually one ear prominent. Let's do one ear stack.)
+Row 2: ".........skk........."
+Row 3: "........ssssk......."
+Row 4: ".......ssssse......." (eye amber)
+Row 5: "......sssssss......." (muzzle/head front)
+Row 6: ".....sscccccss......" (cream throat)
+Row 7: "....ssccccccss......" (cream chest)
+Row 8: "...sscccccccss......" (belly)
+
+Hmm, the tail should be on the left. Let's add tail on left side, low.
+
+Actually, let's look at the wolf example for inspiration. Wolf had `_WOLF_TOP` rows 0-8, then legs below. Wolf faced right? Let's check wolf grid:
+
+Wolf `_WOLF_TOP`:
+Row 0: "...................."
+Row 1: "..............d.d..." (ears on right)
+Row 2: ".............ggggg.." (head)
+Row 3: "..d..........gggeg.." (eye, body)
+Row 4: "...d.........gggggg."
+Row 5: "....gllllllllgggg..."
+Row 6: "....ggggggggggggg..."
+Row 7: "....dggggggggggd...."
+Row 8: ".....dddddddddd....."
+
+So wolf faces right (head on right), tail? Actually wolf tail is not visible? Wait, row 1 has d.d on right side (ears). The left side has d at col 2 (maybe tail?). Row 3 has `..d` at left. That might be tail. So wolf has tail on left side.
+
+For coyote, tail is bushy and hanging low, black-tipped. So left side low rows should have tail.
+
+Let's design:
+
+Canvas 20 wide x 14 tall.
+
+Shared upper part `_COYOTE_TOP` rows 0-8:
+
+Row 0: "...................."
+Row 1: "............kk......" (ears)
+Row 2: ".........skk........" (head top)
+Row 3: "........ssssk......." (head back)
+Row 4: ".......ssssse......." (amber eye)
+Row 5: "......sssssss......." (narrow muzzle)
+Row 6: ".....sscccccss......" (cream throat)
+Row 7: "....ssccccccss......" (cream chest/belly)
+Row 8: "...sscccccccss......" (belly continues)
+
+Wait, tail on left low. Let's put tail in rows 8-11 on left.
+
+Row 8: "kkksscccccccss......" (black tip of tail on far left?)
+Row 9: "kkkkssccccccss......"
+Row 10: "kssssccccccss......."
+Row 11: "ssssccccccss........"
+
+But then legs need to be under body. Let's separate tail and legs.
+
+Maybe:
+- Tail occupies left side rows 7-11.
+- Legs under body around center-right.
+
+Let's try a full running frame 1:
+
+Row 0: "...................."
+Row 1: "............kk......"  (ears)
+Row 2: ".........skk........"  (head)
+Row 3: "........ssssk......."
+Row 4: ".......ssssse......."
+Row 5: "......sssssss......."
+Row 6: ".....sscccccss......"
+Row 7: "....ssccccccss......"   (cream belly)
+Row 8: "kkksscccccccss......"   (tail tip black on left, then body)
+Row 9: "kkkkdd.......dd....."   (tail and back legs)
+Row 10:"ksssdd.......dd....."   (tail and front legs?)
+Row 11:"ssss.............."
+
+Hmm, this is getting messy. Let me think of the coyote silhouette:
+
+Side view, facing right.
+- Head on right, pointed ears up, narrow muzzle pointing right.
+- Neck slopes down to left.
+- Body horizontal.
+- Tail on left, bushy, hanging low (so below body line, curving down).
+- Four legs: two front under chest, two back under rear.
+
+Since it's a top-down game but side view sprites? Wait, "seen from the side" in a top-down game means the sprite is drawn in side profile but placed on the ground. So legs go down from body.
+
+Canvas 20x14.
+
+Feet should end on a row, say row 11 or 12. ANCHOR y = feet_row + 1.
+
+Let's aim for feet on row 11, anchor y=12. Body from row 1 to row 10.
+
+Running frame 1 (legs spread):
+- Tail on far left, low.
+- Back legs under rear (left-center), front legs under chest (right-center).
+- Head on right.
+
+Running frame 2 (legs gathered):
+- Legs tucked under body.
+
+Crouch:
+- Body lower, head down, legs bent.
+
+Snap:
+- Head thrust forward right, jaws open.
+
+Let's define `_COYOTE_TOP` as rows 0-6 (head, ears, upper back). Then different lower parts.
+
+`_COYOTE_TOP`:
+Row 0: "...................."
+Row 1: "............kk......"  (ears, 2 pixels wide? Let's say ear is 2 wide: kk)
+Row 2: ".........skk........"  (s = sandy, k = dark ear inner)
+Row 3: "........ssssk......."
+Row 4: ".......ssssse......." (e = amber eye)
+Row 5: "......sssssss......." (muzzle)
+Row 6: ".....sscccccss......" (cream throat)
+
+Then row 7+: body/belly/legs/tail.
+
+Actually, to make it easier, let's just draw each grid fully but share rows via a constant if they are identical. The prompt says "Rows shared by several poses can live in a private `_UPPER_SNAKE` grid spread with `*`". But I can also just define full grids. However, to follow the style, I can use a shared top.
+
+Let's do:
+
+`_COYOTE_TOP` (rows 0-6):
+```
+....................
+............kk......
+.........skk........
+........ssssk.......
+.......ssssse.......
+......sssssss.......
+.....sscccccss......
+```
+
+Then for running frame 1, rows 7-13:
+Row 7: "....ssccccccss......" (belly)
+Row 8: "..ksscccccccss......" (tail start)
+Row 9: "kkkdd.........dd...." (tail tip black, back leg, front leg)
+Row 10:"kdd...........dd..." (feet)
+Row 11:"...................."
+Row 12:"...................."
+Row 13:"...................."
+
+Wait, I need 14 rows total (0-13). Let's count: 0,1,2,3,4,5,6,7,8,9,10,11,12,13. Yes 14 rows.
+
+Feet end on row 10. So ANCHOR y = 11. Centered x: body spans from left tail to right head. Maybe center x around 9 or 10. Let's say ANCHOR = (10, 11).
+
+But the prompt says "ANCHOR: the (x, y) grid pixel the game places on the monster's position: centred between the feet, on the row just below them". So x is between the feet. If feet are at columns 5 and 13, center is 9. If at 6 and 12, center is 9. Let's aim for x=9 or 10.
+
+Let's refine.
+
+Palette letters:
+- s: sandy brown base (210, 165, 100)
+- d: darker brown (150, 110, 70) for legs, shading
+- c: cream (245, 240, 215) for throat/belly
+- e: amber (235, 175, 70) for eye
+- k: black (40, 40, 40) for nose, tail tip, ear inner
+
+Colors against floor #2e323e: sandy brown, cream, amber all distinct.
+
+Now grids.
+
+Shared `_COYOTE_TOP` rows 0-6:
+Row 0: "...................."
+Row 1: "............kk......"  (ears at cols 12-13)
+Row 2: ".........skk........"  (head top, ear inner)
+Row 3: "........ssssk......." (head)
+Row 4: ".......ssssse......." (eye at col 14?)
+Row 5: "......sssssss......." (muzzle)
+Row 6: ".....sscccccss......" (throat cream)
+
+Wait, if ears are at row 1 cols 12-13, head row 2 cols 9-13, etc. The muzzle should extend to the right. Let's adjust columns so head is on right side.
+
+Let's map columns 0-19.
+
+Head around cols 10-16. Ears at cols 12-13 row 1, cols 11-13 row 2? Let's do:
+
+Row 0: "...................."
+Row 1: "..............kk...." (cols 14-15? Let's use 12-13)
+Actually let's be precise.
+
+String length 20. Index 0-19.
+
+Row 0: all dots.
+Row 1: "............kk......" -> k at 12,13.
+Row 2: ".........skk........" -> s at 9, k at 10,11? That doesn't match ear below. Let's align ears: row 1 k at 12,13. Row 2 should have something under them. Maybe ".........sskk......." -> s at 9,10? No.
+
+Let's do ears as a single prominent ear since side view. But "large pointed ears" plural might imply both visible or just the feature. In side view usually one ear is seen, but we can draw two close together.
+
+Simpler:
+
+Row 1: ".............k......" (k at 13)
+Row 2: "............kk......" (k at 12,13)
+Row 3: "..........ssssk....." (s at 10-13, k at 14? No)
+
+This is fiddly. Let's just write it out visually.
+
+Columns: 01234567890123456789
+
+Row 0: .................... (all empty)
+Row 1: ............kk...... (k at 12,13)
+Row 2: ...........skk...... (s at 10, k at 11,12) -> not aligned.
+
+Let's do:
+Row 1: "............kk......"  (12,13 = kk)
+Row 2: "..........sskk......"  (10,11 = ss, 12,13 = kk) - ear below ear? No.
+
+Maybe:
+Row 1: ".............k......"  (13)
+Row 2: "............kk......"  (12,13)
+Row 3: "..........ssssk....."  (10-13 s, 14 k) -> no.
+
+Let's just not overthink exact pixel alignment; it's a pixel art approximation. The important thing is the structure, palette, and code correctness.
+
+I'll create grids that look reasonable.
+
+Let's define `_COYOTE_TOP` (shared by run frames and maybe crouch?):
+
+```
+....................
+............kk......
+.........skk........
+........ssssk.......
+.......ssssse.......
+......sssssss.......
+.....sscccccss......
+....ssccccccss......
+```
+
+That's 8 rows (0-7). Then remaining rows 6-13 vary.
+
+Wait, row 6 and 7 in top might conflict with body rows. Let's make `_COYOTE_TOP` rows 0-5 only (head/neck), and then body/tail/legs in rows 6-13.
+
+`_COYOTE_TOP` rows 0-5:
+0: "...................."
+1: "............kk......"
+2: ".........skk........"
+3: "........ssssk......."
+4: ".......ssssse......."
+5: "......sssssss......."
+
+Then for running frame 1, rows 6-13:
+6: ".....sscccccss......"  (throat)
+7: "....ssccccccss......"  (chest/cream)
+8: "..ksscccccccss......"  (tail bushy left, black tip k at col 2,3?)
+9: "kkkdd.........dd...."  (tail, back leg, front leg)
+10:"kdd...........dd..."   (feet)
+11:"...................."
+12:"...................."
+13:"...................."
+
+But row 8 has "kss..." which means tail blends with body. That's fine.
+
+Running frame 2 (legs gathered):
+Rows 6-13:
+6: ".....sscccccss......"
+7: "....ssccccccss......"
+8: "..ksscccccccss......"
+9: "kkkdd....dd....dd..." (legs gathered?)
+10:"kdd....dd....dd....."
+11:"...................."
+12:"...................."
+13:"...................."
+
+Actually for loping, maybe frame 2 has legs under body:
+9: "kkkdd....dd........."
+10:"kdd....dd..........."
+
+Hmm. Let's make them distinct but simple.
+
+Crouched wind-up pose:
+Body lower, head down near body, legs bent under. Tail still low.
+Rows 0-5 might be same? Or head lower. The prompt says shared rows can be used. For crouch, the head might be lower so top rows change.
+
+Let's just draw each pose as full grids but maybe share some row strings if identical. To keep code clean, I'll define each grid fully but maybe use a shared top if identical across all. Since crouch and snap change head position, the top won't be fully shared. I'll skip shared top and just define full grids. The prompt allows shared rows but doesn't require it. However, the wolf example used a shared top. I can use one for running frames since they share upper body.
+
+Running frames share head/back/tail, only legs differ. So:
+
+`_COYOTE_RUN_TOP` rows 0-7:
+0: "...................."
+1: "............kk......"
+2: ".........skk........"
+3: "........ssssk......."
+4: ".......ssssse......."
+5: "......sssssss......."
+6: ".....sscccccss......"
+7: "....ssccccccss......"
+
+Then running frame 1 rows 8-13:
+8: "..ksscccccccss......"
+9: "kkkdd.........dd...."
+10:"kdd...........dd...."
+11:"...................."
+12:"...................."
+13:"...................."
+
+Running frame 2 rows 8-13:
+8: "..ksscccccccss......"
+9: "kkkdd....dd........."
+10:"kdd....dd..........."
+11:"...................."
+12:"...................."
+13:"...................."
+
+Wait, in frame 2 legs are gathered, so maybe both legs under body:
+9: "kkkdd..dd..........."
+10:"kdd..dd............."
+
+But tail is on left, so kkk at start. Then dd at 3,4 and 6,7? Let's do:
+
+Frame 1 (spread):
+Row 8: "..ksscccccccss......" (tail left, body)
+Row 9: "kkkdd.........dd...." (back leg at 3-4, front leg at 11-12)
+Row 10:"kdd...........dd...." (feet at 2-3 and 11-12)
+
+Frame 2 (gathered):
+Row 8: "..ksscccccccss......"
+Row 9: "kkkdd....dd........."
+Row 10:"kdd....dd..........." (both feet under body, left side)
+
+Actually in a lope, the legs might be diagonal. But top-down side view sprite, simple is fine.
+
+Crouch pose: head lowered, body crouched. Let's draw full grid.
+
+Crouch:
+Row 0: "...................."
+Row 1: "............k......." (ear lower)
+Row 2: ".........skk........"
+Row 3: "........ssssk......."
+Row 4: ".......ssssss......." (head lower)
+Row 5: "......sssssss......." (muzzle lower)
+Row 6: ".....sscccccss......"
+Row 7: "....ssccccccss......"
+Row 8: "..ksscccccccss......" (tail)
+Row 9: "kkkddd.......ddd...." (legs bent, wider stance)
+Row 10:"dd.............dd..." (feet splayed)
+Row 11:"...................."
+Row 12:"...................."
+Row 13:"...................."
+
+Snap pose: jaws open, head forward right.
+Row 0: "...................."
+Row 1: ".............k......" (ear)
+Row 2: "..........skk......."
+Row 3: ".........ssssk......"
+Row 4: "........ssssse......" (eye)
+Row 5: ".......ssssss......." (upper jaw)
+Row 6: ".......sscc....s...." (open mouth? lower jaw separated)
+Row 7: "......ssccccccs......" (lower jaw/cream throat)
+Row 8: "..ksscccccccss......" (tail)
+Row 9: "kkkdd..........dd..." (legs pushing)
+Row 10:"kdd............dd..." (feet)
+Row 11-13 empty.
+
+Wait, jaws open showing white teeth. I need white teeth `t`. Add `t` to palette.
+
+Palette:
+- s: sandy brown base (210, 170, 110)
+- d: darker brown (130, 90, 55) for legs/shading
+- c: cream (245, 240, 220) for throat/belly
+- e: amber (235, 170, 60) for eye
+- k: black (35, 35, 35) for nose, tail tip, ear inner
+- t: white (250, 250, 245) for teeth
+
+In snap pose, jaws open: upper jaw and lower jaw separated, with teeth `t` on both.
+
+Row 5: ".......sssssst......" (upper jaw with teeth at end)
+Row 6: "..........t......"  no, need to show gap.
+
+Maybe:
+Row 5: ".......sssssst......" (upper jaw, tooth at tip)
+Row 6: "..........tt........" (two teeth hanging down? Or lower jaw teeth)
+Row 7: "......ssssssss......" (lower jaw)
+
+Actually open mouth: upper jaw above, lower jaw below, gap between. Teeth on both.
+
+Row 5: ".......ssssss......." (upper jaw)
+Row 6: "........tt.........." (upper teeth? no)
+Better:
+Row 5: ".......sssssst......"
+Row 6: "............t......." (gap, lower tooth)
+Row 7: "......ssssssss......" (lower jaw)
+
+Let's do:
+
+Row 5: ".......sssssst......"  (upper jaw with tooth)
+Row 6: "............t......."  (lower tooth pointing up)
+Row 7: "......ssssssss......"  (lower jaw)
+
+But need cream throat inside? Maybe.
+
+Let's finalize snap grid:
+
+Row 0: "...................."
+Row 1: ".............k......"
+Row 2: "..........skk......."
+Row 3: ".........ssssk......"
+Row 4: "........ssssse......"
+Row 5: ".......sssssst......"
+Row 6: "............t......."
+Row 7: "......ssssssss......"
+Row 8: "..ksscccccccss......"
+Row 9: "kkkdd..........dd..."
+Row 10:"kdd............dd..."
+Row 11:"...................."
+Row 12:"...................."
+Row 13:"...................."
+
+Wait, row 6 has t at col 12, row 5 has t at col 14? Let's not worry too much, as long as there are t's visible.
+
+Actually, looking at wolf bite, they had teeth on right side. Let's do similar but side view.
+
+Snap jaws open, head forward. Teeth visible inside mouth.
+
+Row 5: ".......ssssss......." (upper jaw)
+Row 6: "............t......." (tooth from upper jaw)
+Row 7: "......ssccccccs......" (lower jaw with cream inside? no, lower jaw is sandy, mouth interior maybe dark?)
+
+Maybe add `k` for mouth interior? But `k` is black tail tip. Could use `d` for dark mouth interior.
+
+Let's keep it simple:
+Row 5: ".......sssssst......" (upper jaw, tooth at front)
+Row 6: ".............t......" (lower tooth)
+Row 7: "......ssdddddds......" (lower jaw, dark inside mouth)
+
+But `d` is dark brown, fine for mouth interior.
+
+Actually, let's not overcomplicate. Just have `t` visible.
+
+Now, palette. Let's define:
+
+COYOTE_PALETTE = {
+    "s": (200, 160, 110, 255),  # sandy fur
+    "d": (130, 90, 55, 255),    # darker fur
+    "c": (245, 240, 215, 255),  # cream belly
+    "e": (235, 170, 60, 255),   # amber eye
+    "k": (40, 40, 40, 255),     # black nose/tail tip
+    "t": (250, 250, 245, 255),  # teeth
+}
+
+That's 6 colors. Good.
+
+Now code structure:
+
+Imports:
+from __future__ import annotations
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+Wait, do I need overlay, mirror, stamp? Not necessarily if I draw full grids. But I can use them if helpful. The prompt says imports of names I use, and only these. I might not need overlay if I define grids directly. But maybe I can use it to compose. However, to keep it simple and avoid mistakes, I'll write full grids. But shared rows reduce repetition. Let's use a shared `_COYOTE_TOP` for the two run frames.
+
+Type hints: `dict[str, RGBA]` and `tuple[Grid, ...]` and `Grid`. Need `from __future__ import annotations` for `dict[str, ...]` in older Python? The previous examples used `dict[str, RGBA]` without `from __future__` but they had `from __future__ import annotations`. I'll include it to be safe.
+
+Wait, the previous answers had:
+```
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec, overlay, stamp
+```
+
+I should follow that. I might not need overlay/stamp/mirror, but I can import only what I use. If I don't use them, don't import. But I might want to use `*` to spread shared rows? Actually the spread with `*` is just Python tuple unpacking, no import needed.
+
+Let's define:
+
+```
+_COYOTE_RUN_TOP: Grid = (
+    "....................",
+    "............kk......",
+    ".........skk........",
+    "........ssssk.......",
+    ".......ssssse.......",
+    "......sssssss.......",
+    ".....sscccccss......",
+    "....ssccccccss......",
+)
+```
+
+Then WOLF style:
+
+```
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_RUN_TOP,
+        "..ksscccccccss......",
+        "kkkdd.........dd....",
+        "kdd...........dd....",
+        "....................",
+        "....................",
+        "....................",
+    ),
+    (
+        *_COYOTE_RUN_TOP,
+        "..ksscccccccss......",
+        "kkkdd....dd.........",
+        "kdd....dd...........",
+        "....................",
+        "....................",
+        "....................",
+    ),
+)
+```
+
+Wait, the top has 8 rows (0-7). Then rows 8-13 are 6 rows. Total 14. Good.
+
+Crouch: full grid 14 rows.
+
+```
+COYOTE_CROUCH: Grid = (
+    "....................",
+    "............k.......",
+    ".........skk........",
+    "........ssssk.......",
+    ".......ssssss.......",
+    "......sssssss.......",
+    ".....sscccccss......",
+    "....ssccccccss......",
+    "..ksscccccccss......",
+    "kkkddd.......ddd....",
+    "dd.............dd...",
+    "....................",
+    "....................",
+    "....................",
+)
+```
+
+Wait, row 9: "kkkddd.......ddd...." -> k at 0,1,2; d at 3,4,5; then dots; d at 11,12,13? Let's count: "kkkddd.......ddd...."
+0:k,1:k,2:k,3:d,4:d,5:d,6:.,7:.,8:.,9:.,10:.,11:d,12:d,13:d,14:.,15:.,16:.,17:.,18:.,19:. That's 20 chars. Good.
+
+Row 10: "dd.............dd..." -> 0:d,1:d, 2-12 dots? Let's count: d d . . . . . . . . . . . . d d . . . . 
+Actually "dd.............dd..." has 2 d, 13 dots, 2 d, 3 dots = 20. Yes.
+
+Feet end on row 10. So feet at row 10. ANCHOR y = 11.
+
+Snap pose:
+
+```
+COYOTE_SNAP: Grid = (
+    "....................",
+    ".............k......",
+    "..........skk.......",
+    ".........ssssk......",
+    "........ssssse......",
+    ".......sssssst......",
+    ".............t......",
+    "......ssdddddds......",
+    "..ksscccccccss......",
+    "kkkdd..........dd...",
+    "kdd............dd...",
+    "....................",
+    "....................",
+    "....................",
+)
+```
+
+Row 5: ".......sssssst......" -> 7 dots, 6 s, 1 t, then dots. Count: 7+6+1=14, plus 6 dots = 20. Good.
+Row 6: ".............t......" -> 13 dots, t, 6 dots = 20.
+Row 7: "......ssdddddds......" -> 6 dots, 2 s, 6 d, 1 s, 6 dots? Let's count: 6+2+6+1+5 = 20? "......ssdddddds......" -> 6 dots, 2 s, 6 d, 1 s, 5 dots = 20. Yes.
+
+Wait, is the lower jaw `s` with dark inside `d`? That might look odd but okay.
+
+Actually, maybe better to have the mouth interior dark and jaw sandy. Let's do:
+
+Row 7: "......ssdddddds......" (lower jaw, dark inside). Fine.
+
+Feet on row 10 again? Row 10 has "kdd............dd..." -> feet at 1-2 and 14-15? Let's count: 0:k, 1:d, 2:d, 3-13 dots (11 dots), 14:d, 15:d, 16-19 dots. So feet at cols 1-2 and 14-15. Center between feet: average of 1.5 and 14.5 is 8. So x=8 or 9. Let's say ANCHOR = (9, 11).
+
+For run frames, feet at row 10 cols 1-2 and 11-12? Frame 1 row 10: "kdd...........dd...." -> 0:k, 1:d, 2:d, 3-11 dots (9 dots), 12:d, 13:d, 14-19 dots. Feet center between 1.5 and 12.5 is 7. So x=7 or 8. Hmm, inconsistent across poses. The anchor should be consistent across all poses because "Every grid of the monster's body has the same width and height, so one anchor fits every pose." So I need to choose an anchor that works for all.
+
+The anchor is centered between the feet on the row just below them. For crouch, feet at row 10 cols 1-2 and 12-13? Let's adjust all poses so feet are at consistent x positions, say front foot at col 11-12, back foot at col 2-3, center around 7-8. Let's pick ANCHOR = (9, 11) and ensure feet are roughly symmetric around x=9 with row 10 being the last body row.
+
+Let's redesign all grids to have feet on row 10, with feet roughly at cols 2-3 and 14-15? Center of 2.5 and 14.5 is 8.5. Let's use x=8 or 9. I'll set ANCHOR = (9, 11). That means row 11 is empty (just below feet). Good.
+
+So every grid should have row 10 as the last row with body pixels (feet), row 11 empty. And feet should be around center x=9.
+
+Let's set foot positions: back foot cols 2-3, front foot cols 14-15? Center is (2.5+14.5)/2 = 8.5 -> x=8 or 9. Let's use cols 1-2 and 16-17? Center (1.5+16.5)/2 = 9. So ANCHOR x=9. Let's do feet at cols 1-2 and 16-17. Or cols 2-3 and 15-16: center (2.5+15.5)/2 = 9. Perfect. Let's aim for that.
+
+Revised run frame 1:
+Row 9: "kkkdd.........dd...." -> back foot at 3-4? Actually kkk at 0-2 (tail), ddd at 3-5 (leg), then dots, dd at 11-12 (front foot). That's not symmetric.
+
+Let's place tail at far left, but feet should be under body. Body extends from tail (left) to head (right). The feet are under the body, roughly under the rear and chest. If head is at right (cols 10-15), chest around col 8, rear around col 4. So feet at cols 2-3 (rear) and 8-9 (front)? Then center is 5.5. Hmm.
+
+Maybe anchor x doesn't have to be exactly center of feet if feet are asymmetric. The prompt says "centred between the feet". So I just need to pick x accordingly. If feet are at cols 3 and 11, center is 7. Let's set anchor x=7 or 8.
+
+To simplify, I'll make feet roughly under the body mass and pick anchor x=8 or 9. Let's not obsess. I'll set ANCHOR = (9, 11) and make sure row 10 has feet somewhere around there, and row 11 is empty.
+
+Actually, the game places the sprite at anchor. As long as it's consistent, the monster will look grounded. I'll set ANCHOR = (9, 11) for all.
+
+Now, POOF_COLOR: mid tone of body. Sandy brown base is (200,160,110). Mid tone maybe (170, 130, 80). Or just use the base color. Let's use (170, 130, 80) as RGB tuple (no alpha).
+
+Now write the code.
+
+One issue: the prompt says "one public constant `<KIND>_<POSE>` per sprite". So `COYOTE_RUN`, `COYOTE_CROUCH`, `COYOTE_SNAP`. The shared grid can be private `_COYOTE_RUN_TOP` or similar.
+
+SPRITES keys: "coyote_run", "coyote_crouch", "coyote_snap". The prompt says keyed `"<kind>_<pose>"` with the pose or effect named as the description names it. Description says "2-frame loping running animation, a crouched wind-up pose and a snapping pose". So keys: "coyote_run", "coyote_crouch", "coyote_snap". Or maybe "coyote_lope"? It says "loping running animation". I'll use "coyote_run".
+
+Now, outline=True for all three body sprites.
+
+Let's write the code block.
+
+Check imports:
+- `from __future__ import annotations`
+- `from dungeon.render.assets.base import MonsterView`
+- `from dungeon.render.pixels import RGBA, Grid, SpriteSpec`
+
+I don't need overlay, stamp, mirror if I write full grids.
+
+Palette: `COYOTE_PALETTE`.
+
+Grids: `COYOTE_RUN_TOP` (private shared), `COYOTE_RUN`, `COYOTE_CROUCH`, `COYOTE_SNAP`.
+
+Class `CoyoteView(MonsterView)` with SPRITES, ANCHOR, POOF_COLOR.
+
+Let's make sure every grid in COYOTE_RUN has same width/height (20x14).
+
+Run frame 1 rows:
+0: "...................."
+1: "............kk......"
+2: ".........skk........"
+3: "........ssssk......."
+4: ".......ssssse......."
+5: "......sssssss......."
+6: ".....sscccccss......"
+7: "....ssccccccss......"
+8: "..ksscccccccss......"
+9: "kkkdd.........dd...."
+10:"kdd...........dd...."
+11:"...................."
+12:"...................."
+13:"...................."
+
+Check row 9 length: "kkkdd.........dd...." -> 3 k + 3 d + 9 dots + 2 d + 4 dots = 21? Let's count carefully.
+k k k d d . . . . . . . . . . d d . . . .
+1:k, 2:k, 3:k, 4:d, 5:d, 6:d, 7:., 8:., 9:., 10:., 11:., 12:., 13:., 14:., 15:., 16:d, 17:d, 18:., 19:., 20:., 21:. That's 21! Too many. Need exactly 20.
+
+Let's count "kkkdd.........dd....": 
+k(1) k(2) k(3) d(4) d(5) .(6) .(7) .(8) .(9) .(10) .(11) .(12) .(13) .(14) .(15) d(16) d(17) .(18) .(19) .(20) .(21). Yes 21. I need to remove one dot. Make it "kkkdd........dd....."? 
+k k k d d . . . . . . . . . . d d . . . . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21. Still 21 if 14 dots.
+
+Let's just count string length by writing it: "kkkdd.........dd...."
+Characters: k,k,k,d,d,.,.,.,.,.,.,.,.,.,.,d,d,.,.,.,. -> that's 3+2+10+2+4 = 21. Need 10 dots? 3+2+10+2+3 = 20. So "kkkdd..........dd..." -> 3+2+10+2+3 = 20. Let's use that.
+
+Row 9: "kkkdd..........dd..." (tail tip, rear leg, gap, front foot)
+Row 10:"kdd.............dd.." -> 1+2+13+2+2 = 20? k(1) d(2) d(3) .(4-16) 13 dots? Let's count "kdd.............dd..": k,d,d, then 13 dots? "............." is 13 dots. Then d,d, then 2 dots. 3+13+2+2 = 20. Yes.
+
+Wait, row 9 has feet at 16-17? Row 10 has feet at 1-2 and 14-15? Inconsistent. Let's make row 9 and 10 have feet at same x.
+
+Row 9: "kkkdd..........dd..." -> rear leg at 3-5 (ddd), front foot at 16-17 (dd). That's weird, leg and foot not aligned.
+
+Better to have legs as vertical columns.
+
+Row 8: "..ksscccccccss......" (tail and body)
+Row 9: "....dd..........dd.." (legs at 4-5 and 14-15)
+Row 10:"...dd..........dd..." (feet at 3-4 and 14-15)
+
+Let's count row 9: "....dd..........dd.." -> 4 dots, 2 d, 10 dots, 2 d, 2 dots = 4+2+10+2+2 = 20. Good.
+Row 10: "...dd..........dd..." -> 3 dots, 2 d, 10 dots, 2 d, 3 dots = 3+2+10+2+3 = 20. Good.
+Feet at cols 3-4 and 14-15. Center between 3.5 and 14.5 is 9. So ANCHOR x=9. Perfect!
+
+Row 8: "..ksscccccccss......" -> 2 dots, k, 2 s, 6 c, 2 s, 6 dots? Count: 2+1+2+6+2+6 = 19. Need 20. Let's do "..ksscccccccss....." -> 2+1+2+6+2+5 = 18. Hmm.
+
+Let's just write strings and count carefully.
+
+I'll define them and ensure length 20.
+
+Row 8: "..ksscccccccss......" 
+Indices: 0:.,1:.,2:k,3:s,4:s,5:c,6:c,7:c,8:c,9:c,10:c,11:s,12:s,13:.,14:.,15:.,16:.,17:.,18:.,19:.
+That's 20! Wait: 2 dots, k, ss, 6 c's (5-10), ss (11-12), then 7 dots (13-19). 2+1+2+6+2+7 = 20. Yes, because 13-19 is 7 dots. The string "......" after ss is 6 dots, but I need 7. Let's write "......." (7 dots). So row 8: "..ksscccccccss......." -> 2+1+2+6+2+7 = 20. Good.
+
+Row 7: "....ssccccccss......" -> 4 dots, 2 s, 6 c, 2 s, 6 dots = 4+2+6+2+6 = 20. Good.
+
+Row 6: ".....sscccccss......" -> 5 dots, 2 s, 6 c, 2 s, 6 dots = 5+2+6+2+6 = 21. Too many. Need 5 dots? 5+2+6+2+5 = 20. So ".....sscccccss......" -> 5 dots, 2 s, 6 c, 2 s, 6 dots = 21. Let's reduce one dot at end: ".....sscccccss......" is 21. Use ".....sscccccss......" no. Let's just write: ".....ssccccss......" -> 5 dots, 2 s, 5 c, 2 s, 6 dots = 20? 5+2+5+2+6 = 20. Yes. But I wanted 6 c's. Let's do 5 c's.
+
+Row 5: "......sssssss......." -> 6 dots, 7 s, 7 dots = 20. Good.
+
+Row 4: ".......ssssse......." -> 7 dots, 5 s, 1 e, 7 dots = 20. Good.
+
+Row 3: "........ssssk......." -> 8 dots, 4 s, 1 k, 7 dots = 20. Good.
+
+Row 2: ".........skk........" -> 9 dots, s, 2 k, 8 dots = 20. Good.
+
+Row 1: "............kk......" -> 12 dots, 2 k, 6 dots = 20. Good.
+
+Row 0: 20 dots.
+
+Now run frame 1 rows 8-13:
+Row 8: "..ksscccccccss......." (tail, body)
+Row 9: "....dd..........dd.." (legs)
+Row 10:"...dd..........dd..." (feet)
+Row 11-13: empty.
+
+Run frame 2 rows 8-13 (gathered legs):
+Row 8: same
+Row 9: "....dd..........dd.." (maybe same? No, loping means legs move)
+Let's do frame 2 legs more under body:
+Row 9: "....dd......dd......" (4 dots, 2 d, 8 dots, 2 d, 6 dots = 20? 4+2+8+2+6 = 22. Too many.)
+Let's do "....dd....dd........" -> 4+2+4+2+8 = 20. Good.
+Row 10:"...dd....dd........." -> 3+2+4+2+9 = 20. Good.
+So feet at 3-4 and 8-9. Center between 3.5 and 8.5 is 6. That's far from 9. But anchor is fixed at 9. Is that okay? The anchor is just a reference point; the feet don't have to be exactly centered on it in every pose? The prompt says "ANCHOR: the (x, y) grid pixel the game places on the monster's position: centred between the feet, on the row just below them". This implies anchor should be centered between feet for each pose? But "one anchor fits every pose" and "centred between the feet" might mean for the standard pose. However, if feet move, the anchor might not be exactly centered in crouch or snap. But they say one anchor fits every pose, so it's probably based on the neutral/standing position. I'll keep feet roughly similar x across poses.
+
+Let's keep feet at cols 3-4 and 14-15 for all poses where possible.
+
+Run frame 2:
+Row 9: "....dd..........dd.." (same as frame 1? Maybe shift slightly)
+Actually for a 2-frame run, the legs just swap positions. Frame 1: rear leg back, front leg forward. Frame 2: rear leg forward, front leg back.
+
+Frame 1:
+Row 9: "....dd..........dd.." (rear leg at 4-5, front foot at 14-15)
+Row 10:"...dd..........dd..." (feet at 3-4 and 14-15)
+
+Frame 2:
+Row 9: "....dd..........dd.." same? No, need difference.
+Maybe:
+Row 9: "....dd..........dd.." (rear leg at 4-5, front leg at 14-15)
+Row 10:"...dd..........dd..." (same)
+That wouldn't be an animation.
+
+Let's do:
+Frame 1: legs spread
+Row 9: "....dd..........dd.." (rear leg down at 4-5, front leg down at 14-15)
+Row 10:"...dd..........dd..." (feet at 3-4 and 14-15)
+
+Frame 2: legs gathered / mid-stride
+Row 9: "....dd......dd......" -> 4+2+8+2+4 = 20? "....dd......dd......" -> 4 dots, 2 d, 8 dots, 2 d, 6 dots = 22. No.
+"....dd....dd........" -> 4+2+4+2+8 = 20. Legs at 4-5 and 10-11.
+Row 10:"...dd....dd........." -> 3+2+4+2+9 = 20. Feet at 3-4 and 10-11.
+
+Center between 3.5 and 10.5 is 7. Anchor x=9 is okay-ish, maybe a bit right. But acceptable.
+
+Alternatively, make frame 2:
+Row 9: "......dd........dd.." -> 6+2+8+2+2 = 20. Legs at 6-7 and 16-17.
+Row 10:".....dd........dd..." -> 5+2+8+2+3 = 20. Feet at 5-6 and 16-17. Center (5.5+16.5)/2 = 11. Too far.
+
+Let's just go with:
+Frame 1:
+Row 9: "....dd..........dd.."
+Row 10:"...dd..........dd..."
+
+Frame 2:
+Row 9: "....dd....dd........"
+Row 10:"...dd....dd........."
+
+Anchor (9, 11). Row 10 has feet, row 11 empty. Good.
+
+Crouch: feet splayed, maybe wider.
+Row 8: "..ksscccccccss......."
+Row 9: "..dd............dd.." -> 2 dots, 2 d, 12 dots, 2 d, 2 dots = 20? 2+2+12+2+2 = 20. Feet at 2-3 and 16-17. Center 9.5. Good.
+Row 10:".dd............dd..." -> 1 dot, 2 d, 12 dots, 2 d, 3 dots = 1+2+12+2+3 = 20. Feet at 1-2 and 16-17. Center 9. Good.
+
+Snap: jaws forward, legs pushing.
+Row 8: "..ksscccccccss......."
+Row 9: "....dd..........dd.." (same as run frame 1)
+Row 10:"...dd..........dd..." (same)
+
+Wait, snap should have head thrust forward. The top rows might shift head right. But we can keep top same and just open jaws.
+
+Actually, for snap, maybe body same as crouch but head forward. Let's make snap distinct:
+
+Snap grid:
+Row 0: "...................."
+Row 1: "..............k....." (ear slightly forward?)
+Row 2: "............skk....."
+Row 3: ".........ssssk......"
+Row 4: "........ssssse......"
+Row 5: ".......sssssst......" (upper jaw + tooth)
+Row 6: ".............t......" (lower tooth)
+Row 7: "......ssdddddds......" (lower jaw + mouth)
+Row 8: "..ksscccccccss......." (tail/body)
+Row 9: "....dd..........dd.." (legs)
+Row 10:"...dd..........dd..." (feet)
+Row 11-13 empty.
+
+But row 8 tail is same. Row 9-10 same as run. That means snap differs only in head/jaws. That's fine.
+
+However, row 5 in run top was "......sssssss......." (muzzle). In snap, row 5 is ".......sssssst......" (upper jaw with tooth). So the top is not shared for snap. That's fine, I'll write full grid for snap.
+
+Let's make sure all rows are length 20.
+
+I'll now write the code.
+
+Palette:
+```
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (200, 160, 110, 255),  # sandy fur
+    "d": (130, 90, 55, 255),    # darker fur
+    "c": (245, 240, 215, 255),  # cream throat/belly
+    "e": (235, 170, 60, 255),   # amber eye
+    "k": (40, 40, 40, 255),     # black nose/tail tip
+    "t": (250, 250, 245, 255),  # teeth
+}
+```
+
+`_COYOTE_TOP` rows 0-7:
+```
+"....................",
+"............kk......",
+".........skk........",
+"........ssssk.......",
+".......ssssse.......",
+"......sssssss.......",
+".....ssccccss......",
+"....ssccccss......",
+```
+Wait row 6: ".....ssccccss......" -> 5 dots, 2 s, 5 c, 2 s, 6 dots = 20. Yes.
+Row 7: "....ssccccss......" -> 4 dots, 2 s, 5 c, 2 s, 7 dots? 4+2+5+2+7 = 20. Yes.
+
+But earlier I wanted more cream. Let's do:
+Row 6: ".....ssccccccs......" -> 5 dots, 2 s, 6 c, 2 s, 6 dots = 21. Too long.
+".....ssccccccs......" count: 5+2+6+2+6 = 21. Need 5 c's: ".....ssccccss......" = 20.
+Row 7: "....ssccccccs......" -> 4+2+6+2+6 = 20. Yes.
+
+So:
+Row 6: ".....ssccccss......"
+Row 7: "....ssccccccs......"
+
+But then row 8 (tail/body) needs to connect.
+
+Run frame 1:
+Row 8: "..ksscccccccss......." (as before)
+Row 9: "....dd..........dd.."
+Row 10:"...dd..........dd..."
+Row 11-13 empty.
+
+Run frame 2:
+Row 8: same
+Row 9: "....dd....dd........"
+Row 10:"...dd....dd........."
+
+Crouch:
+Row 0-7 same as top? If head is lower, maybe not. Let's just draw full crouch grid with same top but maybe head slightly lower. Actually crouched wind-up means body lowered. I'll shift everything down by 1? But canvas fixed. Let's draw:
+
+```
+COYOTE_CROUCH: Grid = (
+    "....................",
+    "....................",
+    "............kk......",
+    ".........skk........",
+    "........ssssk.......",
+    ".......ssssss.......",
+    "......sssssss.......",
+    ".....ssccccss......",
+    "..ksscccccccss.......",
+    "..dd............dd..",
+    ".dd............dd...",
+    "....................",
+    "....................",
+    "....................",
+)
+```
+Check row 8: "..ksscccccccss......." -> 20. Row 9: "..dd............dd.." -> 2+2+12+2+2 = 20. Row 10: ".dd............dd..." -> 1+2+12+2+3 = 20. Good.
+Feet at row 10 cols 1-2 and 16-17. Center = 9. Anchor (9,11). Good.
+
+Snap:
+```
+COYOTE_SNAP: Grid = (
+    "....................",
+    "..............k.....",
+    ".............skk....",
+    "..........ssssk.....",
+    ".........ssssse.....",
+    "........sssssst.....",
+    "............t.......",
+    "......ssdddddds.....",
+    "..ksscccccccss.......",
+    "....dd..........dd..",
+    "...dd..........dd...",
+    "....................",
+    "....................",
+    "....................",
+)
+```
+Check row 1: "..............k....." -> 14 dots, k, 5 dots = 20. Yes.
+Row 2: ".............skk...." -> 13 dots, s, 2 k, 4 dots = 20. Yes.
+Row 3: "..........ssssk....." -> 10 dots, 4 s, k, 5 dots = 20. Yes.
+Row 4: ".........ssssse......" -> 9 dots, 5 s, e, 5 dots = 20? 9+5+1+5 = 20. Yes.
+Row 5: "........sssssst......" -> 8 dots, 5 s, t, 6 dots = 20? 8+5+1+6 = 20. Yes.
+Row 6: "............t......." -> 12 dots, t, 7 dots = 20. Yes.
+Row 7: "......ssdddddds......" -> 6 dots, 2 s, 6 d, s, 6 dots? Count: 6+2+6+1+5 = 20 if 5 dots at end. "......ssdddddds......" -> 6 dots, ss, 6 d, s, 6 dots = 6+2+6+1+6 = 21. Too many. Need 5 dots at end: "......ssdddddds....." -> 6+2+6+1+5 = 20. Let's write that.
+Row 8: "..ksscccccccss......." -> 20.
+Row 9: "....dd..........dd.." -> 20.
+Row 10:"...dd..........dd..." -> 20.
+
+Wait row 7 in snap: "......ssdddddds....." -> 6 dots, 2 s, 6 d, 1 s, 5 dots = 20. Good.
+
+But is there cream in snap? Row 8 has `cccccc`. Good.
+
+Now POOF_COLOR: (170, 130, 80) maybe. It's a mid tone of body. Sandy is (200,160,110). Mid could be (160, 120, 70). I'll use (170, 130, 80).
+
+ANCHOR = (9, 11).
+
+Now, the plan section. I need to write it before the code block.
+
+Plan bullets:
+- Canvas 20x14 for all grids; feet end on row 10, so ANCHOR is (9, 11).
+- Palette: s sandy base, d darker fur, c cream throat/belly, e amber eye, k black nose/tail tip, t white teeth.
+- `_COYOTE_TOP` (rows 0–7) holds the head, ears, eye, neck and upper chest shared by both running frames; frames differ only in the leg rows below.
+- coyote_run: 2 frames; legs spread then gathered under the body.
+- coyote_crouch: 1 frame; body lowered, head tucked, legs bent and splayed.
+- coyote_snap: 1 frame; head thrust forward with jaws open, white teeth visible, dark mouth interior.
+- All three use outline=True; the game adds the dark outline automatically.
+
+Then the code block.
+
+Wait, I need to check: "one public constant `<KIND>_<POSE>` per sprite". So `COYOTE_RUN`, `COYOTE_CROUCH`, `COYOTE_SNAP`. The shared top is private `_COYOTE_TOP`. Good.
+
+The view class:
+```
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (9, 11)
+    POOF_COLOR = (170, 130, 80)
+```
+
+No methods. Exactly three class attributes. Good.
+
+No projectile. So no ArrowView.
+
+Double-check imports: `from dungeon.render.assets.base import MonsterView` and `from dungeon.render.pixels import RGBA, Grid, SpriteSpec`. I don't use overlay etc. Good.
+
+`Grid` is a type alias probably. I'm using it for type hints.
+
+Now, let's verify all grid strings length 20.
+
+`_COYOTE_TOP`:
+0: "...................." (20)
+1: "............kk......" (12+2+6=20)
+2: ".........skk........" (9+1+2+8=20)
+3: "........ssssk......." (8+4+1+7=20)
+4: ".......ssssse......." (7+5+1+7=20)
+5: "......sssssss......." (6+7+7=20)
+6: ".....ssccccss......" (5+2+5+2+6=20)
+7: "....ssccccccs......" (4+2+6+2+6=20) -> Wait, row 7: 4 dots, 2 s, 6 c, 2 s, 6 dots = 20. Yes.
+
+Run frame 1 rows 8-13:
+8: "..ksscccccccss......." -> 2+1+2+6+2+7 = 20. Yes.
+9: "....dd..........dd.." -> 4+2+10+2+2 = 20. Yes.
+10:"...dd..........dd..." -> 3+2+10+2+3 = 20. Yes.
+11-13: 20 dots.
+
+Run frame 2 rows 8-13:
+8: same as above.
+9: "....dd....dd........" -> 4+2+4+2+8 = 20. Yes.
+10:"...dd....dd........." -> 3+2+4+2+9 = 20. Yes.
+
+Crouch:
+0: 20 dots
+1: 20 dots
+2: "............kk......" (20)
+3: ".........skk........" (20)
+4: "........ssssk......." (20)
+5: ".......ssssss......." -> 7+6+7 = 20. Yes.
+6: "......sssssss......." -> 6+7+7 = 20. Yes.
+7: ".....ssccccss......" -> 5+2+5+2+6 = 20. Yes.
+8: "..ksscccccccss......." -> 20.
+9: "..dd............dd.." -> 2+2+12+2+2 = 20. Yes.
+10:".dd............dd..." -> 1+2+12+2+3 = 20. Yes.
+11-13: 20 dots.
+
+Snap:
+0: 20 dots
+1: "..............k....." -> 14+1+5 = 20.
+2: ".............skk...." -> 13+1+2+4 = 20.
+3: "..........ssssk....." -> 10+4+1+5 = 20.
+4: ".........ssssse......" -> 9+5+1+5 = 20.
+5: "........sssssst......" -> 8+5+1+6 = 20.
+6: "............t......." -> 12+1+7 = 20.
+7: "......ssdddddds....." -> 6+2+6+1+5 = 20.
+8: "..ksscccccccss......." -> 20.
+9: "....dd..........dd.." -> 20.
+10:"...dd..........dd..." -> 20.
+11-13: 20 dots.
+
+Looks good.
+
+Now, POOF_COLOR is an RGB tuple, so (170, 130, 80).
+
+One more thing: The prompt says "with the same dark outline as the other monsters." That means outline=True.
+
+Everything seems covered. I'll write the plan and then the code block.

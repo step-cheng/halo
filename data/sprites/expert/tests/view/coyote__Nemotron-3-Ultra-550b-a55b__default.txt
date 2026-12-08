@@ -1,0 +1,508 @@
+model: nvidia/Nemotron-3-Ultra-550b-a55b
+kind: coyote
+effort: default
+finish: stop
+tokens: 6437 (5355 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 24×14 for every grid. The coyote’s body runs about 20×10 (rows 0–9) with feet on row 10, so ANCHOR is (12, 11): centred under the body, one row below the feet.
+- Palette: s sandy-brown base fur, d darker brown for legs, ear tips and tail base, l cream throat and belly, e amber eyes, k black tail tip, t white teeth (snap only).
+- `_COYOTE_TOP` (8 rows: ears, head, narrow muzzle with eyes, neck, shoulders/cream, back with tail start, hindquarters, upper hind leg/tail) is shared by the two running frames.
+- `coyote_run`, 2 frames: same top, then 3 leg rows — frame A legs spread wide (loping), frame B legs gathered under the body — then 3 empty rows.
+- `coyote_crouch`, 1 frame: two empty rows at top, then `_COYOTE_TOP` shifted down, a single folded-leg row, then three empty rows.
+- `coyote_snap`, 1 frame: modified top 8 rows (muzzle thrust forward, jaws open with teeth), then 3 reaching/pushing leg rows, then three empty rows.
+- All poses use `outline=True`; no projectile.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (180, 160, 120, 255),  # sandy fur
+    "d": (120, 100, 70, 255),  # dark fur
+    "l": (230, 220, 190, 255),  # cream belly
+    "e": (255, 190, 80, 255),  # amber eye
+    "k": (30, 30, 30, 255),  # black tail tip
+    "t": (255, 255, 255, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "..........dddd........",
+    ".........ssssss.......",
+    "........sseess........",
+    ".......ssssssss.......",
+    "......ssssllllss......",
+    ".....ssssllllllss......k",
+    "...ssssllllllllss......k",
+    "..ssssllllllllss.....k..",
+)
+
+_EMPTY: Grid = ("........................",) * 3
+
+_RUN_LEGS_A: Grid = (
+    "....dd............dd..",
+    "...dd................dd.",
+    "..dd..................dd",
+)
+_RUN_LEGS_B: Grid = (
+    "......dd......dd......",
+    "......dd......dd......",
+    "......dd......dd......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (*_COYOTE_TOP, *_RUN_LEGS_A, *_EMPTY),
+    (*_COYOTE_TOP, *_RUN_LEGS_B, *_EMPTY),
+)
+
+COYOTE_CROUCH: Grid = (
+    "........................",
+    "........................",
+    *_COYOTE_TOP,
+    "........dddddddd........",
+    *_EMPTY,
+)
+
+_SNAP_TOP: Grid = (
+    "..........dddd........",
+    ".........ssssss.......",
+    "........sseesssttt......",
+    ".......ssssssssss......",
+    "......ssssllllss......",
+    ".....ssssllllllss......k",
+    "...ssssllllllllss......k",
+    "..ssssllllllllss.....k..",
+)
+_SNAP_LEGS: Grid = (
+    "...dd..................dd.",
+    "..dd....................dd",
+    ".dd......................d",
+)
+COYOTE_SNAP: Grid = (*_SNAP_TOP, *_SNAP_LEGS, *_EMPTY)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (12, 11)
+    POOF_COLOR = (180, 160, 120)
+```
+
+==================== REASONING ====================
+The user wants a coyote monster sprite. Let me analyze the requirements:
+
+1. Kind: `coyote`
+2. Look: lean sandy-brown coyote from side, a little longer than hero is tall (hero is ~14 tall, so coyote ~16-18 long)
+3. Features: cream throat/belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail hanging low
+4. Animations needed:
+   - 2-frame loping running animation
+   - crouched wind-up pose
+   - snapping pose with jaws open
+5. Dark outline (outline=True)
+6. No projectile mentioned
+
+Size: "a little longer than the hero is tall" - hero is 14 tall, so coyote body length ~16-18 pixels. Since it's side view and lean, canvas maybe 24x14 or 26x14? Let's think: wolf was 20x14 and "medium-sized". Coyote is "a little longer than hero is tall" so maybe 24 wide, 14 tall canvas.
+
+Palette:
+- s: sandy-brown base fur
+- d: darker brown for legs, ear tips, tail tip
+- l: lighter cream for throat/belly
+- e: amber eyes
+- t: white teeth (for snapping pose)
+- k: black tail tip
+
+Shared parts: upper body (head, neck, back, tail) shared across poses, legs differ.
+
+Let me design the grids.
+
+Canvas: 24x14 (width x height). Feet on row 11? Let's see: wolf had feet on row 11 of 14 (0-indexed rows 0-13). Coyote is leaner, legs longer maybe. Let's put feet on row 12, so ANCHOR at (12, 13) or centered. Wolf anchor was (10,12) for 20 wide. For 24 wide, center is 12. Feet row 12, anchor row 13.
+
+Shared top: rows 0-7 maybe. Then legs rows 8-12.
+
+Let me draft _COYOTE_TOP (rows 0-7, 8 rows):
+Row 0: ears
+Row 1: head top
+Row 2: muzzle, eye
+Row 3: neck, back start
+Row 4: back, cream belly start
+Row 5: body, tail
+Row 6: hindquarters, tail hanging
+Row 7: upper legs
+
+Then running frames: legs extended forward/back.
+Crouch: body lower, legs bent.
+Snap: head forward, jaws open, teeth.
+
+Tail: bushy, black-tipped, hanging low. So tail extends down from back.
+
+Let me write the grids.
+
+First, palette:
+s: sandy brown (180, 160, 120)
+d: darker brown (120, 100, 70)
+l: cream (230, 220, 190)
+e: amber (255, 190, 80)
+t: white teeth (255, 255, 255)
+k: black tail tip (30, 30, 30)
+
+Canvas 24x14.
+
+_COYOTE_TOP (8 rows):
+Row0: "..........dddd........" ears pointed, dark tips? Actually large pointed ears, maybe dark edges. Let's do ears at top.
+Row1: ".........sssssss......" head
+Row2: "........sseess........" muzzle narrow, eyes amber
+Row3: ".......ssssssss......." neck
+Row4: "......ssssllllss......" back and cream throat
+Row5: ".....ssssllllllss....." body
+Row6: "...ssssllllllllss...kk" hindquarters, tail hanging with black tip
+Row7: "..ssssllllllllss..kk.." upper legs, tail continuing
+
+Wait, tail hanging low: should extend down further. Maybe tail goes into leg rows.
+
+Better: top 7 rows (0-6), then leg rows 7-12 (6 rows). Total 13 rows, row 13 empty? Canvas 14 rows (0-13). Feet on row 12.
+
+Let me do 7 rows top, 6 rows legs, 1 row feet.
+
+_COYOTE_TOP (7 rows, indices 0-6):
+0: "..........dddd........"  (ears)
+1: ".........sssssss......"  (head top)
+2: "........sseess........"  (muzzle, eyes)
+3: ".......ssssssss......."  (neck)
+4: "......ssssllllss......"  (shoulders, cream throat)
+5: ".....ssssllllllss...k."  (back, tail start, black tip)
+6: "...ssssllllllllss..k.."  (hindquarters, tail)
+
+Then leg rows vary.
+
+Running frame 1: legs spread (loping gait - coyotes lope, so one frame extended, one gathered)
+Frame A: front legs forward, back legs back.
+Frame B: legs under body.
+
+Crouch: body lowered, legs bent.
+
+Snap: head thrust forward, jaws open.
+
+Let me construct.
+
+First, define _COYOTE_TOP as tuple of strings length 24.
+
+Then running frames: each frame = _COYOTE_TOP + leg rows (6 rows) + foot row (1 row) = 14 rows.
+
+Actually wolf had 14 rows total: _WOLF_TOP 9 rows, then 3 leg rows, then 2 empty? Wolf canvas 14 rows: _WOLF_TOP 9 rows (0-8), then 3 leg rows (9-11), then 2 empty (12-13). Anchor at row 12 (below feet at row 11).
+
+For coyote, let's do similar: top 8 rows, leg rows 3-4, then empty.
+
+But coyote longer, so maybe top 8 rows, legs 4 rows, feet row 12, empty row 13.
+
+Let's do 14 rows total (0-13). Feet end row 12. Anchor (12, 13).
+
+Top shared: 8 rows (0-7).
+Leg rows: 4 rows (8-11).
+Feet row: row 12 (just feet marks).
+Row 13: empty.
+
+But wolf had feet integrated in leg rows. Let's follow wolf pattern: leg rows include feet.
+
+Wolf _WOLF_TOP 9 rows, then 3 leg rows (9,10,11), then 2 empty. Feet on row 11.
+
+So for coyote: top 8 rows, leg rows 3 rows (8,9,10), feet row 10? Then empty 11,12,13? But canvas 14 rows.
+
+Let's just make 14 rows: indices 0-13.
+Top: 0-7 (8 rows)
+Legs: 8-11 (4 rows)
+Empty: 12-13 (2 rows)
+Feet on row 11. Anchor row 12.
+
+But wolf anchor at (10,12) for 20 wide, feet row 11. So anchor row = feet row +1.
+
+Okay.
+
+Now design top 8 rows.
+
+Row0 (ears): coyote large pointed ears. At top. "..........dddd........" - two ears? Side view, one ear visible mostly. Actually side view: one ear prominent. ".........ddd.........." maybe.
+Row1: head top "........ssssss........"
+Row2: muzzle narrow, eye: ".......sseess........." eye at position?
+Row3: neck "......ssssssss........"
+Row4: shoulders, cream throat: ".....ssssllllss........"
+Row5: back, tail start: "....ssssllllllss......k" tail going back and down.
+Row6: hindquarters: "...ssssllllllllss.....k"
+Row7: upper hind leg, tail: "..ssssllllllllss....k.."
+
+Width 24.
+
+Let's write each row 24 chars.
+
+Row0: "..........dddd........" (10 dots, 4 d, 10 dots = 24)
+Row1: ".........ssssss......." (9 dots, 6 s, 9 dots = 24)
+Row2: "........sseess........" (8 dots, 2s,2e,2s, 10 dots? 8+6+10=24) "........sseess........" count: 8+2+2+2+10=24 ok.
+Row3: ".......ssssssss......." (7 dots, 8 s, 9 dots = 24)
+Row4: "......ssssllllss......" (6 dots, 4s,4l,2s, 8 dots = 6+10+8=24)
+Row5: ".....ssssllllllss....k" (5 dots, 4s,6l,2s, 4 dots, 1k = 5+12+5=22? Wait) Let's compute: ".....ssssllllllss....k" = 5+4+6+2+4+1=22. Need 24. Add two dots: ".....ssssllllllss......k" 5+4+6+2+6+1=24.
+Row6: "...ssssllllllllss.....k" = 3+4+8+2+5+1=23. "...ssssllllllllss......k" 3+4+8+2+6+1=24.
+Row7: "..ssssllllllllss....k.." = 2+4+8+2+4+1+2=23. "..ssssllllllllss.....k.." 2+4+8+2+5+1+2=24.
+
+Good.
+
+Now leg rows for running.
+
+Running frame 1 (loping extended): front legs forward, back legs back.
+Row8: front leg extended down forward, back leg extended back.
+Row9: lower legs
+Row10: feet
+Row11: empty or feet marks.
+
+Wolf run frame 1 legs:
+"....dd......dd......"
+"...dd........dd....."
+"..dd..........dd...."
+
+That's 3 rows. For coyote, 4 rows (8-11). Let's do 3 leg rows + feet row.
+
+Frame A (extended):
+Row8: "....dd............dd.." (front leg at col4-5, back leg at col18-19)
+Row9: "...dd................dd." 
+Row10: "..dd..................dd"
+Row11: "........................" (empty)
+
+But coyote lean, legs longer. Maybe more spread.
+
+Frame B (gathered):
+Row8: "......dd......dd......"
+Row9: "......dd......dd......"
+Row10: "......dd......dd......"
+Row11: "........................"
+
+Crouch: body lowered 2 rows? So top shifts down? Or new top. Wolf crouch had two empty rows at top, then head lower. Let's do similar: insert two empty rows at top, then top rows shifted down, legs crouched.
+
+Wolf crouch: 14 rows. First two empty, then _WOLF_TOP but shifted? Actually wolf crouch grid shows 14 rows: first two empty, then rows similar to _WOLF_TOP but with head lower, then legs folded.
+
+For coyote crouch: 14 rows.
+Row0-1: empty
+Row2-9: top but lower? Actually wolf crouch used same _WOLF_TOP but started at row3? Let's see wolf crouch:
+Row0: empty
+Row1: empty
+Row2: empty? Wolf crouch first line "...................." (20 dots)
+Row1: "...................."
+Row2: "...................."
+Row3: "..............d.d..." (ear row)
+So they added 3 empty rows at top, then _WOLF_TOP from row3 onward (9 rows = row3-11), then legs row12, empty row13.
+
+But _WOLF_TOP is 9 rows. 3+9=12, plus legs 1 row, empty 1 =14.
+
+For coyote, _COYOTE_TOP 8 rows. Add 3 empty rows at top? Then top at row3-10, legs row11, empty row12-13? But need 14 rows.
+
+Let's do: 2 empty rows top, then _COYOTE_TOP (8 rows) = row2-9, then crouched legs 2 rows (row10-11), then empty row12-13. Feet on row11.
+
+Snap pose: head thrust forward, jaws open with teeth. Similar to wolf bite. Wolf bite had head pushed to right edge, jaws apart, teeth. For coyote side view, head extends forward (right), jaws open.
+
+Wolf bite grid: 14 rows. It modified head rows and added teeth.
+
+We'll make coyote snap: based on _COYOTE_TOP but head rows modified: muzzle extended, jaws open, teeth visible. Legs: front legs reaching, back legs pushing.
+
+Let's define _COYOTE_SNAP_TOP (8 rows) modified.
+
+Then snap legs: front legs forward, back legs back.
+
+Now, arrow? No projectile for coyote.
+
+So only MonsterView.
+
+Palette: as above.
+
+ANCHOR: center x=12, y=13 (row13 is anchor, feet row12? Wait feet row11 in wolf, anchor row12. For coyote feet row11, anchor row12. But canvas 14 rows (0-13), anchor row12. x=12.
+
+POOF_COLOR: mid tone of body, sandy brown: (180, 160, 120)
+
+Now write code.
+
+Need to define grids as tuples of strings.
+
+Use overlay? Not needed, no weapon.
+
+Define _COYOTE_TOP, then running frames by concatenating.
+
+Running frames: two grids, each = _COYOTE_TOP + leg_rows_A + empty_row? Wolf running frames were full 14-row grids. They constructed TROLL_WALK using overlay but wolf just defined WOLF_RUN as tuple of full grids.
+
+For coyote, define COYOTE_RUN as tuple of two full 14-row grids.
+
+Similarly COYOTE_CROUCH, COYOTE_SNAP.
+
+Let's construct leg rows for running.
+
+Frame A (extended):
+Leg rows (3 rows) + empty row:
+Row8: "....dd............dd.."
+Row9: "...dd................dd."
+Row10: "..dd..................dd"
+Row11: "........................"
+Row12: "........................"
+Row13: "........................"
+
+But wolf had only 14 rows total. _WOLF_TOP 9 rows, then 3 leg rows, then 2 empty =14.
+So for coyote: _COYOTE_TOP 8 rows, need 6 more rows to make 14. So 4 leg rows + 2 empty? Or 3 leg rows + 3 empty.
+
+Let's do 3 leg rows (8,9,10), then row11 feet row? Wolf feet integrated in leg rows. Wolf leg rows 9,10,11 (3 rows) with feet on row11. Then row12,13 empty.
+
+So for coyote: top 8 rows (0-7), leg rows 8,9,10 (3 rows), empty 11,12,13 (3 rows) =14. Feet on row10.
+
+Anchor at (12, 11)? Wolf anchor (10,12) for feet row11. So anchor row = feet row +1 =11. x center 12.
+
+But wolf canvas 20 wide, anchor x=10 (center). Coyote 24 wide, center 12. Good.
+
+So feet row 10, anchor row 11.
+
+But wolf POOF_COLOR used mid tone. Okay.
+
+Let's set canvas 24x14.
+
+Top 8 rows (0-7).
+Leg rows 8,9,10.
+Rows 11,12,13 empty.
+
+Running frame A leg rows:
+8: "....dd............dd.."
+9: "...dd................dd."
+10:"..dd..................dd" (feet here)
+
+Frame B leg rows:
+8: "......dd......dd......"
+9: "......dd......dd......"
+10:"......dd......dd......"
+
+Crouch: 2 empty top rows (0,1), then top rows 2-9 (8 rows), then crouch rows), then crouch leg row 10, empty 11,12,13? That's 14 rows: 0,1 empty; 2-9 top; 10 legs; 11,12,13 empty. Feet row10.
+
+Crouch leg row: folded legs: "......dddddddddd......" maybe.
+
+Snap: similar to run but head modified. Use modified top 8 rows (snap top), then snap leg rows (like frame A but front legs reaching), then empty.
+
+Let's define _COYOTE_SNAP_TOP (8 rows):
+Row0: "..........dddd........" (ears same)
+Row1: ".........ssssss......." 
+Row2: "........sseess........" 
+Row3: ".......ssssssss......." 
+Row4: "......ssssllllss......" 
+Row5: ".....ssssllllllss......k" (tail)
+Row6: "...ssssllllllllss.....k" 
+Row7: "..ssssllllllllss....k.." 
+But head thrust forward: muzzle longer, jaws open. So row2 and row3 extended right.
+
+Wolf bite: head pushed to right edge. For coyote, muzzle narrow, so extend row2 rightwards with jaws.
+
+Let's modify row2: "........sseessssttt...." but width 24. Original row2: "........sseess........" (8+8+8). Extend: "........sseesssttt......" 8+9+7=24? "sseesssttt" = 9 chars. 8+9+7=24.
+
+Row3: neck extended? ".......sssssssss......" 
+
+Row4: shoulder same.
+
+Actually wolf bite replaced several top rows. Let's just define full snap grid as 14 rows.
+
+But to reuse, define _COYOTE_SNAP_TOP 8 rows, then snap legs.
+
+Snap legs: front legs reaching forward, back legs pushing back. Similar to frame A but more extreme.
+
+Row8: "...dd..................dd." (front further)
+Row9: "..dd....................dd"
+Row10:".dd......................d" (feet)
+Row11-13 empty.
+
+Now, teeth: need 't' in palette for white teeth. Add to palette.
+
+Palette:
+s: (180, 160, 120, 255) # sandy
+d: (120, 100, 70, 255)  # dark
+l: (230, 220, 190, 255) # cream
+e: (255, 190, 80, 255)  # amber
+k: (30, 30, 30, 255)    # black tail tip
+t: (255, 255, 255, 255) # teeth
+
+Now write grids.
+
+Let's write _COYOTE_TOP as tuple of 8 strings.
+
+Then COYOTE_RUN = (gridA, gridB) where each grid = _COYOTE_TOP + leg_rows_A + ("."*24,)*3? Wait 3 empty rows to make 14. 8+3+3=14. Good.
+
+Similarly COYOTE_CROUCH = (grid,) 14 rows.
+
+COYOTE_SNAP = (grid,) 14 rows.
+
+Now compute.
+
+First, _COYOTE_TOP:
+r0 = "..........dddd........"
+r1 = ".........ssssss......."
+r2 = "........sseess........"
+r3 = ".......ssssssss......."
+r4 = "......ssssllllss......"
+r5 = ".....ssssllllllss......k"
+r6 = "...ssssllllllllss......k"
+r7 = "..ssssllllllllss.....k.."
+
+Check lengths: all 24.
+
+Running frame A leg rows (3 rows):
+la0 = "....dd............dd.."
+la1 = "...dd................dd."
+la2 = "..dd..................dd"
+
+Frame B leg rows:
+lb0 = "......dd......dd......"
+lb1 = "......dd......dd......"
+lb2 = "......dd......dd......"
+
+Empty row: "........................" (24 dots)
+
+So gridA = _COYOTE_TOP + (la0, la1, la2) + (empty, empty, empty)
+gridB = _COYOTE_TOP + (lb0, lb1, lb2) + (empty, empty, empty)
+
+Crouch:
+First two rows empty: empty, empty
+Then _COYOTE_TOP (8 rows) -> rows 2-9
+Then crouch leg row (row10): folded legs: "......dddddddddd......" (6 dots, 12 d, 6 dots =24)
+Then empty, empty, empty (rows11,12,13)
+
+But wolf crouch had legs row as "....ddd.....ddd....." (two groups). For coyote crouched, legs folded under body: maybe "........dddddddd........" (8 dots, 8 d, 8 dots). Let's do "........dddddddd........".
+
+Then three empty.
+
+Snap:
+_SNAP_TOP 8 rows:
+sr0 = "..........dddd........"
+sr1 = ".........ssssss......."
+sr2 = "........sseesssttt......"  # jaws open, teeth
+sr3 = ".......ssssssssss......"   # neck extended
+sr4 = "......ssssllllss......"
+sr5 = ".....ssssllllllss......k"
+sr6 = "...ssssllllllllss......k"
+sr7 = "..ssssllllllllss.....k.."
+
+Snap leg rows (3 rows):
+sl0 = "...dd..................dd."
+sl1 = "..dd....................dd"
+sl2 = ".dd......................d"  # feet row10
+Then three empty.
+
+Now assemble.
+
+ANCHOR = (12, 11)  # x=12 center, y=11 (row below feet row10)
+
+POOF_COLOR = (180, 160, 120)  # sandy brown
+
+SPRITES keys: "coyote_run", "coyote_crouch", "coyote_snap"
+
+All outline=True.
+
+Now write code.
+
+Imports: from dungeon.render.assets.base import MonsterView; from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+No ProjectileView needed.
+
+Define PALETTE, grids, class.
+
+Let's write.

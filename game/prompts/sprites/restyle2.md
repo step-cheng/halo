@@ -1,0 +1,1 @@
+Make the wolves look undead: patchy grey-green fur with bare ribs showing along the side, a bony tail and glowing red eyes. Keep their size and their running, crouching and biting poses. Only how they look should change.

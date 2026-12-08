@@ -1,0 +1,1176 @@
+model: zai-org/GLM-5.4
+kind: coyote
+effort: default
+finish: stop
+tokens: 22560 (21504 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 22x14 for every grid. The coyote is about 19 pixels long and 11 tall (rows 1-11), a little longer than the hero is tall, and its feet end on row 11, so ANCHOR is (11, 12): centred under the body, one row below the feet.
+- Palette: s sandy-brown fur, d darker sandy for the legs and the belly underline, c cream for the throat and belly, k black for the tail tip and nose, e amber eye, t white teeth.
+- `_COYOTE_TOP` (rows 0-8: pointed ears, narrow-muzzled head with the amber eye, long back, cream belly and the black-tipped tail hanging low behind) is shared by both running frames, which differ only in the legs below it, spread with `*` as `_WOLF_TOP` is. The crouch and snap move the whole figure, so they are full grids.
+- coyote_run, 2 frames: a lope with the legs stretched far back and front, then tucked under the body.
+- coyote_crouch, 1 frame: the whole top two rows lower, the legs folded to a single row of paws that still end on row 11.
+- coyote_snap, 1 frame: muzzle pushed a pixel further, jaws open with two white teeth hanging over the lower jaw, legs in a lunge stretch.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (198, 166, 120, 255),  # fur
+    "d": (152, 120, 84, 255),  # legs and belly line
+    "c": (236, 224, 196, 255),  # cream throat and belly
+    "k": (42, 40, 46, 255),  # black tail tip and nose
+    "e": (242, 178, 62, 255),  # amber eye
+    "t": (248, 248, 244, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseess..",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccccssss..",
+    "sss.cccccccccccss.....",
+    "kk..dddddddddddd......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "...dd.........dd......",
+        "..dd...........dd.....",
+        "..dd............dd....",
+        "......................",
+        "......................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".....dd......dd.......",
+        ".....dd......dd.......",
+        "....dd........dd......",
+        "......................",
+        "......................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseess..",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccccssss..",
+    "sss.cccccccccccss.....",
+    "kk..dddddddddddd......",
+    "....dd........dd......",
+    "......................",
+    "......................",
+)
+
+COYOTE_SNAP: Grid = (
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseesss.",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccc..t.t..",
+    "sss.ccccccccccccsssss.",
+    "kk..dddddddddddd......",
+    "...dd.........dd......",
+    "..dd...........dd.....",
+    ".dd.............dd....",
+    "......................",
+    "......................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (11, 12)
+    POOF_COLOR = (198, 166, 120)
+```
+
+==================== REASONING ====================
+Let me draw a coyote. Similar to the wolf, but leaner, sandy-brown, cream throat and belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail hanging low.
+
+Canvas: "a little longer than the hero is tall" — hero is 14 tall, so the coyote is maybe 16-18 pixels long. Let me use a 20x14 canvas like the wolf, or maybe 22x14 to be longer and leaner. Let's use 22x14.
+
+Facing right: head on the right, tail on the left.
+
+Palette:
+- s sandy brown base fur
+- d darker sandy brown (legs, shading)
+- c cream throat and belly
+- e amber eye
+- t white teeth
+- k black tail tip
+
+Structure: shared top part for run frames (rows 0-8 or so), legs below.
+
+Let me design the top part (rows 0-8), 22 wide:
+
+Row 0: transparent margin.
+Ears: large pointed ears. Head at right side.
+
+Let me lay it out:
+
+```
+"......................",
+"..................k..",  -- no wait, tail is on left
+```
+
+Tail hangs low, on the left side, black tip. Body stretches left to right, head at right.
+
+Let me draft:
+
+Row 0: "......................" (22 chars)
+Row 1: ears: "................d..d.." — ear tips at right
+Row 2: "...............sdsd..." hmm.
+
+Let me be careful. Head occupies roughly columns 14-20. Ears above head at columns 15 and 18-19.
+
+Row 1: ".................s..s.." — ear tips
+Row 2: "................ss.ss." hmm, let me count carefully with 22 columns (0-21).
+
+Actually let me plan the body:
+
+- Tail: columns 0-4, hanging low, bushy, black tip. "Bushy tail hanging low" — tail droops down at the left rear.
+- Body: columns 4-14, rows 4-8ish.
+- Head: columns 13-20, rows 1-6.
+- Legs: below, rows 8-11.
+- Feet end at row 11, anchor at row 12? Canvas height 14 gives rows 0-13. Let me have feet end at row 11, anchor (11, 12).
+
+Let me draw the run frame top:
+
+Width 22.
+
+Row 0: "......................"
+Row 1: ".................s..s.." — wait that's 22? Count: 17 dots + s + 2 dots + s + 1 dot = 17+1+2+1+1 = 22. Yes. Hmm but ears should be closer together maybe: columns 17 and 20.
+
+Row 2: "................ss.ss." -> 16 dots + ss + . + ss + . = 16+2+1+2+1=22. 
+Row 3: head top: "...............ssssss." hmm.
+
+Actually, let me make it more concrete. I'll design a lean coyote:
+
+Head with narrow muzzle pointing right: the muzzle extends to the right edge area (column 20). Eye amber.
+
+Rows:
+- Row 1: ear tips
+- Row 2: ears
+- Row 3: head top with ears merging
+- Row 4: eye row, muzzle starts
+- Row 5: muzzle narrows, cream throat below
+- Row 6: jaw
+- Body rows 4-8.
+
+Tail hanging low at left: rows 5-9 at columns 0-4, black tip at bottom (rows 8-9).
+
+Let me write it:
+
+```
+"......................",   # 0
+".................s..s.",   # 1 ear tips
+"................ss.ss.",   # 2
+"...............ssssss.",   # 3 head top
+"....ssssssssssssssse..",   # hmm
+```
+
+Wait, eye should be near top of head, around row 4. Muzzle at rows 4-5 extending right.
+
+Let me try again, more carefully. Columns 0-21.
+
+Row 1: ears at columns 15 and 18: "...............s..s..." count: 15 dots, s, 2 dots, s, 3 dots = 15+1+2+1+3=22. 
+
+Row 2: ears widen: columns 15-16 and 18-19: "...............ss.ss.." = 15+2+1+2+2=22. 
+
+Row 3: head top spans columns 14-20: "..............sssssss." = 14+7+1 = 22. 
+
+Row 4: back + head + eye: body from column 3, eye at column 16-17? The head: skull columns 14-19, muzzle extends to column 20-21.
+
+Row 4: "...ssssssssssssssses.." hmm, let me think. Eye near front (right) of skull. Since facing right, eye at column ~16.
+
+Actually the muzzle: narrow. Rows 4-5: muzzle at columns 18-21.
+
+Row 4: "....ssssssssssssssses." count: 4 dots + 16 s? Let me count: dots(4) then s from col 4 to 18 (15 chars) then e at 19, s at 20? Hmm, eye at 19 is too far forward maybe. Actually for a side view facing right, the eye is placed toward the front of the head, which reads well.
+
+Hmm, wait. Let me look at how the wolf was drawn for consistency:
+
+```
+"..............d.d...",
+".............ggggg..",
+"..d..........gggeg..",
+"...d.........gggggg.",
+"....gllllllllgggg...",
+"....ggggggggggggg...",
+"....dggggggggggd....",
+".....dddddddddd.....",
+```
+
+Wolf: 20 wide. Ears at row 1 columns 14,16. Head rows 2-4 with eye at row 3 column 16. Body rows 4-7. Tail at left going up ("..d" at row 3-4 columns 2-3).
+
+For the coyote: longer (22 wide), leaner, tail hanging low (down instead of up), cream throat/belly, black tail tip.
+
+Coyote top (rows 0-8):
+
+Row 0: "......................"
+Row 1: "...............s..s..." (ears tips, cols 15, 18)
+Row 2: "...............ss.ss.." wait that puts ears at 15-16 and 18-19.
+
+Hmm, in the wolf, ears were "d.d" — darker inside. For coyote maybe ears with dark inner: use d for inner ear edge. Let me keep simple: ears s with maybe d.
+
+Row 3: "..............ssssss.." head top, columns 14-19.
+
+Row 4: back + skull + eye: columns 3-19 body/head, eye at column 17: "...sssssssssssssss.e.." hmm.
+
+Let me just write each row as 22 chars and count carefully.
+
+Row 4: body back from column 2 to head, eye at 16, muzzle to 20:
+"..sssssssssssssssess.." = 2 dots + 15 s + e + s + 2 dots? That's 2+15+1+1+2 = 21. Need 22.
+
+Let me define: row 4 = ".." + "s"*14 (cols 2-15) + "s" ... I'll structure:
+
+cols 2-14: back (s)
+cols 15-16: skull (s)
+col 17: eye (e)
+cols 18-19: muzzle top (s)
+cols 20-21: transparent
+
+Row 4: ".." + s*16 + "e" + "ss" = 2+16+1+2 = 21. One short. Add one more s or dot: ".." + s*16 + "es" + "." = 21. Hmm.
+
+Let me just write and count precisely:
+
+Row 4: "..ssssssssssssssssess." 
+chars: 2 dots, then s×15 (2..16), e (17), s (18), s (19), '.' (20)... that's 2+15+1+2+1=21. Ugh.
+
+OK let me count with explicit column assignments. Width 22, columns 0..21.
+
+Row 4:
+- col 0: .
+- col 1: .
+- cols 2-16: s (15 chars)
+- col 17: e
+- col 18: s
+- col 19: s
+- col 20: s (muzzle tip reaches 20)
+- col 21: .
+
+String: ".." + "s"*15 + "e" + "sss" + "." = 2+15+1+3+1 = 22. ✓
+
+Row 4 = "..ssssssssssssssseess." — wait s*15 then e then sss: ".." + "sssssssssssssss" (15) + "e" + "sss" + "." = "..ssssssssssssssseesss." Let me recount: ".." (2) + 15 s + "e" + "sss" + "." → total 22. The string: `..ssssssssssssssseesss.` Count the s's: positions 2-16 → 15 s. Then e at 17, sss at 18-20, dot at 21.
+
+Hmm, actually maybe muzzle at row 4 shouldn't reach col 20; row 5 is the muzzle. Let me think about the head shape:
+
+- Row 3: skull top, cols 14-19
+- Row 4: eye row, skull cols 14-19, muzzle extends cols 19-21
+- Row 5: muzzle narrow cols 18-21, throat cream below head cols 14-17
+- Row 6: jaw/chin cols 15-18, throat cream
+
+And the back starts at row 4.
+
+Alternatively simpler like the wolf: head rows 2-5.
+
+Let me write the full coyote top, 22 wide, rows 0-8:
+
+Row 0: "......................" (22 dots)
+Row 1: "...............s..s..." → 15 dots + s + ".." + s + "..." = 15+1+2+1+3 = 22 ✓ (ear tips cols 15, 18)
+Row 2: "...............ss.ss.." → 15 + "ss" + "." + "ss" + ".." = 15+2+1+2+2=22 ✓ (ears cols 15-16, 18-19)
+Row 3: "..............ssssss.." → 14 + 6 s + 2 = 22 ✓ (head top cols 14-19)
+Row 4: "..ssssssssssssssse ss" hmm.
+
+Row 4: back cols 2-13, skull+eye cols 14-19, muzzle col 20:
+- cols 0-1: ..
+- cols 2-16: s (15)
+- col 17: e
+- cols 18-20: s (3)
+- col 21: .
+"..ssssssssssssssseesss." wait that has e at 17 then sss at 18,19,20. String: ".." + 15s + "e" + "sss" + "." ✓ 22 chars.
+
+Hmm, but eye at col 17 with skull ending 19... fine, eye forward-ish. Actually for the wolf the eye was at the front third. OK.
+
+Row 5: body + muzzle + throat:
+- cols 0-1: tail? Tail hangs low on the left. Maybe tail occupies cols 0-3 at rows 5-8.
+- Body row 5: cols 2-17ish, cream throat below head at cols 15-17, muzzle cols 18-21 narrow.
+- Let me do: cols 2-14 s (body/chest), col 15-16 c (cream throat), cols 17-21: muzzle s (narrow muzzle extends to 21).
+
+Row 5: "..sssssssssssssccsssss" → 2 + 13 s + 2 c + 5 s = 22 ✓ (cols 2-14 s, 15-16 c, 17-21 s)
+
+Hmm wait, but then the muzzle at row 5 spans 17-21 which is 5 wide — narrow muzzle should be thin. The muzzle at rows 4-5: row 4 has s at 18-20, row 5 has s at 17-21. Hmm, that makes a wedge. Maybe better: nose tip at col 21 row 5.
+
+Actually a narrow muzzle: rows 4-5 with the top of muzzle at row 4 (cols 18-20) and row 5 slightly forward (cols 18-21). And nose: dark nose tip? Could use d for nose at (21, 5). Nice touch: black nose.
+
+Row 6: jaw + belly cream:
+- jaw cols 15-18 s? and cream belly cols 4-14.
+- Row 6: "...ccccccccccc.ss....." hmm.
+
+Let me think about body shape: lean, rows 4-8:
+- Row 4: back (cols 2-16)
+- Row 5: body (cols 2-14) + throat c (15-16) + muzzle (17-21)
+- Row 6: belly c (cols 3-13) + chest/throat c? + jaw (cols 14-18)
+- Row 7: belly bottom d (cols 3-13) + ... 
+- Row 8: legs start?
+
+The wolf had body rows 4-7 with row 7 = "dggg...ggd" and row 8 = belly dark "dddddddddd". For a lean coyote maybe body rows 4-7:
+
+Row 6: "..dcccccccccccsss....." → 2 + d? Hmm.
+
+Let me simplify: I'll do:
+
+Row 6: "..sscccccccccccss....." — cols 2-3 s (haunch), 4-14 c (belly cream), 15-17 s (jaw), rest dots: 2+2+11+3+4 = 22 ✓
+
+Wait: ".." (2) + "ss" (2) → cols 2-3; "ccccccccccc" (11) → cols 4-14; "sss" (3) → cols 15-17; "...." (4) → cols 18-21. Total 2+2+11+3+4=22 ✓
+
+Hmm, but the jaw at row 6 cols 15-17 under muzzle at 17-21? The jaw should be under the muzzle: muzzle row 5 at 17-21, jaw row 6 at 16-19 maybe. Let me adjust row 6: cols 16-19 s.
+
+Row 6: "..ssccccccccccccssss.." → 2 + 2 + 12 (cols 4-15) + 4 (cols 16-19) + 2 = 22 ✓. Hmm cream at col 15 under throat, jaw 16-19.
+
+Eh, honestly the exact pixels just need to look plausible. Let me also reconsider: maybe make cream throat at cols 15-17 rows 5-6 and jaw narrower.
+
+Let me also add the tail: black-tipped bushy tail hanging low at the left. Tail from body rear (col 2-3) hanging down: rows 5-9, cols 0-3. Bushy: 2-3 wide. Black tip at the bottom rows 8-9.
+
+But the wolf put the tail at rows 3-4 (held up/out). For coyote hanging low: rows 5-9.
+
+So rows 5-9 include tail at cols 0-3. But rows 5-8 are shared top... The run frames share top rows 0-8 and legs at rows 9-11. If the tail hangs to row 9, it overlaps the legs region. That's fine — I can include tail pixels in the shared top rows and in the leg rows too, or just extend the shared region to row 9 and legs rows 9-11 with tail in row 9... Hmm, the shared top can't include row 9 if legs differ at row 9. Actually I can make the legs rows include the tail pixels in each frame (same in both), or better: use stamp/overlay.
+
+Alternative: put the tail in rows 5-8 only (cols 0-3), ending at row 8 with black tip at row 8. Legs at rows 9-11. That works and keeps tail fully in the shared top.
+
+Tail shape (hanging low, slightly out behind):
+- Row 5: cols 0-2: "ss." hmm, the tail root connects to body at col 2-3.
+- Row 6: cols 0-2
+- Row 7: cols 0-2
+- Row 8: cols 0-1 black tip "kk"
+
+Bushy: 3 wide at top, 2 at tip.
+
+Actually wait — the body back is at col 2 from row 4. Tail attaches at rear (left). Let me do:
+
+Row 5: "ss.sssss..." no...
+
+Let me rewrite rows 5-8 including tail:
+
+Row 5: cols 0-1 tail s, col 2 s (connect), cols 2-14 body s, 15-16 throat c, 17-21 muzzle s:
+"s" * 15 (cols 0-14) + "cc" + "sssss" = 15+2+5 = 22 ✓
+Row 5 = "sssssssssssssssccsssss"
+
+Hmm wait that includes tail cols 0-1 merging into body — no visible separation, fine, it's attached.
+
+Row 6: tail cols 0-1, body cream belly cols 3-14, throat... hmm but if belly is cream from col 3, where's the tail against body? Tail at cols 0-1 s, col 2 transparent (gap between tail and belly), belly cream cols 3-15, jaw cols 16-19:
+"ss." (3) + "ccccccccccccc" (13, cols 3-15) + "ssss" (cols 16-19) + ".." = 3+13+4+2 = 22 ✓
+Row 6 = "ss.cccccccccccccssss.."
+
+Hmm, jaw at cols 16-19 under muzzle row 5 cols 17-21: plausible.
+
+Row 7: tail cols 0-1, gap col 2, belly cream cols 3-13, then chest/leg area cols 14-15? Row 7 in wolf was "dgggg...ggd" (body bottom). Let me do: tail "ss" + "." + belly "ccccccccccc" (11, cols 3-13) + "sss" (cols 14-16)? Hmm, what's at cols 14-16 row 7? Chest/shoulder descending to front leg. Let me put s there.
+
+Row 7 = "ss.cccccccccccsss...." → 2+1+11+3+4 = 21. Need 22: "ss.cccccccccccsss....." = 2+1+11+3+5=22 ✓ (s at cols 14-16, dots 17-21)
+
+Hmm wait, is the head above? Head jaw ended at row 6, so row 7 under the head is transparent except chest. OK.
+
+Row 8: bottom of body, darker (d) belly line, tail black tip:
+- tail tip k at cols 0-1
+- body bottom d cols 4-13
+- Row 8 = "kk." + hmm, maybe gap col 2-3, then d:
+"kk..dddddddddd......." → 2+2+10+8 = 22 ✓ (d cols 4-13)
+
+Hmm, but wolf had row 8 as ".....dddddddddd....." full-width dark belly. For lean coyote, a dark underline row 8 cols 4-13. Good.
+
+Wait, but the tail: rows 5-7 s at cols 0-1 (well row 5 cols 0-1 merged with body), row 8 black tip cols 0-1. Bushy tail hanging low. Good. Maybe widen the tail: rows 6-7 could be 3 wide (cols 0-2) with gap at col 3. Let me keep 2 wide for leanness, or 3 for bushy. "Bushy" — let me make it 3 wide at rows 6-7:
+
+Row 6: "sss" (cols 0-2) + "." hmm then belly at col 3? Let me redo:
+
+Row 6 = "sss" + "ccccccccccccc" (cols 3-15, 13 chars) + "ssss" (16-19) + ".." = 3+13+4+2 = 22 ✓
+Row 6 = "ssscccccccccccccssss.." — hmm no gap between tail and belly; tail merges with body at top which is fine (it's attached at the rump). Actually a gap would read as separate tail. Attached at top rows is fine, bushy tail flowing down.
+
+Hmm, actually hanging low suggests the tail droops down-and-back. Attaching at row 5-6 and hanging to row 8-9. OK.
+
+Row 7 = "sss." + "ccccccccccc" (cols 4-14, 11) + "ss" (15-16) + "....." = 3+1+11+2+5 = 22 ✓
+Row 7 = "sss.cccccccccccss....."
+
+Row 8 = "kkk." hmm black tip 3 wide? Let me do: "kk.." + "dddddddddd" (cols 4-13) + "........" = 2+2+10+8=22 ✓
+Row 8 = "kk..dddddddddd......."
+
+Wait, tail at row 7 cols 0-2, row 8 cols 0-1: tapering to the tip. Good, black tip.
+
+Hmm, hold on: row 8 tail tip and row 8 body bottom both present, with gap at cols 2-3. Good.
+
+Now legs. Lean legs, 1-2 px wide. Front legs near cols 13-15, back legs near cols 4-6. The wolf's legs were 2 wide. Coyote lean: 1-2 wide.
+
+Run frame A (legs extended, loping): 
+- Row 9: back leg reaching back (cols 3-4), front leg reaching forward (cols 14-15)
+- Row 10: further
+- Row 11: paws
+
+Loping gait: front legs reach forward, back legs trail back.
+
+Frame A (stretched):
+Row 9: "...d..........d......" hmm need to connect to body. Body bottom at row 8 cols 4-13.
+
+Let me design:
+Row 9: back leg at cols 4-5 → wait, extended back: col 3; front leg extended forward: col 15.
+
+Frame A:
+Row 9: "...dd.........dd....." → 3+2+9+2+5=21. Need 22: "...dd.........dd......" = 3+2+9+2+6=22 ✓ (back leg cols 3-4, front leg cols 14-15)
+
+Hmm wait: 3 dots (0-2), dd (3-4), 9 dots (5-13), dd (14-15), 6 dots (16-21). Total 22 ✓
+
+Row 10: "..dd...........dd...." → 2+2+11+2+4=21 → "..dd...........dd....." = 2+2+11+2+5=22 ✓ (back leg cols 2-3, front cols 15-16)
+Row 11: "..dd............dd...." hmm paws: back paw at cols 2-3, front paw cols 16-17: 2+2+12+2+4=22 ✓ "..dd............dd...." count: ".."=2, "dd"=2, 12 dots, "dd"=2, "...."=4 → 22 ✓
+
+Hmm, legs are dark (d) — "darker grey legs" was wolf; coyote has sandy legs presumably darker sandy. Yes use d for legs.
+
+Frame B (gathered):
+Row 9: legs under body: back at cols 5-6, front at cols 13-14:
+".....dd......dd......" → 5+2+6+2+... 5+2+6+2=15, +7 dots=22 ✓ ".....dd......dd......." = 5+2+6+2+7=22 ✓ (back cols 5-6, front cols 13-14)
+
+Hmm wait, front leg at 13-14 under the chest. Body bottom row 8 is cols 4-13, so front leg col 13-14 hangs from the chest edge. OK.
+
+Row 10: same: ".....dd......dd......."
+Row 11: ".....dd......dd......."
+
+Hmm, for a lope maybe frame B has legs slightly bent. Keep simple vertical.
+
+Actually wait — feet end on row 11, anchor at (11, 12). Canvas 22x14 → rows 0-13. Good.
+
+But hmm, frame A legs spread cols 2-17 — the front paw reaching to col 17, that's fine.
+
+Also, should the tail extend below row 8? It's fine ending at row 8 with black tip.
+
+Now check the head region rows 3-6 again:
+
+Row 3: "..............ssssss.." (cols 14-19)
+Row 4: "..ssssssssssssssseesss." wait I need to recount. Earlier: ".." + s×15 (cols 2-16) + e (17) + "sss" (18-20) + "." (21) = 22. String: "..ssssssssssssssseesss." — let me count characters: ".." =2, then "sssssssssssssss" =15 (total 17), "e" (18), "sss" (21), "." (22). ✓
+
+Hmm, but wait: eye at col 17, muzzle top at 18-20, head top row 3 at 14-19. So the eye is at the right edge of the skull before the muzzle. Wolf had eye at col 16 with head 13-18 (e at 16, g at 17-18). Similar. OK.
+
+Row 5: "sssssssssssssssccsssss" = 15 s + cc + 5 s = 22. cols 0-14 s, 15-16 c, 17-21 s.
+
+Hmm, row 5: the muzzle at cols 17-21 (5 wide) at row 5, with row 4 muzzle top at 18-20. So muzzle: row 4 cols 18-20, row 5 cols 17-21. It widens downward? A narrow muzzle should be like 2 rows tall, extending right. Row 4: top of muzzle from skull to nose; row 5: bottom of muzzle + nose tip at col 21. 
+
+Actually let me add a nose: dark (d) or black at the muzzle tip row 4 or 5. Palette has k for black (tail tip) — use k for nose too! Nice.
+
+Row 5: cols 17-20 s, col 21 k (nose): "sssssssssssssssccssssk" = 15+2+4+1 = 22 ✓
+
+Hmm, nose at bottom-front tip. Or nose at row 4 col 20. Either. Bottom tip is good.
+
+Row 6: jaw: "sss" + cream + jaw s. Earlier: "ssscccccccccccccssss.." Let me reconsider: row 6 jaw at cols 16-19. Under muzzle (17-21). Slightly back. OK.
+
+Wait, actually should the throat cream connect up to row 5 cream at cols 15-16? Row 6 cream at cols 3-15 — yes col 15 connects. Good: throat cream runs from behind jaw down to chest/belly.
+
+Row 6 = "sss" + "ccccccccccccc" (13 chars, cols 3-15) + "ssss" (cols 16-19) + ".." = 3+13+4+2 = 22 ✓
+"ssscccccccccccccssss.."
+
+Hmm, that reads: tail (0-2) + belly cream (3-15) + jaw (16-19). 
+
+Row 7 = "sss.cccccccccccss....." → "sss" (0-2) + "." (3) + "ccccccccccc" (4-14, 11 chars) + "ss" (15-16) + "....." (17-21) = 3+1+11+2+5 = 22 ✓
+
+Hmm wait, why is there a gap at col 3 row 7 between tail and belly? Tail hangs, belly above... at row 7 the tail is cols 0-2 and belly starts col 4. The gap at col 3 makes the tail read as separate from the belly. But at row 6 they're merged (0-2 tail + 3-15 cream, no gap). Hmm, inconsistent. Let me put gap at row 6 too? But then tail root must attach at row 5 (cols 0-1 merged with body row 5 cols 0-14 s). Yes! Row 5 tail merges with body; rows 6-8 hang with a 1px gap from the belly. That reads as a hanging tail. 
+
+Row 6 revised: "sss." + cream (cols 4-15, 12 chars) + jaw "ssss" (16-19) + ".." = 3+1+12+4+2 = 22 ✓
+Row 6 = "sss.ccccccccccccssss.."
+
+Row 7: "sss.cccccccccccss....." (cream cols 4-14) ✓ as before.
+
+Hmm, wait: row 7 cream cols 4-14 (11 chars) and row 8 d cols 4-13. And chest: row 7 has s at 15-16 — that's the chest/shoulder front where front leg attaches. Front legs at frame B cols 13-14, frame A cols 14-16. Row 8 cols 4-13 is the dark belly underline. Front leg attaches below col 13-16... row 8 has nothing at cols 14-16. Hmm, front leg row 9 at cols 14-15 (frame A) — above it row 8 col 14-15 is transparent, row 7 col 15-16 is s. There'd be a 1-row disconnect? No wait: row 8 cols 4-13 d; row 9 front leg cols 14-15. The leg top at row 9 doesn't touch the body (row 8 ends at col 13; row 7 has s at 15-16). Diagonal connection (row 8 col 13 d to row 9 col 14 d) — diagonals don't connect for outline purposes but visually with outline it might look slightly detached.
+
+Let me extend row 8 dark underline to col 14 or 15: Row 8 = "kk.." + "dddddddddddd" (cols 4-15, 12 chars) + "......" = 2+2+12+6 = 22 ✓. Then front leg at row 9 cols 14-15 connects to row 8 cols 14-15. 
+
+Row 8 = "kk..dddddddddddd......"
+
+And back legs frame A at row 9 cols 3-4: above is row 8 col 4 d ✓ connects.
+
+Frame B back leg cols 5-6: row 8 cols 5-6 d ✓.
+
+Frame A front leg cols 14-15 row 9 ✓ connects to row 8 col 14-15 d.
+
+Now, also the jaw at row 6 cols 16-19 — with muzzle row 5 at 17-21 and skull row 4 up to col 20 (muzzle top 18-20)... the head reads: rows 3-6. Chin at row 6. OK.
+
+Actually hold on, row 4: eye at col 17 — but row 3 head top is cols 14-19, so above the eye (col 17) is s ✓. Muzzle top at row 4 cols 18-20 — extends beyond head top (col 19) to col 20. Then row 5 muzzle cols 17-20 + nose k at 21. Hmm, nose at 21 is the rightmost pixel; with outline it'd extend to 22 — out of canvas? Outline only applies to transparent pixels next to filled ones, within the grid presumably. If the nose is at the last column (21), the outline can't be drawn to the right — the spec says "leave a transparent margin of at least one pixel wherever the figure needs its outline." So keep at least 1 px margin: muzzle tip max col 20, leaving col 21 transparent.
+
+Revise: row 5 muzzle: cols 17-19 s, col 20 k (nose). Row 5 = 15 s + cc + "sss" + "k" + "." → "sssssssssssssssccssssk." = 15+2+3+1+1 = 22 ✓
+
+And row 4 muzzle top: cols 18-19 s, col 20: hmm. Row 4: ".." + 15s (2-16) + e (17) + "ss" (18-19) + ".." (20-21) = 2+15+1+2+2 = 22 ✓
+Row 4 = "..ssssssssssssssseess.."
+
+Wait, count: ".."=2, "sssssssssssssss"=15 → cols 2-16, "e"=1 → col 17, "ss"=2 → cols 18-19, ".."=2 → cols 20-21. Total 22 ✓.
+
+Hmm, but then the muzzle at row 4 (18-19) and row 5 (17-20): the muzzle juts forward at row 5. Nose at (20,5). Fine — narrow muzzle pointing right-down slightly.
+
+Ear check: row 1 tips at cols 15, 18; row 2: cols 15-16, 18-19; row 3 head top cols 14-19 merges. ✓ Large pointed ears — maybe make them taller: tips at row 0? Row 0 must be transparent for outline margin. Wolf used row 1 for tips with row 0 empty. Keep row 1.
+
+Actually "large pointed ears" — I could make ears 2 tall above head (rows 1-2) like the wolf. Fine.
+
+Amber eyes — plural in description but side view shows one eye; wolf used one e. Keep one.
+
+Now the run frames:
+
+Frame A (stretched/loping):
+```
+row 9:  "...dd.........dd......"  → wait recount: 3 dots (0-2), dd (3-4), 9 dots (5-13), dd (14-15), 6 dots (16-21): 3+2+9+2+6 = 22 ✓
+row 10: "..dd...........dd....." → 2+2+11+2+5 = 22 ✓ (back 2-3, front 15-16)
+row 11: "..dd............dd...." → 2+2+12+2+4 = 22 ✓ (back 2-3, front 16-17)
+```
+
+Hmm frame A: back leg from row 9 col 3-4 down to row 11 col 2-3 (sweeping back), front leg from row 9 col 14-15 to row 11 col 16-17 (reaching forward). Loping stretch. 
+
+Frame B (gathered):
+```
+row 9:  ".....dd......dd......." → 5+2+6+2+7 = 22 ✓ (back 5-6, front 13-14)
+row 10: ".....dd......dd......."
+row 11: "....dd........dd......" → 4+2+8+2+6 = 22 ✓ (back 4-5, front 14-15)
+```
+
+Frame B: legs under body, slight spread at the paws. OK.
+
+Hmm, one more consideration: in frame B, front leg cols 13-14 at row 9; row 8 has d at cols 4-15 ✓ connects.
+
+Crouch pose: body drops 2 rows, tail sags more, legs folded.
+
+Crouch (rows shift down by 2): head rows 3-8, body rows 6-10, legs folded row 11.
+
+Let me write the crouch grid:
+
+Row 0-2: empty
+Row 3: "...............s..s..." (ear tips)
+Row 4: "...............ss.ss.."
+Row 5: "..............ssssss.."
+Row 6: "..ssssssssssssssseess.." hmm wait, in crouch the head could be lower and more forward, but simplest: shift everything down 2 rows and fold the legs. The wolf crouch shifted the top down 2 and shortened.
+
+Wolf crouch was:
+```
+"....................",
+"....................",
+"....................",
+"..............d.d...",
+".d...........ggggg..",
+"..dd.........gggeg..",
+"....gllllllllgggggg.",
+"....ggggggggggggg...",
+"....dggggggggggd....",
+".....dddddddddd.....",
+"....ddd.....ddd.....",
+"....................",
+"....................",
+"....................",
+```
+
+So the wolf crouch: top shifted down 2 (rows 3-9), legs folded into row 10 (one row "ddd...ddd"), feet end row 10, anchor row 12 still — hmm wait, the wolf's anchor is (10,12) and feet in crouch end at row 10, so crouching lifts feet 1 row off the anchor row? "A pose that sits lower (a crouch) ... moves inside that shared canvas." Hmm, the wolf crouch feet end at row 10 while anchor is at row 12 — that means the crouched wolf floats 1px above the ground? Hmm, actually in the wolf example I (the assistant) drew crouch with legs at row 10 and rows 11-13 empty. The anchor places row 12 at the monster's position... so the crouched wolf's feet are 1 row above the ground line. That seems off but it was accepted in the conversation. Hmm, or maybe intended: the crouch body is lower (head drops from row 1 to row 3) but feet stay near the ground... no, feet at row 10 vs running feet at row 11.
+
+Hmm wait, actually let me re-examine: wolf run feet end at row 11 (legs rows 9-11), anchor (10, 12) "on the row just below them" ✓. Wolf crouch: "....ddd.....ddd....." is row 10. So feet at row 10, one row above row 11. Slight float. Eh. For the coyote, let me keep the crouch feet ending at row 11 too — legs folded but still touching the ground. Better: shift the top down by 2 and compress the legs so the paws remain at row 11.
+
+Coyote crouch:
+Row 0-2: empty (22 dots)
+Row 3: ear tips "...............s..s..."
+Row 4: "...............ss.ss.."
+Row 5: "..............ssssss.."
+Row 6: "..ssssssssssssssseess.."
+Row 7: "sssssssssssssssccssssk."
+Row 8: "sss.ccccccccccccssss.."
+Row 9: "sss.cccccccccccss....."
+Row 10: "kk..dddddddddddd......"
+Row 11: folded legs: "....dd........dd......" → back paws cols 4-5, front paws cols 14-15: 4+2+8+2+6=22 ✓
+
+Hmm, that's just the shifted top with one leg row. The "sagging tail" — in crouch the tail could sag lower, but tail tip already at row 10; fine, it hangs low naturally.
+
+Wait, but rows 3-10 of crouch = rows 1-8 of the run top shifted down 2. And legs at row 11 folded: "....dd........dd......". Feet end at row 11 ✓ same as run. 
+
+Hmm, but actually with the top shifted down 2, the head (rows 5-8) overlaps where... fine.
+
+Actually, let me reconsider the crouch legs: a crouched coyote with legs folded — paws at row 11, legs at row 11 only (single row of dd). The body bottom (row 10, d cols 4-15) sits right on the legs. Good.
+
+Now the snap/bite pose: jaws open showing teeth? The description says "a snapping pose with its jaws open" — teeth white? Description doesn't mention teeth explicitly for coyote... "a snapping pose with its jaws open" — I'll add white teeth using the palette (add t white). The description for the wolf mentioned teeth; for coyote just "jaws open". I can still add small white teeth — palette allows accents. Hmm, description says amber eyes and black-tipped tail; adding teeth pixels is consistent with "jaws open" reading well. I'll add a couple of white teeth. Actually, to be safe, minimal: jaws open with dark mouth interior and 1-2 white teeth. I'll include t in the palette.
+
+Bite pose: head lunges forward/down, jaws apart:
+- Upper jaw rows 4-5 extending right, lower jaw row 7, mouth open between, teeth on jaws.
+
+Let me design the bite grid (22 wide):
+
+Row 0: empty
+Row 1: "...............s..s..." ears back? Maybe ears flattened: "..............ss.ss..." Hmm, keep same ears, simpler: reuse rows but modify head.
+
+Let me write it fresh:
+
+Row 1: "...............s..s..."
+Row 2: "...............ss.ss.."
+Row 3: "..............ssssss.."
+Row 4: "..ssssssssssssssseesss." — wait max col 20 for margin. Row 4: ".."+15s+"e"+"sss"+"." = muzzle top reaching col 20: cols 18-20 s. Hmm: 2+15+1+3+1 = 22 ✓ "..ssssssssssssssseesss."
+Row 5: upper jaw with teeth: mouth open — upper jaw at row 5: cols 17-19 s + tooth t at col 19? Let me do: row 5: throat cc at 15-16, upper jaw "ss" (17-18), tooth "t" (19): 15s+cc+"sst"+2 dots? 15+2+3+2 = 22 ✓ "sssssssssssssssccsst.."
+
+Hmm wait, teeth hang below the upper jaw, so tooth at row 5 under jaw at row 4? The upper jaw is rows 4-5; teeth at row 5 bottom edge or row 6 hanging. Mouth open: gap row 6, lower jaw row 7.
+
+Let me structure the open mouth:
+- Row 4: skull + eye + upper muzzle bridge (cols 17-20)
+- Row 5: upper jaw cols 17-19 with teeth t at cols 18-19 (hanging at bottom of upper jaw)... 
+
+Simpler approach like the wolf bite: the wolf bite had:
+```
+"....gllllllllggg.t.t",
+"....gggggggggggg....",
+"....dggggggggggggggg",
+".....dddddddddd.t.t.",
+```
+Teeth as t pixels at the mouth opening row 5 (upper) and row 8 (lower), with jaw rows between. Interesting: upper teeth at row 5 (".t.t" at cols 17-19), row 6 is the mouth gap... wait no: row 5 has body + "ggg" then ".t.t" — teeth floating at row 5, row 6 "gggggggg" full, row 7 full "gggg...g" extended to col 20, row 8 belly + ".t.t" teeth at cols 15-17. Hmm, that reads as: upper jaw row 5 with teeth at its right end, mouth dark? There's no dark mouth interior; rows 6-7 are body green and the jaw... eh, it reads as jaws with teeth at row 5 (upper, at cols 17,19) and row 8 (lower at cols 15,17). The open mouth is suggested by teeth at two heights with the muzzle extending.
+
+For the coyote, let me do a clearer open mouth:
+
+Row 4: skull+eye+muzzle bridge: "..ssssssssssssssseesss." (muzzle top to col 20)
+Row 5: upper jaw: throat cc (15-16), upper jaw s (17-18), teeth t (19-20): "sssssssssssssssccsstt." → 15+2+2+2+1 = 22 ✓. Hmm teeth at cols 19-20, 2 teeth side by side? One tooth might be cleaner: "sssssssssssssssccsst.." = 15+2+2+1+2 = 22 ✓ (tooth at col 19).
+
+Hmm wait, but upper jaw at cols 17-18 and tooth at 19 — the tooth is at the jaw's front tip, pointing down? Teeth point down from the upper jaw: tooth pixel below jaw pixels. So jaw row 5 cols 17-20, teeth row 6 cols 18 and 20? Then mouth gap row 6-7, lower jaw row 8 with teeth row 7 pointing up.
+
+Let me do:
+Row 5: upper jaw: cols 15-16 c (throat), 17-20 s: "sssssssssssssssccssss." = 15+2+4+1 = 22 ✓
+Row 6: mouth open: dark? We have d (dark sandy) — use d for mouth interior shadow? Or transparent gap (open jaws show background). Wolf bite used transparent gap with teeth. Let me do: teeth t at cols 18, 20 hanging from upper jaw, rest transparent: "..................t.t." = 18+1+1+1+1 = 22 ✓
+Row 7: lower jaw coming forward with teeth: lower jaw at cols 16-20 with teeth t at 17 and 19 on top? Hmm: lower jaw row 7: body chest at cols 2-15, lower jaw s cols 16-19, tooth up at... teeth on lower jaw point up, so tooth pixels at row 6 above jaw row 7. Row 6 already has upper teeth at 18-19... conflict.
+
+Simpler: row 6: upper teeth at cols 18 and 20: "..................t.t." (t at 18, 20)
+Row 7: lower jaw: cols 16-20 s with the jaw, and lower teeth at row 7 cols 17, 19? Then teeth sit in the jaw line... 
+
+Wolf approach: teeth on the same row as jaw end, alternating: ".t.t" — teeth interleaved with transparent at the mouth opening row. I'll do similar:
+
+Row 5 (upper jaw): "...ccssstt" hmm.
+
+OK here's my final mouth design:
+- Row 4: muzzle bridge top: cols 17-20 s (with eye at 17? no...). 
+
+Let me re-lay the bite head. In the bite pose the head lunges: head shifted right by 1 and down maybe. Keep ears same. Actually simplest good-looking: like wolf — head same position, jaws open at rows 5-7:
+
+Row 4: "..ssssssssssssssseesss." — eye 17, muzzle 18-20
+Row 5: "....sssssssssssccsst.t." hmm getting complicated.
+
+Let me just carefully do:
+
+Row 5: body cols 2-14 s, throat 15-16 c, upper jaw 17-19 s, tooth 20 t? No — tooth at the front tip of upper jaw pointing down would be below, not beside.
+
+You know, at this pixel scale, the classic depiction: upper jaw row with teeth pixels at its bottom edge, one row of gap (dark or transparent), lower jaw row with teeth pixels at its top edge. Teeth "hanging" means tooth pixel is below the jaw row. Let me allocate:
+
+- Row 5: upper jaw: cols 16-20: "ccsss" no...
+
+FINAL:
+Row 5: "sssssssssssssssccsssss" — wait col 21 must stay transparent... cols 17-20 s (upper jaw, 4 wide): 15s + cc + ssss + "." = 15+2+4+1 = 22 ✓ "sssssssssssssssccsssss." — count: 15+2+4+1=22 ✓. Upper jaw reaches col 20.
+Row 6: teeth from upper jaw: t at cols 18, 20; rest transparent except maybe throat: "..................t.t." ✓ 22 (t at 18, 20)
+Row 7: lower jaw forward: cols 16-20 s, with lower teeth at row 7? If lower teeth point up from row 8 jaw... hmm I only have so many rows. Lower jaw at row 7 cols 16-20, teeth t at row 7 would be inside the jaw row. 
+
+Alternative: lower jaw at row 7: cols 16-20: "ssss s" with teeth interleaved at row 7: cols 17 t, 19 t? ".t.t." pattern: cols 16-20 = "stst s"? That looks like teeth in the jaw line — acceptable at this scale (wolf did ".t.t" as a row of alternating teeth/transparent at the mouth line).
+
+Let me do lower jaw row 7: cols 16-20: "s t s t s" → "ststs"? That's teeth between jaw pixels — looks like a toothy grin. Hmm.
+
+Cleaner: row 7 lower jaw: cols 16-19 s solid; row 6 teeth t at 18, 20 (upper). Then mouth opening is row 6 (transparent gap between upper jaw row 5 and lower jaw row 7) with two teeth hanging into it. The lower jaw has no visible teeth (or one t at row 6 col 17 pointing up from lower jaw — floating?). 
+
+Actually, symmetric: row 6: t at col 17 (lower tooth, points up from lower jaw) and t at cols 19-20 (upper teeth hanging)? Mixed heights in one row: tooth at 17 sits on lower jaw (row 7), teeth at 19-20 hang from upper jaw (row 5). Row 6: ".................t.tt." → 17 dots + t + "." + tt + "." = 17+1+1+2+1 = 22 ✓ (t at 17, t at 19-20).
+
+Hmm, t at 19 and 20 adjacent = one wide tooth. Fine.
+
+Actually simpler and cleaner, two teeth per jaw like the wolf:
+Row 5 (upper jaw with teeth at the mouth line): "...cc" + "s" + ".t.t" hmm the wolf did teeth replacing jaw pixels at the front: "ggg.t.t" — jaw pixels then teeth separated by gaps at the same row. That reads as an open mouth because the row below is the wide-open lower jaw extended forward.
+
+I'll go with my hanging-teeth design; it's clear:
+
+Bite grid:
+```
+row 0:  "......................"
+row 1:  "...............s..s..."
+row 2:  "...............ss.ss.."
+row 3:  "..............ssssss.."
+row 4:  "..ssssssssssssssseesss."
+row 5:  "sssssssssssssssccsssss."
+row 6:  ".................t.tt."
+row 7:  "..sssssssssssssssssss.."   (lower jaw extends: body chest + lower jaw to col 20)
+row 8:  "kk..dddddddddddd......"   wait tail...
+```
+
+Hmm wait, rows 5-7: body. Row 5 includes body cols 0-14 + throat + upper jaw. Row 6: only teeth — but the body/chest should continue at row 6! The chest at cols 2-14 must be filled at row 6, otherwise the wolf has a hole. The mouth opening is only at cols 16+.
+
+Redo:
+Row 6: body cols 2-14 s (chest), col 15-17: mouth gap transparent, teeth t at 18, 20:
+"..sssssssssssss...t.t." → 2+13+3+1+1+1+1 = 22 ✓ (s cols 2-14, dots 15-17, t 18, dot 19, t 20, dot 21)
+
+Hmm wait count: ".."=2, 13 s → cols 2-14, "..."=3 → cols 15-17, "t"=1 → 18, "."=1 → 19, "t"=1 → 20, "."=1 → 21. Total 2+13+3+1+1+1+1=22 ✓
+
+Row 7: chest + lower jaw: cols 2-14 s, 15-16 c (throat under), lower jaw cols 16-20 s? Let me: ".." + s×13 (2-14) + "c" (15) + "sssss" (16-20) + "." = 2+13+1+5+1 = 22 ✓
+Row 7 = "..sssssssssssssscsssss."
+
+Hmm, cream at 15 then jaw 16-20. OK.
+
+Row 8: body bottom + chin: "kk..dddddddddddd......" — wait the tail: in the bite pose the tail is still there. Rows: the bite pose shares most of the body. Row 8 = "kk..dddddddddddd......" as before (d cols 4-15).
+
+Hmm, wait: row 8 in run frames was the belly underline; in the bite pose rows 7-8: row 7 has chest at cols 2-15 + lower jaw; row 8 belly underline d cols 4-15. OK.
+
+Row 9-11: legs pushing: front legs forward, back legs back:
+Row 9:  "...dd.........dd......" (same as run frame A? or more lunge: front legs forward)
+Row 10: "..dd...........dd....."
+Row 11: ".dd.............dd...." → 1+2+13+2+4 = 22 ✓ (back paw cols 1-2, front 16-17)
+
+Lunge: more stretched. OK.
+
+Also maybe the bite pose should have the head slightly forward — the muzzle reaches col 20 vs run's col 20 (nose k). Similar reach; the open jaws make it read as a snap. Good enough.
+
+Wait, one issue: bite row 5 upper jaw at cols 17-20 all s — where's the nose? The nose k should be at the muzzle tip. In the bite pose, upper jaw tip at col 20: make it k: row 5: "...cc" + "sss" + "k": 15s + cc + sss + k + "." = 15+2+3+1+1 = 22 ✓ "sssssssssssssssccssssk." — hmm wait: cc at 15-16, sss at 17-19, k at 20, dot 21. ✓
+
+But wait, row 4 also has muzzle at cols 18-20 (s). The nose on row 5 col 20 under row 4 col 20 s. Fine.
+
+Hmm, actually row 4: "..ssssssssssssssseesss." — e at 17, sss at 18-20. And row 5 nose k at 20. The nose reads at the front tip. OK.
+
+Now the tail in bite: rows 5-8 same as run (tail merged at row 5 cols 0-2... wait row 5 bite starts with 15 s from col 0 — same as run). Row 6 bite: chest from col 2; tail cols 0-2? Run row 6 was "sss.ccc..." with tail at 0-2. Bite row 6: I wrote "..ssss..." with cols 0-1 transparent — tail missing at row 6! Let me fix: bite row 6: "sss" tail (0-2) + "." + chest s (4-14) + mouth: 
+
+Row 6 = "sss.sssssssssss..t.t.." → 3+1+11 (cols 4-14) +2 (15-16) + t (17) + "." (18)... hmm let me recount and reposition teeth.
+
+Actually hold on — in the bite pose, is the tail at the same place? The tail hangs at cols 0-2, rows 5-8 (tip k at row 8 cols 0-1). Keep consistent:
+
+Bite rows:
+Row 5: "sssssssssssssssccssssk." — wait that's 15+2+3+1+1 = 22, but I need col 0-14 = 15 chars: "sssssssssssssss" ✓, cc at 15-16, "sss" 17-19, k 20, "." 21. But hold on, the tail: row 5 cols 0-2 are part of the 15 s — tail merges with body at row 5 ✓ (same as run).
+
+Row 6: tail "sss" (0-2) + "." (3) + chest "sssssssssss" (cols 4-14, 11) + ".." (15-16) + "t" (17) + "." (18) + "t" (19) + ".." (20-21): 3+1+11+2+1+1+1+2 = 22 ✓
+Row 6 = "sss.sssssssssss..t.t.."
+
+Hmm wait: chest at cols 4-14 (11 chars), then dots 15-16, t 17, dot 18, t 19, dots 20-21. But upper jaw above is at 17-20; teeth at 17 and 19 hang below jaw pixels at 17 and 19 ✓, gaps at 18, 20 show mouth. 
+
+Row 7: tail "sss" (0-2) + "." (3) + chest "sssssssssss" (4-14) + "c" (15) + "sssss" (16-20) + "." (21): 3+1+11+1+5+1 = 22 ✓
+Row 7 = "sss.ssssssssssscsssss."
+
+Hmm wait, that's cols: 0-2 sss, 3 dot, 4-14 chest (11 s), 15 c, 16-20 jaw, 21 dot. String: "sss." + "sssssssssss" + "c" + "sssss" + "." = "sss.ssssssssssscsssss." Count: 4+11+1+5+1 = 22 ✓
+
+Row 8: "kk..dddddddddddd......" (tail tip 0-1, belly 4-15) ✓ same as run.
+
+Wait, but run row 8: "kk..dddddddddddd......" — 2+2+12+6 = 22 ✓.
+
+Hmm, hold on, run row 7 was "sss.cccccccccccss....." (cream belly) but bite row 7 is chest s + jaw. In the bite pose the throat/chest area: the lower jaw extends from the throat. The cream throat: bite row 7 col 15 c connects to row 6... row 6 cols 15-16 are transparent (mouth). Row 5 cc at 15-16. So cream at row 7 col 15 floats below the mouth gap? It connects diagonally to row 5... hmm, no: row 6 col 15 is transparent, row 7 col 15 c — its neighbors: row 7 col 14 s (chest) ✓ connected horizontally. Fine, it reads as throat fur below the jaw hinge.
+
+Actually wait, there's an issue with the mouth: upper jaw row 5 at cols 17-20, teeth row 6 at 17 and 19, lower jaw row 7 at 16-20. The mouth opening is row 6, cols 15-20 minus teeth. The lower jaw front (col 20, row 7) — below the nose (col 20 row 5)... the mouth is only 1 row tall (row 6). With outline, it'll read as an open mouth with teeth. OK, acceptable — the wolf's was similar.
+
+Hmm, let me reconsider making the mouth 2 rows tall for a better "jaws open" read. Shift lower jaw to row 8 and body down? The head is rows 3-7 in run (row 6 jaw, row 7 chest). For bite, mouth rows 6-7, lower jaw row 8, chin row 9? Then the body would need to shift... the body rows 5-8 are shared-ish. If the lower jaw is at row 8, it'd be at the same row as the belly underline. The head would be huge. Nah — 1-row mouth opening with teeth is fine at this scale (the wolf's bite was similar).
+
+Actually, let me look at the wolf bite once more:
+```
+"..............d.d...",
+".............ggggg..",
+"..d..........gggegg.",
+"...d.........ggggggg",
+"....gllllllllggg.t.t",
+"....gggggggggggg....",
+"....dggggggggggggggg",
+".....dddddddddd.t.t.",
+"...dd........dd.....",
+"..dd...........dd...",
+```
+Wolf mouth: row 4 "ggg.t.t" (teeth at the upper mouth line, cols 17,19), row 5 "gggggggggggg" — wait that's the mouth?? Row 5 cols 4-15 g, row 6: "dggggggggggggggg" cols 4-20 — the lower jaw extended to col 20. Row 7: "dddddddddd.t.t" teeth at cols 15,17 at the belly row?? That's... the lower teeth at row 7. Hmm, so the wolf's mouth: upper teeth row 4, mouth interior row 5 (green — should've been dark, but OK), lower jaw row 6 extended, lower teeth row 7. Actually that reads as jaws open with the mouth being rows 5-6? Confusing but it passed.
+
+My coyote design is cleaner. Good.
+
+Now — wait, I should double check the coyote bite row 4: "..ssssssssssssssseesss." Count: ".." 2 + "sssssssssssssss" 15 (cols 2-16) + "e" (17) + "sss" (18-20) + "." (21) = 22 ✓.
+
+And run row 4: "..ssssssssssssssseess.." = 2+15+1+2+2 = 22 ✓.
+
+Now let me also verify every row is exactly 22 chars. Let me write out all grids fully and count.
+
+_COYOTE_TOP (rows 0-8), 22 wide:
+
+Row 0: "......................" → 22 dots ✓
+Row 1: "...............s..s..." → 15+1+2+1+3 = 22 ✓
+Row 2: "...............ss.ss.." → 15+2+1+2+2 = 22 ✓
+Row 3: "..............ssssss.." → 14+6+2 = 22 ✓
+Row 4: "..ssssssssssssssseess.." → 2+15+1+2+2 = 22 ✓
+Row 5: "sssssssssssssssccssssk." → 15+2+4+1+... wait: 15 s (0-14) + cc (15-16) + ssss (17-20) + k (21)?? That puts the nose at col 21 — no margin! 
+
+Earlier I decided nose at col 20: 15 s + cc + "sss" (17-19) + k (20) + "." (21): "sssssssssssssssccsssk." → 15+2+3+1+1 = 22 ✓
+
+Row 5: "sssssssssssssssccsssk."
+
+Hmm wait, but then upper muzzle: row 4 has s at 18-19 (cols 18,19), row 5 has s at 17-19 + k at 20. Nose tip at (20,5) with col 21 free for outline ✓.
+
+Row 6: "sss.ccccccccccccssss.." → 3+1+13+4+2 = 23? Let me recount: "sss"=3, "."=1, "ccccccccccccc"=13, "ssss"=4, ".."=2 → 3+1+13+4+2 = 23. ✗ Too long!
+
+Earlier I computed 3+1+12+4+2=22 with cream cols 4-15 (12 chars). Let me redo: cream at cols 4-15 = 12 chars. "sss" (0-2) + "." (3) + "cccccccccccc" (4-15, 12) + "ssss" (16-19) + ".." (20-21) = 3+1+12+4+2 = 22 ✓
+Row 6: "sss.ccccccccccccssss.."
+
+Row 7: "sss.cccccccccccss....." → "sss"=3, "."=1, "ccccccccccc"=11 (cols 4-14), "ss"=2 (15-16), "....."=5 (17-21) → 3+1+11+2+5 = 22 ✓
+
+Row 8: "kk..dddddddddddd......" → "kk"=2 (0-1), ".."=2 (2-3), "dddddddddddd"=12 (4-15), "......"=6 (16-21) → 2+2+12+6 = 22 ✓
+
+Now legs.
+
+Run frame A (rows 9-11):
+Row 9: "...dd.........dd......" → 3+2+9+2+6 = 22 ✓ (d at 3-4 and 14-15)
+Row 10: "..dd...........dd....." → 2+2+11+2+5 = 22 ✓ (d at 2-3 and 15-16)
+Row 11: "..dd............dd...." → 2+2+12+2+4 = 22 ✓ (d at 2-3 and 16-17)
+
+Hmm, back leg: row 9 at 3-4, rows 10-11 at 2-3 — slight backward sweep ✓. Front leg: row 9 at 14-15, row 10 at 15-16, row 11 at 16-17 — reaching forward ✓. Nice lope.
+
+Run frame B (gathered):
+Row 9: ".....dd......dd......." → 5+2+6+2+7 = 22 ✓ (d at 5-6, 13-14)
+Row 10: ".....dd......dd......." ✓ same
+Row 11: "....dd........dd......" → 4+2+8+2+6 = 22 ✓ (d at 4-5, 14-15)
+
+Frame B: legs tucked under, paws slightly wider. ✓
+
+Wait — frame B row 11 front paw at 14-15, row 10 front leg at 13-14: paw forward of leg, fine.
+
+Hmm, for a "loping" gait, maybe frame B should have the back leg forward and front leg back (crossed)? Keep it simple: gathered.
+
+Crouch grid (full 14 rows):
+Rows 0-2: dots ×3
+Row 3: "...............s..s..."
+Row 4: "...............ss.ss.."
+Row 5: "..............ssssss.."
+Row 6: "..ssssssssssssssseess.."
+Row 7: "sssssssssssssssccsssk."
+Row 8: "sss.ccccccccccccssss.."
+Row 9: "sss.cccccccccccss....."
+Row 10: "kk..dddddddddddd......"
+Row 11: "....dd........dd......" → 4+2+8+2+6 = 22 ✓ (paws at 4-5, 14-15)
+Rows 12-13: dots ×2
+
+✓ Feet end at row 11, same as run — good.
+
+Hmm, wait: crouch row 11 paws at cols 4-5 and 14-15; body bottom row 10 d at cols 4-15 ✓ connected.
+
+Bite grid (full 14 rows):
+Row 0: dots
+Row 1: "...............s..s..."
+Row 2: "...............ss.ss.."
+Row 3: "..............ssssss.."
+Row 4: "..ssssssssssssssseesss."
+Row 5: "sssssssssssssssccssssk." — wait, recount: 15+2+4+1+1? "sssssssssssssss"=15, "cc"=2, "ssss"=4 → cols 17-20, "k"=1 → col 21?? No! 15+2+4 = 21 chars → cols 0-20, then k would be at col 21. ✗
+
+Fix: upper jaw to col 19, nose k at col 20: 15 s + cc + "sss" (17-19) + "k" (20) + "." (21) = "sssssssssssssssccsssk." — same as run row 5! OK fine, the upper jaw with nose at 20. But then the bite muzzle doesn't extend more than run. The open jaws below make the difference. Fine.
+
+Hmm, actually for the bite, maybe extend the muzzle one more: row 4 bite has muzzle top at cols 18-20 ("sss"), one further than run row 4 (18-19 "ss"). So the head does lunge slightly. Good.
+
+Row 5: "sssssssssssssssccsssk." (22 ✓)
+Row 6: "sss.sssssssssss..t.t.." → 3+1+11+2+1+1+1+2 = 22 ✓ (chest s cols 4-14, dots 15-16, t 17, dot 18, t 19, dots 20-21)
+
+Hmm wait — teeth at 17 and 19, but upper jaw above spans 17-19 (+k at 20). Tooth at 17 hangs from jaw ✓, gap 18, tooth 19 ✓. And col 20 row 6 is transparent below the nose. OK.
+
+Row 7: "sss.ssssssssssscsssss." → 3+1+11+1+5+1 = 22 ✓ (tail 0-2, dot 3, chest 4-14, c 15, lower jaw 16-20, dot 21)
+Row 8: "kk..dddddddddddd......" ✓
+Row 9: "...dd.........dd......" ✓ (as run A)
+Row 10: "..dd...........dd....." ✓
+Row 11: ".dd.............dd...." → 1+2+13+2+4 = 22 ✓ (back paw 1-2, front paw 16-17)
+Rows 12-13: dots
+
+✓ Bite: legs in a lunge stretch.
+
+Wait, row 9 back leg at cols 3-4, row 8 belly at cols 4-15 ✓ connects at col 4.
+Front leg row 9 at 14-15, row 8 d at 14-15 ✓.
+
+Now, palette:
+- s: sandy brown base (e.g., (196, 164, 118))
+- d: darker sandy for legs/belly underline (150, 118, 82)
+- c: cream throat/belly (232, 220, 192)
+- k: black tail tip / nose (40, 38, 44)
+- e: amber eye (240, 180, 60)
+- t: white teeth (245, 245, 240)
+
+Check contrast against floor #2e323e (dark blue-grey): sandy browns and cream read well ✓.
+
+POOF_COLOR: mid tone of body: (190, 158, 112) or so.
+
+View class:
+
+```python
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (11, 12)
+    POOF_COLOR = (196, 164, 118)
+```
+
+Pose naming: description says "a 2-frame loping running animation, a crouched wind-up pose and a snapping pose". Wolf used "wolf_run", "wolf_crouch", "wolf_bite". For coyote: "coyote_run", "coyote_crouch", "coyote_snap" (description says "snapping pose"). Key names: the instruction says keyed "<kind>_<pose>" with the pose named as the description names it. Description: "a crouched wind-up pose and a snapping pose" → "coyote_crouch" (crouched) and "coyote_snap" (snapping). I'll use "coyote_snap".
+
+No projectile, no attack effect for coyote (no arc mentioned). ✓
+
+Grid width: 22. Anchor x: centred between the feet. Feet span roughly cols 2-17 in frame A; body centre ~ col 11. ANCHOR = (11, 12).
+
+Now double-check the run top rows for consistency with legs: run top row 8 "kk..dddddddddddd......" — belly d at cols 4-15.
+
+Frame A legs: row 9 back leg cols 3-4: col 3 at row 9 — above it row 8 col 3 is transparent, col 4 is d ✓ (connects via col 4). Fine.
+
+One more check on row 5 of the top: "sssssssssssssssccsssk." — hmm, the throat cream at cols 15-16: above at row 4, cols 15-16 are s (skull) ✓; the cream starts right below the eye area... The eye is at (17,4), cream at (15-16,5) below-left of the eye. Reads as throat/cheek. Good. And cream continues row 6 cols 4-15 (belly) ✓ connected at col 15.
+
+Wait, row 6 cream at cols 4-15, row 5 cream at 15-16: connected ✓.
+
+Row 7 cream at cols 4-14 ✓ below row 6 cream.
+
+Belly cream: rows 6-7, cols ~4-15. Back s at rows 4-6 top. Lean body ✓.
+
+Hmm, row 6: chest at cols 4-15 is cream — but the chest front (cols 14-15) at row 6... the front leg attaches around col 13-16 at row 9 via row 8 d (cols 4-15). OK.
+
+Also the haunch: back leg at cols 5-6 (frame B) hangs from row 8 ✓.
+
+Now the ears: "large pointed ears" — mine are rows 1-2 above head row 3, tips at cols 15 and 18. The head top row 3 spans 14-19. Ears at 15 and 18 sit on top ✓. Maybe add inner-ear dark d? Wolf used d for ear tips/inner ("d.d"). I could make ear tips d... The palette d is darker sandy — using it for the ear inner edge adds depth. Let me keep ears solid s for simplicity, or add d at row 2 inner: row 2: "...............sd.ds.." hmm. Nah — keep simple, ears s. Actually, hmm, "large pointed ears" is a signature feature; making them read clearly matters more than inner shading. Two-row triangular ears read fine.
+
+Actually, let me make the ears a bit larger/more prominent: tips at row 1, widen rows 2, head at row 3. Current: row 1 single pixels at 15, 18; row 2 pairs at 15-16, 18-19. Triangle: tip → 2 wide → merges into head. Good.
+
+Let me reconsider the eye: amber (e) at (17,4) — single pixel. Wolf had "ge g" single e too... wait wolf row 3: "gggeg" — e at col 16 with g at 15 and 17-18. Single pixel eye ✓.
+
+Everything checks. Now, also confirm: "a little longer than the hero is tall" — hero 14 tall; coyote length ~ col 2 to col 20 = 19 px, a little longer than 14 ✓. Height: rows 1-11 = 11 px — medium height, lean. Good.
+
+Shared structure: `_COYOTE_TOP` (rows 0-8) shared by both run frames via spread; crouch and snap are separate full grids (they move the whole figure, so sharing via overlay isn't cleaner). The instructions mention reusing rows "as `_WOLF_TOP` is below" — using a private `_COYOTE_TOP` for the run frames mirrors that ✓.
+
+Do I need `stamp`, `mirror`, `overlay`? Not really. Imports: only what I use: RGBA, Grid, SpriteSpec, MonsterView. No ProjectileView (no projectile).
+
+Let me also double check row counts: canvas 22x14 → each grid 14 rows of 22.
+
+Run frame A: 9 (top) + 3 (legs) + 2 (empty rows 12-13) = 14 ✓
+Run frame B: same ✓
+Crouch: 14 rows listed ✓
+Snap: 14 rows ✓
+
+Wait, run frames: rows 0-8 top (9 rows), rows 9-11 legs (3 rows), rows 12-13 empty (2 rows) = 14 ✓.
+
+Let me now write the final strings carefully, counting each:
+
+_COYOTE_TOP:
+1. "......................" — 22 dots. (I'll count: 20 is "...................." so 22 = that + 2.)
+2. "...............s..s..." — 15 dots, s, 2 dots, s, 3 dots = 22
+3. "...............ss.ss.." — 15 dots, ss, 1 dot, ss, 2 dots = 22
+4. "..............ssssss.." — 14 dots, 6 s, 2 dots = 22
+5. "..ssssssssssssssseess.." — 2 dots, 15 s, e, ss, 2 dots = 22
+6. "sssssssssssssssccsssk." — 15 s, cc, sss, k, 1 dot = 22
+7. "sss.ccccccccccccssss.." — sss, dot, 13×c? NO — 12 c: "cccccccccccc". sss(3) + .(1) + 12c + ssss(4) + ..(2) = 22. String: "sss.ccccccccccccssss.." — let me count the c's in what I typed: "cccccccccccc" — I must write exactly 12. "sss." + "cccccccccccc" + "ssss" + ".." 
+8. "sss.cccccccccccss....." — sss(3) + .(1) + 11c + ss(2) + 5 dots = 22. "sss." + "ccccccccccc" + "ss" + "....."
+9. "kk..dddddddddddd......" — kk(2) + ..(2) + 12d + 6 dots = 22.
+
+Run A legs:
+10. "...dd.........dd......" — 3 dots, dd, 9 dots, dd, 6 dots = 22
+11. "..dd...........dd....." — 2 dots, dd, 11 dots, dd, 5 dots = 22
+12. "..dd............dd...." — 2 dots, dd, 12 dots, dd, 4 dots = 22
+13. "......................"
+14. "......................"
+
+Run B legs:
+10. ".....dd......dd......." — 5 dots, dd, 6 dots, dd, 7 dots = 22
+11. ".....dd......dd......."
+12. "....dd........dd......" — 4 dots, dd, 8 dots, dd, 6 dots = 22
+13-14: dots
+
+Crouch:
+0-2: dots×3
+3: "...............s..s..."
+4: "...............ss.ss.."
+5: "..............ssssss.."
+6: "..ssssssssssssssseess.."
+7: "sssssssssssssssccsssk."
+8: "sss.ccccccccccccssss.."
+9: "sss.cccccccccccss....."
+10: "kk..dddddddddddd......"
+11: "....dd........dd......"
+12-13: dots
+
+Snap:
+0: dots
+1: "...............s..s..."
+2: "...............ss.ss.."
+3: "..............ssssss.."
+4: "..ssssssssssssssseesss." — 2 dots, 15 s, e, sss, 1 dot = 22
+5: "sssssssssssssssccsssk."
+6: "sss.sssssssssss..t.t.." — sss(3), .(1), 11 s, ..(2), t, ., t, ..(2) = 3+1+11+2+1+1+1+2 = 22
+7: "sss.ssssssssssscsssss." — sss(3), .(1), 11 s, c(1), sssss(5), .(1) = 22
+8: "kk..dddddddddddd......"
+9: "...dd.........dd......"
+10: "..dd...........dd....."
+11: ".dd.............dd...." — 1 dot, dd, 13 dots, dd, 4 dots = 22
+12-13: dots
+
+Wait, snap row 6: chest s at cols 4-14 — that's 11 s. And row 7 chest cols 4-14 (11 s) + c at 15 + jaw 16-20. Hmm, row 7: after "sss." (4 chars, cols 0-3), 11 s → cols 4-14, "c" → col 15, "sssss" → cols 16-20, "." → col 21. String: "sss.ssssssssssscsssss." — count: 3+1+11+1+5+1 = 22 ✓. But wait, I typed "sssssssssss" (11) between: "sss." + "sssssssssss" + "csssss" + "." — total = 4+11+6+1 = 22 ✓.
+
+Hmm, one concern on snap row 6: teeth at cols 17 and 19 with the mouth gap at 15-16, 18, 20. And row 5 above: jaw at 17-19 + k at 20. So tooth at 17 is below jaw s(17) ✓, tooth at 19 below s(19) ✓. Lower jaw row 7 at 16-20. The mouth interior (transparent, will show floor/outline) at row 6 cols 15-16, 18, 20 — enclosed between jaws, reading as an open mouth ✓.
+
+Also the nose k at (20,5) and lower jaw reaching (20,7): jaws both reach col 20, margin at col 21 ✓.
+
+Now — hmm, wait. There's an inconsistency: snap row 6 and 7 have the tail "sss." at cols 0-2, but rows 5 has body from col 0. And row 8 "kk..". Same as run ✓.
+
+But hold on — in the snap pose, rows 6-7 chest is s (sandy) at cols 4-14, whereas in the run, row 6-7 belly is cream c. In the bite, the throat cream... row 7 col 15 c only. Hmm, the belly should stay cream in the bite pose too! Let me fix: snap row 6: chest/belly cream at cols 4-14? But the chest front near the front legs is sandy... 
+
+Run row 6: cream cols 4-15. Run row 7: cream cols 4-14 + s at 15-16.
+Snap row 6: let me make cols 4-14 cream: "sss.ccccccccccc..t.t.." → sss(3) + .(1) + 11c + ..(2) + t.t(3) + ..(2) = 22 ✓. Hmm wait: 3+1+11+2+3+2 = 22 ✓. Teeth: t at col 17? After "sss." (cols 0-3) + 11 c (cols 4-14) + ".." (15-16) + "t.t" (17-19) + ".." (20-21). ✓ t at 17 and 19.
+
+Snap row 7: "sss.ccccccccccccsssss." → sss(3) + .(1) + 12 c (cols 4-15)? Then jaw: 3+1+12+? Let me see: cols 16-20 jaw "sssss" (5) + "." (1): 3+1+12+5+1 = 22 ✓. "sss." + "cccccccccccc" + "sssss" + "."
+
+So snap row 7: cream cols 4-15, lower jaw s cols 16-20. The jaw connects to the cream throat at col 15/16 ✓.
+
+Snap row 6: "sss.ccccccccccc..t.t.." — hmm wait, but then between the throat cream (row 5 cc at 15-16) and row 6: row 6 col 15-16 are dots (mouth gap). The cream throat at row 5 cols 15-16 connects upward to row 4 skull... it's fine.
+
+Hmm, actually wait: is it weird that the mouth gap (transparent) at row 6 cols 15-16 sits directly below the cream throat at row 5 cols 15-16? The upper jaw hinge... At this scale it reads as the open mouth behind the teeth. The wolf had a similar arrangement. OK.
+
+Let me also double check snap row 6 string: "sss." (4) + "ccccccccccc" (11) = 15 chars → cols 0-14. Then ".." (15-16) → 17 chars. "t.t" (17-19) → 20 chars. ".." (20-21) → 22 ✓. String: "sss.ccccccccccc..t.t.."
+
+Count the c's: 11. "ccccccccccc" ✓.
+
+Now finalize colors:
+- s sandy: (198, 166, 120)
+- d dark sandy: (152, 120, 84)
+- c cream: (236, 224, 196)
+- k black: (42, 40, 46)
+- e amber: (242, 178, 62)
+- t teeth white: (248, 248, 244)
+
+POOF_COLOR: (198, 166, 120) — mid body tone.
+
+Plan section: canvas 22x14, figure ~19x11, feet end row 11, anchor (11,12). Palette letters. Shared `_COYOTE_TOP` rows 0-8 for both run frames. Sprites: coyote_run 2 frames (legs stretched vs gathered), coyote_crouch 1 frame (figure 2 rows lower, legs folded, feet still row 11), coyote_snap 1 frame (muzzle extended, jaws open with teeth, legs in lunge).
+
+The code:
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (198, 166, 120, 255),  # fur
+    "d": (152, 120, 84, 255),  # legs and belly line
+    "c": (236, 224, 196, 255),  # cream throat and belly
+    "k": (42, 40, 46, 255),  # black tail tip and nose
+    "e": (242, 178, 62, 255),  # amber eye
+    "t": (248, 248, 244, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseess..",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccccssss..",
+    "sss.cccccccccccss.....",
+    "kk..dddddddddddd......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "...dd.........dd......",
+        "..dd...........dd.....",
+        "..dd............dd....",
+        "......................",
+        "......................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".....dd......dd.......",
+        ".....dd......dd.......",
+        "....dd........dd......",
+        "......................",
+        "......................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseess..",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccccssss..",
+    "sss.cccccccccccss.....",
+    "kk..dddddddddddd......",
+    "....dd........dd......",
+    "......................",
+    "......................",
+)
+
+COYOTE_SNAP: Grid = (
+    "......................",
+    "...............s..s...",
+    "...............ss.ss..",
+    "..............ssssss..",
+    "..ssssssssssssssseesss.",
+    "sssssssssssssssccsssk.",
+    "sss.ccccccccccc..t.t..",
+    "sss.ccccccccccccsssss.",
+    "kk..dddddddddddd......",
+    "...dd.........dd......",
+    "..dd...........dd.....",
+    ".dd.............dd....",
+    "......................",
+    "......................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (11, 12)
+    POOF_COLOR = (198, 166, 120)
+```
+
+Let me verify string lengths one final time, character by character for the tricky ones.
+
+Row "......................": 22 dots — I'll write 22.
+
+"...............s..s...": dots: 15, then s (16), .. (18), s (19), ... (22). ✓ 15+1+2+1+3=22.
+
+"...............ss.ss..": 15+2+1+2+2=22 ✓
+
+"..............ssssss..": 14+6+2=22 ✓
+
+"..ssssssssssssssseess..": 2+15+1+2+2=22. The s-run: "sssssssssssssss" = 15 s. ✓
+
+"sssssssssssssssccsssk.": 15+2+3+1+1=22 ✓
+
+"sss.ccccccccccccssss..": 3+1+12+4+2=22 ✓ (12 c's: "cccccccccccc")
+
+"sss.cccccccccccss.....": 3+1+11+2+5=22 ✓ (11 c's: "ccccccccccc")
+
+"kk..dddddddddddd......": 2+2+12+6=22 ✓ (12 d's: "dddddddddddd")
+
+"...dd.........dd......": 3+2+9+2+6=22 ✓ (9 dots between)
+
+"..dd...........dd.....": 2+2+11+2+5=22 ✓
+
+"..dd............dd....": 2+2+12+2+4=22 ✓
+
+".....dd......dd.......": 5+2+6+2+7=22 ✓
+
+"....dd........dd......": 4+2+8+2+6=22 ✓
+
+"..ssssssssssssssseesss.": 2+15+1+3+1=22 ✓
+
+"sss.ccccccccccc..t.t..": 3+1+11+2+1+1+1+2=22 ✓
+
+"sss.ccccccccccccsssss.": 3+1+12+5+1=22 ✓
+
+".dd.............dd....": 1+2+13+2+4=22 ✓
+
+All good.
+
+Hmm, one thing: in the crouch, should the tail sag more / ears back? It's fine — the whole figure drops 2 rows which is the required read.
+
+Also the description says "a little longer than the hero is tall" — 19 px long vs hero 14 tall ✓.
+
+Amber eyes plural — side view, one eye. Fine.
+
+Black-tipped bushy tail hanging low ✓ (cols 0-2, rows 5-8, tip kk).
+
+Plan bullets:
+- canvas 22x14; figure ~19 long × 11 tall (rows 1-11); feet end row 11; ANCHOR (11, 12).
+- palette letters.
+- shared rows: `_COYOTE_TOP` rows 0-8 (ears, head, back, cream belly, hanging black-tipped tail) spread into both run frames; crouch and snap are full grids since the whole figure moves.
+- SPRITES: coyote_run 2 frames (legs stretched front-back vs tucked); coyote_crouch 1 frame (everything 2 rows lower, legs folded to one row, feet still on row 11); coyote_snap 1 frame (muzzle a pixel further, jaws open with two teeth over the lower jaw, legs in a lunge).
+
+No projectile, no effect → no ProjectileView, no extra palette.
+
+Imports: MonsterView; RGBA, Grid, SpriteSpec. I don't use overlay/stamp/mirror. Good — "imports of the names you use, and only these".

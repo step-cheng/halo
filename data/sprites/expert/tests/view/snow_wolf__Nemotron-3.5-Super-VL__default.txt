@@ -1,0 +1,856 @@
+model: nvidia/Nemotron-3.5-Super-VL
+kind: snow_wolf
+effort: default
+finish: stop
+tokens: 13667 (12143 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 24×16 for every body grid. The wolf fills roughly 20×12 (rows 0–11) and its feet end on row 11, so `ANCHOR` is `(12, 12)`: centred under the body, one row below the feet.
+- Palette: `w` white base fur, `p` pale blue-grey belly/leg shading, `l` light back highlight, `d` dark grey ears/tail, `e` icy blue eye, `t` white teeth.
+- `_SNOW_WOLF_TOP` (rows 0–8: ears, head with eye, neck ruff, back highlight, body, bushy tail held out behind) is shared by both running frames, which differ only in the leg rows below it.
+- `snow_wolf_run`, 2 frames: legs spread wide, then gathered under the body.
+- `snow_wolf_crouch`, 1 frame: head and body drop two rows, tail sags, legs fold into one short row.
+- `snow_wolf_bite`, 1 frame: head thrust to the right with jaws open, two teeth on each jaw.
+- `snow_wolf_bite_arc`, 1 attack effect: own 9×25 grid and palette, thin pale cyan crescent bulging right, taller than the wolf, with pale blue-grey fading tips, no outline.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+SNOW_WOLF_PALETTE: dict[str, RGBA] = {
+    "w": (235, 240, 245, 255),  # white fur
+    "p": (190, 200, 215, 255),  # pale blue-grey shading
+    "l": (250, 252, 255, 255),  # light back highlight
+    "d": (120, 130, 145, 255),  # dark grey ears/tail
+    "e": (140, 200, 255, 255),  # icy blue eye
+    "t": (250, 250, 255, 255),  # white teeth
+}
+
+_SNOW_WOLF_TOP: Grid = (
+    "......................",
+    "............dd........",
+    ".........wwwwww.......",
+    "..dd...........wweew....",
+    "...d..........wwwwww....",
+    "....lllllllllwwwwwww....",
+    "....wwwwwwwwwwwwwwww....",
+    "....dwwwwwwwwwwwwd......",
+    ".....pppppppppppp.......",
+)
+
+SNOW_WOLF_RUN: tuple[Grid, ...] = (
+    (
+        *_SNOW_WOLF_TOP,
+        "....pp......pp......",
+        "...pp........pp......",
+        "..pp..........pp........",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+    ),
+    (
+        *_SNOW_WOLF_TOP,
+        ".....pp....pp.........",
+        ".....pp....pp.........",
+        ".....pp....pp.........",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+    ),
+)
+
+SNOW_WOLF_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "............dd........",
+    ".........wwwwww.......",
+    "..dd...........wweew....",
+    "...d..........wwwwww....",
+    "....lllllllllwwwwwww....",
+    "....wwwwwwwwwwwwwwww....",
+    "....dwwwwwwwwwwwwd......",
+    ".....pppppppppppp.......",
+    "....ppp.......ppp.......",
+    "......................",
+    "......................",
+    "......................",
+    "......................",
+    "......................",
+)
+
+SNOW_WOLF_BITE: Grid = (
+    "......................",
+    "............dd........",
+    ".........wwwwww.......",
+    "..dd...........wweew....",
+    "...d..........wwwwww....",
+    "....lllllllllwww.t......",
+    "....wwwwwwwwwwwwwwww....",
+    "....dwwwwwwwwwwwwd......",
+    ".....pppppppppppp.t.....",
+    "...pp..........pp.....",
+    "..pp............pp......",
+    "......................",
+    "......................",
+    "......................",
+    "......................",
+    "......................",
+)
+
+SNOW_WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
+    "c": (200, 230, 255, 255),  # pale cyan arc
+    "p": (180, 195, 215, 255),  # fading tips
+}
+
+SNOW_WOLF_BITE_ARC: Grid = (  # pointing right
+    "p........",
+    "pp.......",
+    "ppp......",
+    ".ccc.....",
+    "..ccc....",
+    "...cc....",
+    "...ccc...",
+    "....cc...",
+    "....cc...",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    ".....cc..",
+    "....cc...",
+    "....cc...",
+    "...ccc...",
+    "...cc....",
+    "..ccc....",
+    ".ccc.....",
+    "ppp......",
+    "pp.......",
+    "p........",
+)
+
+
+class SnowWolfView(MonsterView):
+    SPRITES = {
+        "snow_wolf_run": SpriteSpec(SNOW_WOLF_RUN, SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_crouch": SpriteSpec((SNOW_WOLF_CROUCH,), SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_bite": SpriteSpec((SNOW_WOLF_BITE,), SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_bite_arc": SpriteSpec((SNOW_WOLF_BITE_ARC,), SNOW_WOLF_BITE_ARC_PALETTE, outline=False),
+    }
+    ANCHOR = (12, 12)
+    POOF_COLOR = (210, 220, 230)
+```
+
+==================== REASONING ====================
+The user wants sprites for a snow_wolf. Similar structure to the wolf but larger/bulkier, white with pale blue-grey shading, thick ruff, icy blue eye, bushy tail. Same animations: 2-frame run, crouch, bite with open jaws, and a bite arc effect.
+
+Let me think about the canvas size. Large wolf, about 17-24 pixels across. Since it's side view and bulkier than the grey wolf (which was 20x14), I'll use a slightly larger canvas. Let's say 22x15 or 24x16. The grey wolf was 20x14. For a large snow wolf, let's do 24x16 maybe. But the feet row should be consistent. Let's aim for canvas 24x16. Feet end on row 13, anchor (12, 14).
+
+Wait, the grey wolf used canvas 20x14, feet on row 11, anchor (10, 12). For snow wolf being larger, I'll do 24x16, feet on row 13, anchor (12, 14).
+
+Palette:
+- w: white fur base
+- p: pale blue-grey shading on belly/legs (also could be used for arc)
+- l: light blue/white highlight on back
+- d: darker grey for ears/tail/belly maybe? Actually pale blue-grey shading on belly and legs. So p for shading.
+- e: icy blue eye
+- t: white teeth? But body is white. Teeth could be off-white or very light blue. Let's use t as off-white (245,250,255) for teeth.
+
+Actually need to distinguish body white from teeth white. Body white w could be (235, 240, 245). Teeth t could be (250, 250, 255) or slightly different. Or keep teeth same white but the description says "white teeth". Let's make body slightly bluish white and teeth pure white.
+
+Palette letters:
+- w: base white fur (235, 240, 245, 255)
+- p: pale blue-grey shading (190, 200, 215, 255)
+- l: light blue highlight on back (205, 215, 230, 255)? Maybe lighter than base? The grey wolf had lighter grey back l. So for snow wolf, back could be very light blue/white l (250, 252, 255, 255).
+- d: dark grey for ears/tail inner (120, 130, 145, 255)
+- e: icy blue eye (140, 200, 255, 255)
+- t: white teeth (250, 250, 255, 255)
+
+Wait, the description says "pale blue-grey shading on its belly and legs". So p for that.
+
+Structure similar to wolf:
+_SNOW_WOLF_TOP shared rows 0-8 or so: ears, head with eye, ruff at neck, back highlight, body, bushy tail held out behind.
+Then legs rows below.
+
+Let's design the grids.
+
+Canvas 24 wide, 16 tall.
+
+_RUFF? The grey wolf had a head and back. Snow wolf has thick ruff at neck. Let's incorporate ruff in the top section.
+
+Let's sketch:
+
+Row 0: empty margin
+Row 1: ears: ............dd.......... (24 wide)
+Row 2: head top: ...........wwwwww.........
+Row 3: face: .......dd........wwwee ww........? Wait, eye is icy blue. Pointed ears, side view facing right. So head faces right. Nose/snout on right side.
+
+Actually in the grey wolf, the head faced right: "...d..........gggeg.." - the 'e' was near the right side of the head, and 'g' before it. The tail was on the left held out behind? Wait the grey wolf: "....gllllllllgggg..." and ".....dddddddddd....." - looking at it, the tail seems to be on the left side? Let's re-examine grey wolf grid:
+
+_WOLF_TOP:
+Row 0: "...................."
+Row 1: "..............d.d..."  (ears on right side? or left?)
+Row 2: ".............ggggg.."
+Row 3: "..d..........gggeg.."
+Row 4: "...d.........gggggg."
+Row 5: "....gllllllllgggg..."
+Row 6: "....ggggggggggggg..."
+Row 7: "....dggggggggggd...."
+Row 8: ".....dddddddddd....."
+
+Hmm, the 'd' at row 3 col 2 and row 4 col 3 seems like tail on the left? And ears d.d on row 1 are at col 14 and 16 (right side). Actually "..............d.d..." means 14 dots then d dot d. So ears are on the right side of the image, meaning the head faces right? Wait, if the head is on the right, then the tail would be on the left. But "draw the monster facing right" means the monster's face is to the right. So head is on the right side of the sprite, tail on the left.
+
+But in row 3: "..d..........gggeg.." - there's a 'd' at col 2 (left side) which could be tail tip, then head on right with ggg and eye e. Row 4: "...d.........gggggg." - tail d at col 3. Row 8: ".....dddddddddd....." - this is belly/legs maybe? Actually in the grey wolf, the top included body and tail. The tail held out behind would be on the left side. The head on right side.
+
+Wait, but the anchor is at (10,12) centred between feet. If head is on right, body extends left. That's fine.
+
+For snow wolf, I'll follow similar orientation: facing right, head on right, bushy tail on left.
+
+Let's design _SNOW_WOLF_TOP (rows 0-8):
+
+Row 0: "......................" (24 dots)
+Row 1: "............dd........" (ears)
+Row 2: ".........wwwwww......."
+Row 3: "..dd...........wwwee.."  (tail tip d on left, head with eye on right)
+Row 4: "...d..........wwwwww.."
+Row 5: "....lllllllllwwwwww..." (light back stripe)
+Row 6: "....wwwwwwwwwwwwww...."
+Row 7: "....dwwwwwwwwwwd...."  (ruff? d for darker ruff at neck?)
+Row 8: ".....pppppppppp....." (pale belly)
+
+Actually the ruff is at the neck, which is near the head/body junction. In side view facing right, the neck ruff would be on the left side of the head, maybe around rows 5-7, left side of body. Let's make ruff using 'd' or a new letter? We only have so many letters. The description says "thick ruff of fur at its neck". We can use 'w' for white ruff or 'l' for light. But maybe 'd' darker? No, ruff is white fur. Let's just make the body area around neck thicker with 'w'.
+
+Maybe use 'd' for the darker shading inside ears and on tail, and 'p' for pale blue-grey belly/legs. The ruff can just be part of the white body shape.
+
+Let's make rows:
+
+Row 0: "......................"
+Row 1: "............dd........"
+Row 2: ".........wwwwww......."
+Row 3: "..dd...........wweew.."  (tail d, head right, eye e)
+Row 4: "...d..........wwwwww.."
+Row 5: "....lllllllllwwwwwww.."
+Row 6: "....wwwwwwwwwwwwwwww.."
+Row 7: "....dwwwwwwwwwwwwd...."  (ruff around neck, d as shadow in ruff?)
+Row 8: ".....pppppppppppp......"
+
+Then legs below.
+
+Canvas 24x16. Running frames legs:
+Frame 1 legs spread:
+Row 9: "....pp......pp........"
+Row 10: "...pp........pp......."
+Row 11: "..pp..........pp......"
+Row 12: "......................"
+Row 13: "......................"
+Row 14: "......................"
+Row 15: "......................"
+
+Frame 2 legs gathered:
+Row 9: ".....pp....pp........."
+Row 10: ".....pp....pp........."
+Row 11: ".....pp....pp........."
+Row 12-15 empty.
+
+Wait, need to make sure all grids same height. 16 rows.
+
+Crouch pose: head and body drop two rows. So the top part shifts down by 2. That means rows 0-1 empty, then the top part starts at row 2. But shared _SNOW_WOLF_TOP starts at row 0. For crouch, we can't just shift the shared top easily without constructing a new grid. The grey wolf crouch was a separate full grid with the head lower. I'll do the same: a separate WOLF_CROUCH grid where the head/body are lower.
+
+Crouch grid:
+Rows 0-1 empty.
+Row 2: "............dd........"
+Row 3: ".........wwwwww......."
+Row 4: "..dd...........wweew.."
+Row 5: "...d..........wwwwww.."
+Row 6: "....lllllllllwwwwwww.."
+Row 7: "....wwwwwwwwwwwwwwww.."
+Row 8: "....dwwwwwwwwwwwwd...."
+Row 9: ".....pppppppppppp......"
+Row 10: "....ppp.......ppp....."
+Row 11-15 empty.
+
+Wait, in the grey wolf crouch, the head dropped 2 rows relative to run. The run top started at row 0, crouch top started at row 2? Let's check grey wolf crouch:
+Row 0: empty
+Row 1: empty
+Row 2: empty
+Row 3: "..............d.d..." (ears)
+Row 4: ".d...........ggggg.."
+Row 5: "..dd.........gggeg.."
+Row 6: "....gllllllllgggggg."
+Row 7: "....ggggggggggggg..."
+Row 8: "....dggggggggggd...."
+Row 9: ".....dddddddddd....."
+Row 10: "....ddd.....ddd....."
+Row 11-13 empty.
+
+Yes, the crouch shifted down by 3 rows compared to run. And legs are shorter and folded: "....ddd.....ddd....." at row 10.
+
+For snow wolf crouch, similar: head drops, body drops, legs fold into one short row.
+
+Bite pose: head pushed to the right edge with jaws open. The grey wolf bite had the head extended right with teeth. For snow wolf, similar but bigger.
+
+Bite grid (24x16):
+Row 0: empty
+Row 1: "............dd........" (ears)
+Row 2: ".........wwwwww......."
+Row 3: "..dd..........wwee...." (head further right?)
+Row 4: "...d..........wwwwww.."
+Row 5: "....lllllllllwww.t...." (teeth on upper jaw at right edge)
+Row 6: "....wwwwwwwwwwww......"
+Row 7: "....dwwwwwwwwwwwww...."
+Row 8: ".....pppppppppppp.t..." (lower jaw teeth)
+Row 9: "...pp..........pp....." (front leg reaching)
+Row 10: "..pp............pp...." (back leg pushing)
+Row 11-15 empty.
+
+But the grey wolf bite had jaws open showing teeth: "....gllllllllggg.t.t" and ".....dddddddddd.t.t." - teeth at the right edge. The front legs reaching forward.
+
+For snow wolf, I'll make jaws open with two teeth on each jaw at the far right.
+
+Bite arc effect: pale blue bite arc, thin crescent taller than the wolf, bulging forward, pointing right, no outline. It should be an attack effect, separate palette and grid. Size: taller than the wolf, so maybe 9x25 like the previous example? Or since the wolf is large, maybe 11x25. The previous wolf arc was 7x25. Let's make it 9x25 or similar. It says "thin crescent taller than the wolf itself". The wolf canvas height is 16, the wolf itself is about 11-12 tall. So arc should be maybe 15-17 rows tall. Let's do 9x21? No, taller than wolf. Let's do 9 columns wide, 19 rows tall? That might be too big but it's an effect. Actually the previous one was 7x25 (width 7, height 25). I'll do similar: width 9, height 21? Let's do width 9, height 21. But to keep it simple, I'll use a crescent shape.
+
+Actually, looking at the previous response's arc:
+"p......",
+"pp.....",
+"ppp....",
+".www...",
+"..www..",
+"...ww..",
+"...www.",
+"....ww.",
+"....ww.",
+".....ww",
+".....ww",
+".....ww",
+".....ww",
+".....ww",
+".....ww",
+".....ww",
+"....ww.",
+"....ww.",
+"...www.",
+"...ww..",
+"..www..",
+".www...",
+"ppp....",
+"pp.....",
+"p......"
+
+That's 25 rows, 7 cols. It's a vertical crescent bulging right. Tips at top and bottom are pale (p), middle is white (w).
+
+For snow wolf, pale blue bite arc. Palette: b for pale blue arc body, p for pale blue-grey tips. Or reuse w and p? Better to have its own palette. Let's say:
+- c: pale cyan/white arc (200, 230, 255)
+- p: pale blue-grey tips (180, 195, 215)
+
+Grid similar shape but maybe 9x23.
+
+Let's define SNOW_WOLF_BITE_ARC_PALETTE and grid.
+
+Also note: the bite arc is an entry in the monster's own SPRITES, outside the shared body canvas. So key "snow_wolf_bite_arc".
+
+Now the class:
+SPRITES keys: "snow_wolf_run", "snow_wolf_crouch", "snow_wolf_bite", "snow_wolf_bite_arc".
+ANCHOR: (12, 14) if canvas 24x16 and feet on row 13.
+POOF_COLOR: mid tone of body, e.g. (200, 210, 220).
+
+Let's write the code carefully.
+
+Grid dimensions: all 24 wide, 16 tall.
+
+Let's define _SNOW_WOLF_TOP:
+
+Row 0:  "......................"
+Row 1:  "............dd........"  (ears)
+Row 2:  ".........wwwwww......."
+Row 3:  "..dd...........wweew.."  (tail left, head right, eye e)
+Row 4:  "...d..........wwwwww.."
+Row 5:  "....lllllllllwwwwwww.."  (light back)
+Row 6:  "....wwwwwwwwwwwwwwww.."  (body)
+Row 7:  "....dwwwwwwwwwwwwd...."  (ruff shadow?)
+Row 8:  ".....pppppppppppp......"  (pale belly)
+
+Wait, width is 24. Let's count characters carefully. I'll use Python to verify mentally or just write them carefully. I'll write strings with exact 24 chars.
+
+Row 0: 24 dots.
+Row 1: 12 dots, "dd", 10 dots? "............dd........" -> 12 + 2 + 10 = 24. Good.
+Row 2: 9 dots, 6 w, 9 dots? ".........wwwwww......." -> 9+6+9=24. Good.
+Row 3: "..dd...........wweew.." -> 2+2+11+5+2 = 22? Let's count: ".." (2), "dd" (2) =4, "..........." (11) =15, "wweew" (5)=20, ".." (2)=22. Too short. Need 24. Let's adjust: "..dd...........wweew.." is 22. Add 2 dots: "..dd...........wweew...." -> 24? 2+2+11+5+4=24. Yes.
+Row 4: "...d..........wwwwww.." -> 3+1+10+6+2=22. Need 24. "...d..........wwwwww...." -> 3+1+10+6+4=24.
+Row 5: "....lllllllllwwwwwww.." -> 4+9+7+2=22. Need 24: "....lllllllllwwwwwww...." -> 4+9+7+4=24.
+Row 6: "....wwwwwwwwwwwwwwww.." -> 4+16+2=22. Need 24: "....wwwwwwwwwwwwwwww...." -> 4+16+4=24.
+Row 7: "....dwwwwwwwwwwwwd...." -> 4+1+12+1+4=22. Need 24: "....dwwwwwwwwwwwwd......" -> 4+1+12+1+6=24.
+Row 8: ".....pppppppppppp......" -> 5+12+6=23. Need 24: ".....pppppppppppp......." -> 5+12+7=24.
+
+But wait, in row 7, "d" at start and end might represent ruff shadow or legs? Actually row 7 in grey wolf was "....dggggggggggd...." which seemed like legs/belly. For snow wolf, maybe row 7 is still body, row 8 is pale belly. Then legs start at row 9.
+
+Let's keep it consistent.
+
+Running frame 1 legs (spread):
+Row 9: "....pp......pp........" -> 4+2+6+2+8=22. Need 24: "....pp......pp......" -> 4+2+6+2+10=24.
+Row 10: "...pp........pp......." -> 3+2+8+2+7=22. Need 24: "...pp........pp......" -> 3+2+8+2+9=24.
+Row 11: "..pp..........pp......" -> 2+2+10+2+6=22. Need 24: "..pp..........pp......." -> 2+2+10+2+7=23? Let's count: ".." (2), "pp" (2)=4, ".........." (10)=14, "pp" (2)=16, "......." (7)=23. Need 24: "..pp..........pp........" -> 2+2+10+2+8=24.
+Row 12: empty 24 dots.
+Row 13: empty.
+Row 14: empty.
+Row 15: empty.
+
+Running frame 2 legs (gathered):
+Row 9: ".....pp....pp........."
+Row 10: ".....pp....pp........."
+Row 11: ".....pp....pp........."
+Row 12-15 empty.
+
+Count row 9: 5+2+4+2+11=24? "....." (5), "pp" (2)=7, "...." (4)=11, "pp" (2)=13, "........." (9)=22. Need 24: ".....pp....pp........." -> 5+2+4+2+11=24.
+
+Crouch grid: head drops 2 rows. So start at row 2? Let's do:
+Row 0: empty
+Row 1: empty
+Row 2: "............dd........"
+Row 3: ".........wwwwww......."
+Row 4: "..dd...........wweew...."
+Row 5: "...d..........wwwwww...."
+Row 6: "....lllllllllwwwwwww...."
+Row 7: "....wwwwwwwwwwwwwwww...."
+Row 8: "....dwwwwwwwwwwwwd......"
+Row 9: ".....pppppppppppp......."
+Row 10: "....ppp.......ppp......"
+Count row 10: 4+3+7+3+7=24? "...." (4), "ppp" (3)=7, "......." (7)=14, "ppp" (3)=17, "......" (6)=23. Need 24: "....ppp.......ppp......." -> 4+3+7+3+7=24.
+Row 11-15 empty.
+
+Bite grid:
+Row 0: empty
+Row 1: "............dd........"
+Row 2: ".........wwwwww......."
+Row 3: "..dd...........wweew...."
+Row 4: "...d..........wwwwww...."
+Row 5: "....lllllllllwww.t...." -> 4+9+3+1+1+6=24? "...." (4), "lllllllll" (9)=13, "www" (3)=16, "." (1)=17, "t" (1)=18, "...." (4)=22. Need 24: "....lllllllllwww.t......" -> 4+9+3+1+1+6=24.
+Row 6: "....wwwwwwwwwwwwwwww...." -> 4+16+4=24.
+Row 7: "....dwwwwwwwwwwwwd......" -> 4+1+12+1+6=24.
+Row 8: ".....pppppppppppp.t....." -> 5+12+1+1+5=24? "....." (5), "pppppppppppp" (12)=17, "." (1)=18, "t" (1)=19, "....." (5)=24. Good.
+Row 9: "...pp..........pp....." -> 3+2+10+2+7=24? "..." (3), "pp" (2)=5, ".........." (10)=15, "pp" (2)=17, "......." (7)=24. Good.
+Row 10: "..pp............pp...." -> 2+2+12+2+6=24? ".." (2), "pp" (2)=4, "............" (12)=16, "pp" (2)=18, "...." (4)=22. Need 24: "..pp............pp......" -> 2+2+12+2+6=24.
+Row 11-15 empty.
+
+Wait, the grey wolf bite had front legs reaching forward (toward right) and back legs pushing. In row 9 of grey wolf bite: "...dd........dd....." - that's legs? Actually it had front leg at left? Hmm. For our snow wolf, row 9 "...pp..........pp....." has legs spread, row 10 "..pp............pp......" has them further apart? That might look like running. For bite, maybe front legs should be bunched forward. But it's okay.
+
+Actually the grey wolf bite had:
+Row 9: "...dd........dd....." (front leg? back leg?)
+Row 10: "..dd...........dd..."
+It's a bit ambiguous but fine.
+
+Bite arc palette:
+"c": (200, 230, 255, 255) pale cyan arc
+"p": (180, 195, 215, 255) pale blue-grey tips
+
+Grid similar to previous but maybe 9x21. Let's do 9x21 to be a bit smaller but still tall.
+
+Actually let's just reuse a similar shape but width 9, height 21:
+
+Row 0: "p........"
+Row 1: "pp......."
+Row 2: "ppp......"
+Row 3: ".ccc....."
+Row 4: "..ccc...."
+Row 5: "...cc...."
+Row 6: "...ccc..."
+Row 7: "....cc..."
+Row 8: "....cc..."
+Row 9: ".....cc.."
+Row 10: ".....cc.."
+Row 11: ".....cc.."
+Row 12: ".....cc.."
+Row 13: ".....cc.."
+Row 14: ".....cc.."
+Row 15: ".....cc.."
+Row 16: "....cc..."
+Row 17: "....cc..."
+Row 18: "...ccc..."
+Row 19: "...cc...."
+Row 20: "..ccc...."
+Row 21: ".ccc....."
+Row 22: "ppp......"
+Row 23: "pp......."
+Row 24: "p........"
+
+That's 25 rows. Maybe too tall but okay. The description says "taller than the wolf itself". The wolf is about 11 rows tall in the canvas. 25 rows is taller. Let's keep 25 rows like the previous example for consistency. But width 9 instead of 7. Actually the previous was 7 wide. I'll do 9 wide.
+
+Wait, the arc should bulge forward (to the right). In the previous grid, the widest part is in the middle columns. Let's make a nice crescent.
+
+Maybe simpler: just use a vertical crescent. But let's keep it reasonable.
+
+I'll use:
+Width 9, height 21.
+
+Rows:
+0: "p........"
+1: "pp......."
+2: "ppp......"
+3: ".ccc....."
+4: "..ccc...."
+5: "...cc...."
+6: "...ccc..."
+7: "....cc..."
+8: "....cc..."
+9: ".....cc.."
+10: ".....cc.."
+11: ".....cc.."
+12: ".....cc.."
+13: ".....cc.."
+14: ".....cc.."
+15: "....cc..."
+16: "....cc..."
+17: "...ccc..."
+18: "...cc...."
+19: "..ccc...."
+20: ".ccc......" -> wait width 9. ".ccc......" is 1+3+6=10. Too long. ".ccc....." is 1+3+5=9. Good.
+21: "ppp......"
+22: "pp......."
+23: "p........"
+
+That's 24 rows (0-23). Height 24. That's fine.
+
+Actually, to make it thinner and crescent-like, the middle should bulge more to the right. The previous example had the bulge in columns 3-5. Let's not overthink; a vertical arc is fine.
+
+Now, POOF_COLOR: mid tone of body. Body is white w (235,240,245). Mid tone could be (210, 220, 230).
+
+ANCHOR: canvas 24x16, feet end on row 13 (in run frame 1, feet are rows 9-11, so feet end on row 11? Wait, in run frame 1, legs are rows 9,10,11. The feet are the bottom of those legs. So feet end on row 11. Anchor row just below them: row 12. But the grey wolf had feet ending on row 11 and anchor at (10,12). So for snow wolf, if feet end on row 11, anchor is (12, 12)? But canvas height is 16. Let's set feet end on row 11, anchor (12, 12). But then there are rows 12-15 empty below. That's fine.
+
+Wait, in the grey wolf, canvas was 14 tall, feet ended row 11, anchor row 12. For snow wolf canvas 16 tall, if feet end row 11, anchor row 12. But the crouch pose might have feet on row 10. The anchor must be same for all poses. So anchor row should be below the lowest foot in any pose. In crouch, legs are at row 10. In run, legs at row 11. So lowest foot is row 11. Anchor row 12. x centred between feet: feet are around x=4 and x=13 in run frame 1. Centre is around 8 or 9. But the grey wolf anchor was (10,12). For snow wolf, canvas 24 wide, body roughly from x=4 to x=20. Centre between feet maybe around 10-12. Let's use (12, 12). But wait, the head is on the right side (x up to 20). The feet are at left (x=4) and right (x=13). Centre between them is around 8-9. But anchor is just a reference point for placing the sprite; it doesn't have to be exactly between feet geometrically if the sprite is asymmetric. The grey wolf anchor was (10,12) with canvas width 20. So x=10 is center. For snow wolf canvas 24, center is 12. So ANCHOR = (12, 12).
+
+But the user says "ANCHOR: the (x, y) grid pixel the game places on the monster's position: centred between the feet, on the row just below them". So x should be centred between the feet. In run frame 1, feet are at around x=4-5 and x=12-13. Centre is around 9. In crouch, feet are at x=4-6 and x=10-12. Centre around 8. In bite, feet at x=2-3 and x=12-13. Centre around 7-8. Hmm. Maybe use (10, 12)? Or (9, 12)? Let's look at the grey wolf: feet in run frame 1 are at x=4-5 ("....dd") and x=12-13 ("dd......"). Actually row 9: "....dd......dd......" -> feet at x=4-5 and x=12-13. Centre is (4+13)/2 = 8.5. But anchor was (10,12). So they didn't strictly centre between the feet pixels, they used the canvas center roughly. For snow wolf, canvas width 24, center is 12. I'll use (12, 12). That's reasonable.
+
+Wait, but in the grey wolf the canvas width was 20, center is 10, anchor x=10. So they used canvas center. I'll do canvas center: 24/2 = 12. So ANCHOR = (12, 12).
+
+Let's verify all strings are exactly 24 chars. I'll write them carefully.
+
+_SNOW_WOLF_TOP:
+0: "......................" (24)
+1: "............dd........" (12+2+10=24)
+2: ".........wwwwww......." (9+6+9=24)
+3: "..dd...........wweew...." (2+2+11+5+4=24) -> wait, "wweew" is 5 chars. 2+2+11+5+4 = 24. Good.
+4: "...d..........wwwwww...." (3+1+10+6+4=24)
+5: "....lllllllllwwwwwww...." (4+9+7+4=24)
+6: "....wwwwwwwwwwwwwwww...." (4+16+4=24)
+7: "....dwwwwwwwwwwwwd......" (4+1+12+1+6=24)
+8: ".....pppppppppppp......." (5+12+7=24)
+
+Run frame 1: top + legs
+9: "....pp......pp......" (4+2+6+2+10=24)
+10: "...pp........pp......" (3+2+8+2+9=24)
+11: "..pp..........pp........" (2+2+10+2+8=24)
+12: "......................"
+13: "......................"
+14: "......................"
+15: "......................"
+
+Run frame 2: top + gathered legs
+9: ".....pp....pp........." (5+2+4+2+11=24)
+10: ".....pp....pp........."
+11: ".....pp....pp........."
+12-15: empty.
+
+Crouch:
+0: "......................"
+1: "......................"
+2: "............dd........"
+3: ".........wwwwww......."
+4: "..dd...........wweew...."
+5: "...d..........wwwwww...."
+6: "....lllllllllwwwwwww...."
+7: "....wwwwwwwwwwwwwwww...."
+8: "....dwwwwwwwwwwwwd......"
+9: ".....pppppppppppp......."
+10: "....ppp.......ppp......." (4+3+7+3+7=24)
+11-15: empty.
+
+Bite:
+0: "......................"
+1: "............dd........"
+2: ".........wwwwww......."
+3: "..dd...........wweew...."
+4: "...d..........wwwwww...."
+5: "....lllllllllwww.t......" (4+9+3+1+1+6=24)
+6: "....wwwwwwwwwwwwwwww...."
+7: "....dwwwwwwwwwwwwd......"
+8: ".....pppppppppppp.t....." (5+12+1+1+5=24)
+9: "...pp..........pp....." (3+2+10+2+7=24)
+10: "..pp............pp......" (2+2+12+2+6=24)
+11-15: empty.
+
+Wait, row 5: "....lllllllllwww.t......" -> back stripe then jaw with tooth. Row 8: lower jaw with tooth. Good.
+
+Now check the eye: row 3 has "wweew" - that's white, white, eye, eye, white? Actually "wweew" is 5 chars: w, w, e, e, w. That's two eye pixels. Fine.
+
+Palette colors:
+w: (235, 240, 245, 255) base white fur
+p: (190, 200, 215, 255) pale blue-grey shading
+l: (250, 252, 255, 255) light highlight on back (slightly lighter than base)
+d: (120, 130, 145, 255) dark grey for ears/tail
+e: (140, 200, 255, 255) icy blue eye
+t: (250, 250, 255, 255) white teeth
+
+Wait, is l lighter than w? w is (235,240,245). l is (250,252,255). Yes slightly lighter/bluer.
+
+Snow wolf bite arc palette:
+c: (200, 230, 255, 255) pale cyan arc
+p: (180, 195, 215, 255) pale blue-grey tips
+
+But "p" is already used in the main palette for pale blue-grey shading. That's fine because it's a different palette dict for the effect.
+
+Bite arc grid (9 wide, 25 rows maybe). Let's do 25 rows to match previous style and be "taller than the wolf".
+
+Actually, previous was 25 rows, 7 wide. Let's do 9 wide, 25 rows.
+
+Row 0: "p........"
+Row 1: "pp......."
+Row 2: "ppp......"
+Row 3: ".ccc....."
+Row 4: "..ccc...."
+Row 5: "...cc...."
+Row 6: "...ccc..."
+Row 7: "....cc..."
+Row 8: "....cc..."
+Row 9: ".....cc.."
+Row 10: ".....cc.."
+Row 11: ".....cc.."
+Row 12: ".....cc.."
+Row 13: ".....cc.."
+Row 14: ".....cc.."
+Row 15: ".....cc.."
+Row 16: "....cc..."
+Row 17: "....cc..."
+Row 18: "...ccc..."
+Row 19: "...cc...."
+Row 20: "..ccc...."
+Row 21: ".ccc....."
+Row 22: "ppp......"
+Row 23: "pp......."
+Row 24: "p........"
+
+Check widths: all 9 chars. Good.
+
+Now the class:
+
+class SnowWolfView(MonsterView):
+    SPRITES = {
+        "snow_wolf_run": SpriteSpec(SNOW_WOLF_RUN, SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_crouch": SpriteSpec((SNOW_WOLF_CROUCH,), SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_bite": SpriteSpec((SNOW_WOLF_BITE,), SNOW_WOLF_PALETTE, outline=True),
+        "snow_wolf_bite_arc": SpriteSpec((SNOW_WOLF_BITE_ARC,), SNOW_WOLF_BITE_ARC_PALETTE, outline=False),
+    }
+    ANCHOR = (12, 12)
+    POOF_COLOR = (210, 220, 230)
+
+Wait, is anchor y=12 correct? Feet end on row 11. Row just below is 12. Yes.
+
+But canvas height is 16, so rows 0-15. Anchor at row 12 is fine.
+
+Let's double check the grey wolf anchor was (10,12) with canvas 14 tall (rows 0-13). Feet ended row 11, anchor row 12. Yes.
+
+Now imports: from dungeon.render.assets.base: MonsterView, ProjectileView. But the snow wolf has no projectile, so only MonsterView needed. The user said imports only these names: from dungeon.render.assets.base: MonsterView, ProjectileView; from dungeon.render.pixels: RGBA, Grid, SpriteSpec, mirror, overlay, stamp. We can import only what we use. We don't need ProjectileView or mirror/overlay/stamp for snow wolf. But the instruction says "imports of the names you use, and only these". So import MonsterView, RGBA, Grid, SpriteSpec. Not ProjectileView, not mirror, overlay, stamp. But wait, the previous answer imported overlay even though it was used. Here we don't use overlay. So just import what's needed.
+
+Actually, looking at the instructions: "1. imports of the names you use, and only these (from `dungeon.render.assets.base`: MonsterView, ProjectileView; from `dungeon.render.pixels`: RGBA, Grid, SpriteSpec, mirror, overlay, stamp)". This means the allowed import names are those. We should only import the ones we use. We use MonsterView, RGBA, Grid, SpriteSpec. We don't use ProjectileView, mirror, overlay, stamp.
+
+Type hints: dict[str, RGBA], tuple[Grid, ...], Grid. We need `from __future__ import annotations` to use these generics at runtime? In Python 3.9+ it's fine, but to be safe like previous answer, include `from __future__ import annotations`.
+
+Now, are there any held weapons? No. Ammunition? No.
+
+One attack effect: snow_wolf_bite_arc.
+
+Let's write the code block.
+
+Need to ensure no text after code block. The plan comes first, then code block.
+
+Plan bullets:
+- Canvas 24x16 shared by all body grids; the wolf fills roughly 20x12, feet end on row 11, so ANCHOR is (12, 12).
+- Palette: w white base fur, p pale blue-grey belly/leg shading, l light back highlight, d dark grey ears/tail, e icy blue eye, t white teeth.
+- `_SNOW_WOLF_TOP` (rows 0-8: ears, head, eye, ruff, back, bushy tail held out behind) is shared by both running frames; they differ only in the leg rows below it.
+- snow_wolf_run: 2 frames, legs spread then gathered under the body.
+- snow_wolf_crouch: 1 frame, head/body drop two rows, tail sags, legs fold into one short row.
+- snow_wolf_bite: 1 frame, head thrust right with jaws open and two teeth on each jaw.
+- snow_wolf_bite_arc: attack effect, own 9x25 grid and palette, thin pale cyan crescent bulging right with pale blue-grey fading tips, no outline.
+
+Now write the python block.
+
+I need to be careful with string lengths. Let me write each string and count.
+
+Width = 24.
+
+_SNOW_WOLF_TOP = (
+    "......................", # 0
+    "............dd........", # 1
+    ".........wwwwww.......", # 2
+    "..dd...........wweew....", # 3
+    "...d..........wwwwww....", # 4
+    "....lllllllllwwwwwww....", # 5
+    "....wwwwwwwwwwwwwwww....", # 6
+    "....dwwwwwwwwwwwwd......", # 7
+    ".....pppppppppppp.......", # 8
+)
+
+Count row 3: "..dd...........wweew...."
+.. =2, dd=2 (4), ........... =11 (15), wweew=5 (20), ....=4 (24). Good.
+Row 4: ...d =4, .......... =10 (14), wwwwww=6 (20), ....=4 (24). Good.
+Row 5: .... =4, lllllllll=9 (13), wwwwww=6 (19)? Wait I wrote "wwwwwww" which is 7. Let's recount: "....lllllllllwwwwwww...." -> 4 + 9 + 7 + 4 = 24. Good.
+Row 6: "....wwwwwwwwwwwwwwww...." -> 4 + 16 + 4 = 24. Good.
+Row 7: "....dwwwwwwwwwwwwd......" -> 4 + 1 + 12 + 1 + 6 = 24. Good.
+Row 8: ".....pppppppppppp......." -> 5 + 12 + 7 = 24. Good.
+
+Run 1 legs:
+9: "....pp......pp......" -> 4+2+6+2+10=24. Good.
+10: "...pp........pp......" -> 3+2+8+2+9=24. Good.
+11: "..pp..........pp........" -> 2+2+10+2+8=24. Good.
+12-15: 24 dots.
+
+Run 2 legs:
+9: ".....pp....pp........." -> 5+2+4+2+11=24. Good.
+10: same.
+11: same.
+12-15: empty.
+
+Crouch:
+0: 24 dots
+1: 24 dots
+2: "............dd........" (24)
+3: ".........wwwwww......." (24)
+4: "..dd...........wweew...." (24)
+5: "...d..........wwwwww...." (24)
+6: "....lllllllllwwwwwww...." (24)
+7: "....wwwwwwwwwwwwwwww...." (24)
+8: "....dwwwwwwwwwwwwd......" (24)
+9: ".....pppppppppppp......." (24)
+10: "....ppp.......ppp......." -> 4+3+7+3+7=24. Good.
+11-15: empty.
+
+Bite:
+0: 24 dots
+1: "............dd........" (24)
+2: ".........wwwwww......." (24)
+3: "..dd...........wweew...." (24)
+4: "...d..........wwwwww...." (24)
+5: "....lllllllllwww.t......" -> 4+9+3+1+1+6=24. Good.
+6: "....wwwwwwwwwwwwwwww...." (24)
+7: "....dwwwwwwwwwwwwd......" (24)
+8: ".....pppppppppppp.t....." -> 5+12+1+1+5=24. Good.
+9: "...pp..........pp....." -> 3+2+10+2+7=24. Good.
+10: "..pp............pp......" -> 2+2+12+2+6=24. Good.
+11-15: empty.
+
+Bite arc grid width 9, height 25:
+0: "p........" (9)
+1: "pp......." (9)
+2: "ppp......" (9)
+3: ".ccc....." (9)
+4: "..ccc...." (9)
+5: "...cc...." (9)
+6: "...ccc..." (9)
+7: "....cc..." (9)
+8: "....cc..." (9)
+9: ".....cc.." (9)
+10: ".....cc.." (9)
+11: ".....cc.." (9)
+12: ".....cc.." (9)
+13: ".....cc.." (9)
+14: ".....cc.." (9)
+15: "....cc..." (9)
+16: "....cc..." (9)
+17: "...ccc..." (9)
+18: "...cc...." (9)
+19: "..ccc...." (9)
+20: ".ccc....." (9)
+21: "ppp......" (9)
+22: "pp......." (9)
+23: "p........" (9)
+Wait that's 24 rows (0-23). I need 25 rows to match previous? Not necessary. Let's add one more middle row to make 25. Actually 24 is fine, just needs to be consistent. Let's do 25 to be safe and match "taller than wolf".
+
+Add row 14 duplicate? Let's do 25 rows:
+0: "p........"
+1: "pp......."
+2: "ppp......"
+3: ".ccc....."
+4: "..ccc...."
+5: "...cc...."
+6: "...ccc..."
+7: "....cc..."
+8: "....cc..."
+9: ".....cc.."
+10: ".....cc.."
+11: ".....cc.."
+12: ".....cc.."
+13: ".....cc.."
+14: ".....cc.."
+15: ".....cc.."
+16: "....cc..."
+17: "....cc..."
+18: "...ccc..."
+19: "...cc...."
+20: "..ccc...."
+21: ".ccc....."
+22: "ppp......"
+23: "pp......."
+24: "p........"
+
+That's 25 rows (0-24). Good.
+
+Wait, row 14 is same as 9-13, fine.
+
+Now, code.
+
+I need to define SNOW_WOLF_RUN as tuple of grids. Since _SNOW_WOLF_TOP is shared, I can do:
+
+SNOW_WOLF_RUN: tuple[Grid, ...] = (
+    (*_SNOW_WOLF_TOP,
+     "....pp......pp......",
+     "...pp........pp......",
+     "..pp..........pp........",
+     "......................",
+     "......................",
+     "......................",
+     "......................"),
+    (*_SNOW_WOLF_TOP,
+     ".....pp....pp.........",
+     ".....pp....pp.........",
+     ".....pp....pp.........",
+     "......................",
+     "......................",
+     "......................",
+     "......................"),
+)
+
+Wait, each grid must be 16 rows. _SNOW_WOLF_TOP has 9 rows (0-8). Then 7 more rows = 16 total. Good.
+
+Crouch and bite are full 16-row grids.
+
+Now write it all.
+
+One concern: in row 3 of _SNOW_WOLF_TOP, I have "wweew" which puts the eye at the right side of the head. Since the monster faces right, the eye should be on the side of the head facing the viewer? In side view, you see one eye. The grey wolf had "gggeg" with the e near the right side of the head. That's fine.
+
+Let's also make sure the tail is "held out behind it". In my grid, the tail is on the left side (d at row 3 col 2-3, row 4 col 3). That's behind since the head is on the right. Good.
+
+Bushy tail: maybe make it bushier. The grey wolf tail was just two d pixels. For snow wolf, bushy tail could be a few more pixels. Let's adjust row 3 and 4 to have a bushier tail on the left.
+
+Row 3: ".dd...........wweew...." -> 1+2+11+5+4=23. Need 24. ".dd...........wweew....." -> 1+2+11+5+5=24.
+Row 4: "..d..........wwwwww...." -> 2+1+10+6+4=23. Need 24: "..d..........wwwwww....." -> 2+1+10+6+5=24.
+
+Actually, let's make the tail a bit bigger:
+Row 1 ears stay.
+Row 2: "........wwwwww.........." -> 8+6+10=24? No, head should be right. Let's keep head on right.
+
+Maybe tail on left:
+Row 3: "dd............wweew....." -> 2+12+5+5=24.
+Row 4: " d...........wwwwww....." -> 1+1+11+6+5=24? Let's not overcomplicate. The grey wolf had a simple tail. I'll keep it simple.
+
+I think the design is fine. Let's write the final code.
+
+One more thing: the user said "Give it a 2-frame running animation, a crouched wind-up pose and a biting pose with its jaws open". So SPRITES keys should probably be named as described: "snow_wolf_run", "snow_wolf_crouch", "snow_wolf_bite". And the effect "snow_wolf_bite_arc".
+
+The description says "While the bite lands, a pale blue bite arc flashes in front of its jaws". So it's an attack effect. Key "snow_wolf_bite_arc".
+
+Let's write the response.

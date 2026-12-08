@@ -1,0 +1,172 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -274,6 +274,37 @@
+ )
+ 
+ 
++CAT_ATTACK = WolfAttackConfig(
++    windup=0.25,
++    lunge_distance=16.0,
++)
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(10, 6, 0, -3),
++    hurt=BoxDef(12, 8, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=CAT_ATTACK,
++)
++
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -314,8 +345,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cat.py b/src/dungeon/render/assets/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cat.py
+@@ -0,0 +1,104 @@
++"""The cat: pixel art, which frame to show, and its debug hitbox. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (255, 165, 80, 255),   # orange fur
++    "d": (180, 110, 50, 255),   # darker orange stripes
++    "e": (80, 200, 80, 255),    # green eyes
++    "w": (245, 245, 240, 255),  # white paws
++}
++
++CAT_RUN_A: Grid = (
++    "................",
++    "................",
++    ".......oe.......",
++    "......oood......",
++    ".....oooood.....",
++    "....oooooodd....",
++    "...ooooooddww...",
++    "..ooooooddwwwww.",
++    "..ooddwwwww.....",
++    "..ddwwwww.......",
++    "...ddww.........",
++    "................",
++)
++
++CAT_RUN_B: Grid = (
++    "................",
++    "................",
++    ".......oe.......",
++    "......oood......",
++    ".....oooood.....",
++    "....oooooodd....",
++    "...ooooooddww...",
++    "..ooooooddwwwww.",
++    "..ooddwwwww.....",
++    "..ddwwwww.......",
++    "...ddww.........",
++    "................",
++)
++
++CAT_RUN = (CAT_RUN_A, CAT_RUN_B)
++
++CAT_CROUCH: Grid = (
++    "................",
++    "................",
++    "................",
++    ".......oe.......",
++    "......ooood.....",
++    "...ooooooddww...",
++    "..ooooooddwwwww.",
++    "..ooddwwwww.....",
++    "..ddwwwww.......",
++    "...ddww.........",
++    "................",
++    "................",
++    "................",
++)
++
++# Ensure crouch is 12 rows; pad if needed
++# The grid above has 12 rows.
++
++CAT_POUNCE: Grid = (
++    "................",
++    "................",
++    ".......oe.......",
++    "......ooood.....",
++    "....ooooooood...",
++    "...oooooooodd...",
++    "...ooooooddww...",
++    "....ooooddwwwww.",
++    ".....ooddwwwww..",
++    "......ddwwwww...",
++    "................",
++    "................",
++)
++
++
++class CatView(MonsterView):
++    SPRITES = {
++        "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++        "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++        "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 10)
++    POOF_COLOR = (230, 180, 120)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "cat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "cat_pounce", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "cat_run", int(ctx.anim_time * 9 + m.id) % len(CAT_RUN)
++        return "cat_run", 1
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

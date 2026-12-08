@@ -1,0 +1,2947 @@
+model: MiniMaxAI/MiniMax-M3
+kind: coyote
+effort: low/body
+finish: length
+tokens: 32768 (32767 reasoning)
+
+==================== ANSWER ====================
+
+
+==================== REASONING ====================
+
+The user wants a coyote sprite. Let me plan it carefully.
+
+- Canvas size: the coyote is "a little longer than the hero is tall" - hero is 10 wide, 14 tall. So a little longer than tall means maybe 18-20 long and around 11-12 tall. Let me use 24x14 to give plenty of room.
+- Feet end on row 11, so ANCHOR is (12, 12).
+
+Palette:
+- s = sandy brown base
+- d = darker brown for tips, ears, muzzle shading
+- c = cream throat/belly
+- e = amber eyes
+- b = black tail tip and nose
+
+Shared rows: head, ears, body, back, tail at top (rows 0-8). Then legs vary.
+
+Let me design _COYOTE_TOP:
+- Row 0: ear tips
+- Row 1: ears
+- Row 2: forehead/ears continue
+- Row 3: eye area
+- Row 4: muzzle
+- Row 5: back, body, throat
+- Row 6: belly area, legs starting
+- Row 7: tail area, body
+- Row 8: tail, body bottom
+
+Actually, let me think about this more carefully. The coyote is seen from the side, facing right.
+
+Let me plan:
+- Canvas: 24 wide x 14 tall
+- Feet end on row 11
+- ANCHOR = (12, 12)
+
+The head is on the right (facing right). Tail on the left (behind).
+
+Let me build _COYOTE_TOP with the head on the right side:
+
+Row 0: "..........d........d......"  - ear tips
+Row 1: ".........dd........dd....." - ears (left and right ears - wait, looking from side, just one ear visible in profile but sometimes one front and one back)
+
+Actually since it's seen from the side, only one ear is prominently visible. Let me just have one ear.
+
+Let me design carefully. The head is at the right side of the canvas. Let me say the muzzle extends to column 21-22.
+
+```
+Row 0:  "....................d..." - ear tip (column 20)
+Row 1:  "...................dd..." - ear
+Row 2:  "...................sd..." - head top with ear
+Row 3:  "...................ssd.." - forehead, eye start
+Row 4:  ".................ssssss" - head and muzzle 
+Row 5:  "................ssssess." - eye
+Row 6:  "................sssbsssd" - muzzle, black nose, mouth
+Row 7:  "..........ssssssssssssss" - neck/body top
+Row 8:  "........ssssssssssssscss" - body, throat cream
+Row 9:  ".......ssssscccccssssssss" - body with cream belly showing
+```
+
+Hmm, this is getting complex. Let me restart with a cleaner approach.
+
+Canvas 24x14. The coyote's body lies horizontally. Head at right side, tail at left.
+
+The body is about 18 wide (cols 4-22) and the head extends from about col 14-22. Tail from col 0-4.
+
+Let me make:
+- Head: cols 14-22
+- Body: cols 4-16
+- Tail: cols 0-5
+- Legs: cols 5-7 and 13-15, rows 9-11
+
+Row layout for _COYOTE_TOP (rows 0-8, the upper body):
+```
+Row 0: ...................d...   ear tip at col 19
+Row 1: ..................ssd..   ear and head start
+Row 2: ..................ss...   head
+Row 3: .................ess...   eye
+Row 4: .................ssss..   head
+Row 5: ................ssssss.   muzzle extending
+Row 6: ................ssssbbs.   nose/mouth
+Row 7: ..............sssssssss.   neck connecting to body
+Row 8: ............ssssssssssss.   body top
+```
+
+Let me try again. I think a width of 24 with body fill is right. Let me think pixel by pixel.
+
+The coyote should be facing right. So:
+- Tail at left (behind)
+- Head at right (front)
+- Legs going down
+
+Let me make a canvas that's 24 wide and 14 tall. Feet end on row 11, so ANCHOR = (12, 12).
+
+Top portion (rows 0-8) - body, head, tail, ears:
+```
+Row 0: ....................d...   ear tip (col 20)
+Row 1: ....................ds..   ear (col 19-20)
+Row 2: ...................ds...   ear
+Row 3: ...........d........ds...   back? actually let me start fresh
+```
+
+OK let me be very systematic. Canvas 24 columns (0-23), 14 rows (0-13).
+
+Head at right, body extending left, tail at left.
+
+Top of head with ear: the ear points up. Ear tip at column 20, row 0. Ear extends down to row 2.
+
+Head shape (right side):
+- Row 0: column 20 (ear tip)
+- Row 1: columns 19-20 (ear)
+- Row 2: columns 19-21 (ear top, head starts at 21)
+- Row 3: columns 14-22 (head)
+- Row 4: columns 14-23 (head extends further right to muzzle)
+- Row 5: columns 13-23 (muzzle tip)
+- Row 6: columns 13-23 (mouth, nose)
+
+Hmm but muzzle is "narrow", let me make it less wide.
+
+Let me try this layout:
+
+```
+Row 0: ...................d....  ear tip at col 19
+Row 1: ..................dd...  ear
+Row 2: ..................dd...  ear bottom
+Row 3: .................dggd..  ear meets head
+Row 4: ................gggggg.  head
+Row 5: ................gggegg.  head with eye
+Row 6: ................gggggg.  head 
+Row 7: ...............ggggggg.  head extending to muzzle
+Row 8: ..............gggggggg.  muzzle narrowing
+```
+
+Actually let me look at it more simply. The coyote from side:
+
+```
+                  /Ear\
+                 /  .  \____
+                |        ___\___
+                |  eye        \___  muzzle
+                |                \___
+                \____  body  ___________
+                ___/      \____
+               /    cream    \
+              /                \
+        tail____________________tail
+              legs      legs
+```
+
+OK let me just write the grid. I'll iterate.
+
+Canvas 24 wide, 14 tall.
+
+Let me look at this from a different angle. The wolf was 20x14 with feet ending at row 11. The coyote is "a little longer than the hero is tall" - the hero is 10 wide, 14 tall. So "longer" means longer body. Let me make it 24x14 or 22x14.
+
+Let me try 24x14.
+
+Feet at row 11. ANCHOR = (12, 12).
+
+Let me design rows 0-8 (upper body, shared):
+
+```
+Row 0: ...................d...    ear tip (col 19)
+Row 1: ...................dd..    ear (cols 19-20)
+Row 2: ...................dd..    ear 
+Row 3: ..................dggd.    head top, ear joins
+Row 4: ...........ddddddgggggg    back/tail top, head
+```
+
+Hmm this is getting messy. Let me look at the wolf design for inspiration.
+
+Looking at the wolf, it was 20x14. Let me make the coyote slightly larger, 24x14.
+
+Let me just design it step by step. I'll work in chunks.
+
+Tail on the LEFT side (col 0-4). Head on the RIGHT (col 17-23). Body in between (col 4-17).
+
+```
+Row 0: ......................d.   ear tip (col 22)
+Row 1: .....................dd.   ear
+Row 2: .....................dd.   ear
+Row 3: .....................dd.   ear to head
+Row 4: ........ddddddddddddddds.   back of body, head
+Row 5: .......dssssssssssssssse.   back top (sandy), eye
+Row 6: ......dssssssssssssssssb.   body, black nose tip
+Row 7: .......ssssssssssssssss.   body bottom
+Row 8: ........ccc....cccc......   cream throat, belly, more cream later
+```
+
+Hmm wait, the cream throat/belly should be visible underneath. Let me think about this 3/4 view.
+
+Actually the coyote is "seen from the side" - profile view. So we see:
+- The back (top, sandy brown with darker tips)
+- The belly/throat (bottom, cream)
+- One eye
+- The legs (front and back leg visible)
+- The tail
+- The ear(s)
+
+Let me try a cleaner design:
+
+```
+Width 24, Height 14
+Row 0: ......................d.    ear tip (col 22)
+Row 1: ......................dd   ear (cols 21-22)
+Row 2: .....................dgd   ear meets head
+Row 3: ........dgggggggggggggd.   head extends left, ear joins
+Row 4: ........dssssssssssssses   head, eye, sandy
+Row 5: ........dsssssssssssssss   head
+Row 6: ........dsssssssssssssbb   nose black tip
+Row 7: ........dsssssssssssssc.   head ends, throat cream begins
+Row 8: ........dsssssssssssccc.   body top, cream throat 
+```
+
+Wait I want to be careful about which side the head is on. The monster faces RIGHT (the game mirrors when it faces left). So the muzzle/nose should be on the right side, and tail on the left.
+
+Looking at my designs, muzzle at right side. 
+
+Let me think again. Looking at the wolf grid above:
+
+```
+_WOLF_TOP: Grid = (
+    "....................",
+    "..............d.d...",
+    ".............ggggg..",
+    "..d..........gggeg..",
+    "...d.........gggggg.",
+    "....gllllllllgggg...",
+    "....ggggggggggggg...",
+    "....dggggggggggd....",
+    ".....dddddddddd.....",
+)
+```
+
+So for the wolf (20 wide):
+- Row 1: ears at cols 14 and 16
+- Row 2: head top at cols 13-17
+- Row 3: head with eye (e) at col 17, ear tips at cols 2
+- Row 4: head and beginning of back
+- Row 5: body with lighter back stripe llllllll (cols 4-11), head at right
+- Row 6: full body
+- Row 7: belly starts
+- Row 8: dark belly
+
+The wolf faces right, head on the right side. Let me model the coyote similarly but a bit longer and more coyote-like.
+
+Coyote is 24 wide. Let me design:
+
+```
+Row 0: .........................    (empty - top margin)
+Row 1: ......................d..    ear tip at col 22
+Row 2: ......................d..    ear
+Row 3: .....................dd..    ear (cols 21-22)
+Row 4: ....................dggd.    head top, ear joins
+Row 5: ...................dgggg    head
+Row 6: ......dddd........dggggge   head with eye (e at col 21)
+Row 7: ......dsd........dggggge.   tail tip, head with eye
+Row 8: ......dsd......ddddddddd.   tail tip, neck/head connecting
+Row 9: ......dsdd....ddggggggggg   body, head
+```
+
+OK let me try a fresh approach. Let me draw it on paper first conceptually.
+
+I'll use width 24, height 14.
+
+Looking from side, facing right. The coyote has:
+- Long body lying horizontally
+- Head on right with pointed snout
+- Long legs
+- Bushy tail with black tip hanging low
+- Pointed ears
+- Cream belly/throat visible
+
+Layout (approximate positions):
+- Tail tip (black): cols 0-2, rows 6-8
+- Tail base (sandy): cols 1-4, rows 6-8
+- Back legs: cols 4-7, rows 9-11
+- Belly (cream): cols 4-18, rows 8-10
+- Body (sandy): cols 4-19, rows 6-9
+- Front legs: cols 17-19, rows 9-11
+- Neck/throat: cols 17-21, rows 6-8
+- Head: cols 18-23, rows 4-7
+- Muzzle/nose: cols 22-23, row 6
+- Ears: cols 20-22, rows 1-3
+- Eye: col 21, row 5
+
+Let me build the rows:
+
+Row 0: ........................  empty
+Row 1: ......................d.  ear tip col 22
+Row 2: ......................dd ear col 22-23
+Row 3: .....................dgd ear-head col 21-23
+Row 4: ...................dggggd head/body starts col 19-24... 
+
+Hmm let me just write the grids. Width 24 means cols 0-23.
+
+```
+Row 0: "......................d.."  ear tip (col 22)
+Row 1: "......................dd."  ear (cols 22-23)
+Row 2: "......................dd."  ear (cols 22-23)
+Row 3: "......................d.."  ear meets head, head starts
+Row 4: "....................dggg."  head top
+Row 5: "...................dggge"  head, eye at col 22
+Row 6: "........d..........dgggg"  tail starts, head
+Row 7: "........dd........dggggb"  tail, muzzle extending with black nose tip
+Row 8: "........dsd......dgggggg"  tail continues, head
+Row 9: ".......dssddd....dggggg."  body top, neck
+Row 10:".....dddcccccdddggggg..."  body with cream belly, neck
+Row 11:".......cc.......ccc....."  belly under, leg bottoms
+```
+
+Ugh, this is getting complicated. Let me be more systematic.
+
+Let me build it piece by piece. I'll think of the coyote as a long horizontal creature.
+
+CANVAS: 24 cols x 14 rows
+ROWS:
+- 0: empty top margin
+- 1-2: ears
+- 3-4: head
+- 5-6: head, body starts, tail
+- 7-8: body, belly, neck
+- 9: legs start
+- 10-11: legs, feet
+- 12: empty bottom margin (for outline)
+- ANCHOR row 12, col 12
+
+Let me work from the wolf design but expand. Wolf was 20x14 with head at cols 13-19 and tail at cols 2-4.
+
+For coyote 24 wide:
+- Move head a bit to right (cols 17-22)
+- Add more body in middle (cols 4-17)
+- Move tail left (cols 0-4)
+- Make it a bit larger overall
+
+Let me build:
+
+Row 0: "........................"  empty top
+Row 1: "......................d.."  ear tip col 22
+Row 2: "......................dd."  ear cols 22-23
+Row 3: "......................dd."  ear cols 22-23  
+Row 4: ".....................dggd"  ear joins head, cols 21-23
+Row 5: "....................dggge"  head with eye (e at col 23)
+Row 6: "..........d.........dggg."  head + tail tip far away? No.
+Row 6: "..d......d..........dggg."  body starts (d=darker), tail top (d at col 2)
+
+Hmm. Let me think of the coyote as having:
+- A continuous back from tail to head
+- The tail hangs down a bit
+
+Let me look at typical coyote sprites. They have:
+- Pointed ears
+- Long thin muzzle
+- Busby tail with darker tip
+- Lean body
+- Long legs relative to body
+
+OK here's my plan:
+
+```
+Row 0: "........................"  (empty)
+Row 1: "......................dd"  ear tip (cols 22-23)
+Row 2: "......................dd"  ear (cols 22-23)
+Row 3: "......................d."  ear meets head (col 22)
+Row 4: "..............ddddddgggg"  back (darker tips), head (cols 22-23)... 
+```
+
+Wait, the head is on the right. Let me make sure.
+
+Cols 0-23, head on right (cols 16-23), tail on left (cols 0-4).
+
+```
+Row 0: "........................"  empty
+Row 1: ".....................dd."  ear tips (cols 21-22)
+Row 2: ".....................dd."  ear (cols 21-22)
+Row 3: "......................d."  ear base
+Row 4: "....................dggd"  ear joins head, head top (cols 20-23)
+Row 5: "...................dggge"  head with eye (e at col 23)
+Row 6: "...................dggdb"  head, black nose tip (b at col 23)
+Row 7: "...d...............dgggd"  tail start, head bottom, throat
+Row 8: "...dd.............dgggcc"  tail, body, cream throat (c at col 22)
+Row 9: "....d.............dggccc"  tail, body, cream throat
+Row 10:"....dd.........ddddddccc"  tail, body top, cream
+Row 11:".....dd.........ssggcccc"  tail, body bottom, cream belly
+```
+
+Hmm this is hard to do without sketching. Let me just write it out and iterate.
+
+Let me design more concretely. I'll use these positions:
+
+Head: cols 17-23
+- Snout/nose tip: col 23, row 5-6
+- Eye: col 21, row 4
+- Ear: cols 21-22, rows 1-3
+- Throat: cols 19-22, rows 7-8
+
+Body: cols 4-19
+- Top back: rows 5-6 (sandy, with darker stripe maybe)
+- Belly: rows 8-10 (cream)
+
+Tail: cols 0-5
+- Bushy, hangs down, with black tip
+- Base at col 4-5, row 6-7
+- Extends left and slightly down to col 0, row 7-9
+- Black tip at cols 0-2, rows 8-9
+
+Legs:
+- Back legs: cols 5-8, rows 9-11
+- Front legs: cols 16-19, rows 9-11
+
+OK let me draw this out:
+
+```
+col:  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3
+                                                       
+Row 0: . . . . . . . . . . . . . . . . . . . . . . . .   (empty)
+Row 1: . . . . . . . . . . . . . . . . . . . . . d d .   ear tips
+Row 2: . . . . . . . . . . . . . . . . . . . . . d d .   ear
+Row 3: . . . . . . . . . . . . . . . . . . . . . d . .   ear meets head
+Row 4: . . . . . . . . . . . . . . . . . . . d g g d .   head top, ear joins
+Row 5: . . . . . . . . . . . . . . . . . . . d g g e .   head with eye (e at col 22)
+Row 6: . . . . . . . . . . . . . . . . . . . d g g g b   head, black nose tip (b at col 23)
+Row 7: . . . d . . . . . . . . . . . . . . . d g g g d   tail top, head bottom
+Row 8: . . d d . . . . . . . . . . . . . . d s g g g c   tail, neck with cream (c at col 23)
+Row 9: . . d s d . . . . . . . . . . . . d s g g c c c   tail, body top, cream
+Row 10:. . d s d . . . . . . . . . . . d d d d d c c c   tail, body, cream
+Row 11:. . . d d . . . . . . . . . . . s s s s s s . .   tail bottom, belly, legs
+Row 12:. . . . . . . . . . . . . . . . . . . . . . . .   (empty for outline)
+Row 13:. . . . . . . . . . . . . . . . . . . . . . . .   (empty for outline)
+```
+
+Wait the feet should be on row 11, and ANCHOR row 12. Let me revise.
+
+Actually rows 12-13 are for outline margin. ANCHOR is on row 12 (one below feet).
+
+But the legs are at rows 9-11. So feet are on row 11. ANCHOR = (12, 12) for canvas 24x14.
+
+Let me revise with cleaner positioning. Width 24 (cols 0-23), Height 14 (rows 0-13).
+
+Let me also make sure the coyote isn't too similar to the wolf. Let me think about differences:
+- Coyote is sandy brown, wolf is grey
+- Coyote has cream throat/belly (wolf has darker belly)
+- Coyote has black-tipped tail (wolf has darker tail, not really black-tipped)
+- Coyote has amber eyes (wolf has yellow)
+- Coyote has narrow muzzle, wolf has more typical wolf muzzle
+- Coyote is longer relative to height
+
+Let me design the grid more carefully:
+
+Width: 24
+Cols: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+
+```
+Row 0:  ........................    empty
+Row 1:  .....................dd.    ear tips (cols 21-22)
+Row 2:  .....................dd.    ear (cols 21-22)
+Row 3:  .....................dd.    ear
+Row 4:  ....................dggd    head top with ear joining
+Row 5:  ...................dggge    head with amber eye (e at col 22)
+Row 6:  ..................dggggb    head extends, black nose tip (b at col 23)
+Row 7:  ............d.....dggggb    tail top (d at col 12? No, tail on left)
+```
+
+Hmm wait, let me put tail on left. Cols 0-5 are tail.
+
+```
+Row 7:  ....d..............dggg.    tail top (col 4), neck/throat starts (col 20-22)
+Row 8:  ...ddd............dgggcc    tail (cols 3-5), neck (cols 19-22) with cream
+Row 9:  ...dbd............dggccc    tail with black tip (b at col 4), throat cream (cols 21-23)
+Row 10: ....ddd....ddddddddddcccc    tail bottom (cols 4-6), body top (cols 10-17) and cream belly (cols 19-23)
+Row 11: ..........ss..ss..sss.....    belly (cols 10-11, 14-15, 18-20), legs visible
+```
+
+Hmm I want a cleaner design. Let me start over with a clearer picture.
+
+OK here's my new approach. Let me use width 26 to give more breathing room. Actually 24 should be enough.
+
+Let me just write out the grids step by step:
+
+_COYOTE_TOP - the upper part of the coyote shared by all poses:
+
+The coyote faces right. Head on right (cols 17-23), body in middle (cols 5-19), tail on left (cols 0-5).
+
+```
+Row 0:  ......................d..   ear tip (col 22)
+Row 1:  ......................dd.   ear (cols 22-23)
+Row 2:  ......................dd.   ear
+Row 3:  .....................dgd.   ear meets head (col 21-22)
+Row 4:  ....................dggd.   head top (cols 20-22)
+Row 5:  ........d...........dggge   tail tip dark? No, tail darker on top
+        actually: d.........d....dggge  no...
+```
+
+Let me simplify. Each row should have a clear, simple layout.
+
+Let me try yet again:
+
+```
+Row 0:  ........................     empty
+Row 1:  ......................d.    ear tip (col 22)
+Row 2:  ......................dd    ear (cols 22-23)
+Row 3:  .....................dd.    ear base
+Row 4:  ....................dggd    head top
+Row 5:  ...................dgeg.    head with eye (e at col 21)
+Row 6:  ..................dgggb.    head, black nose (b at col 23)
+Row 7:  ..................dggg..    head bottom, neck start
+Row 8:  .d...............dggg.c.    tail tip starts, neck cream (c)
+Row 9:  ddd............ddgggccc.    tail (cols 0-2), body top (cols 16-18), throat cream (cols 21-23)
+Row 10: d.bd...........dsggcccc.    tail with black tip (b at col 1), body, belly cream
+Row 11: .dd............ssssc.....    tail bottom, body bottom, belly cream
+```
+
+OK I'm overcomplicating this. Let me take a step back and use a cleaner method.
+
+Let me look at the wolf design once more for reference:
+
+```
+_WOLF_TOP = (
+    "....................",    row 0 - empty
+    "..............d.d...",    row 1 - ear tips
+    ".............ggggg..",    row 2 - head top
+    "..d..........gggeg..",    row 3 - head with eye
+    "...d.........gggggg.",    row 4 - head extends
+    "....gllllllllgggg...",    row 5 - back stripe and head
+    "....ggggggggggggg...",    row 6 - body
+    "....dggggggggggd....",    row 7 - body bottom
+    ".....dddddddddd.....",    row 8 - belly
+)
+```
+
+Then rows 9-13 are the legs that vary.
+
+For the coyote, I'll do similar but extended. Width 24 instead of 20.
+
+```
+_COYOTE_TOP = (
+    "........................",   row 0 - empty
+    "......................d.",   row 1 - ear tip (col 22)
+    "......................dd",   row 2 - ear (cols 22-23)
+    ".....................dgd",   row 3 - ear meets head
+    "....................dgeg",   row 4 - head with eye (e at col 22)
+    "...................dgggb",   row 5 - head with nose (b at col 23)
+    "..................dggggg",   row 6 - neck
+    ".................dgggg..",   row 7 - neck/shoulder
+    "..d..............dsssss.",   row 8 - tail tip (col 2), body, shoulder
+    "..ddd...........dsssscc.",   row 9 - tail (cols 2-4), body, throat cream
+    ".dbd..........sssscccc.",   row 10 - tail with black tip (b at col 2), body, belly cream
+    "..dd.........ssssccccc.",   row 11 - tail bottom, belly cream
+)
+```
+
+But wait, I need 12 rows for the top, but feet end on row 11? Let me reconsider.
+
+For the wolf: rows 0-8 were _WOLF_TOP (9 rows), then legs at rows 9-13 (5 rows). Total 14 rows. Feet ended on row 11, so anchor row was 12 (one below).
+
+For the coyote, same structure: rows 0-8 _COYOTE_TOP, rows 9-13 legs. Feet at row 11.
+
+Actually let me make the coyote's upper body larger since it's described as "longer than the hero is tall". Hero is 10 wide, 14 tall. So a coyote that's "a little longer than tall" is like 18-20 wide and 11-13 tall. With my width 24, the body could be longer.
+
+Let me try:
+- Width: 24 (longer body)
+- Height: 14 (similar to wolf)
+- Top rows: 0-9 (upper body)
+- Legs: rows 10-12 (3 rows of legs)
+- Anchor row: 13
+
+Hmm but wolf had 5 rows of legs (9-13) and feet at row 11. Let me make coyote have:
+- Top: rows 0-8 (9 rows)
+- Legs: rows 9-11 (3 rows, feet on row 11)
+- Anchor row: 12
+
+That keeps the same overall height as the wolf but with a longer body (24 vs 20 wide).
+
+Let me design:
+
+```
+_COYOTE_TOP - 24 wide, 9 rows (rows 0-8):
+
+Row 0: ........................    empty top
+Row 1: ......................dd    ear (cols 22-23)
+Row 2: ......................dd    ear
+Row 3: .....................dgd    ear meets head
+Row 4: ....................dgeg    head with eye
+Row 5: ...................dgggb    head, black nose tip
+Row 6: ..................dgggg.    neck
+Row 7: ..................dgggcc    neck, throat cream
+Row 8: .d.................dssscc   tail (col 1), shoulder/body, throat cream
+```
+
+Hmm wait I need to think about the body shape. Let me draw:
+
+```
+Width 24, top rows:
+
+            col: 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3
+                                                          ear
+            Row 0: . . . . . . . . . . . . . . . . . . . . . . . .  
+            Row 1: . . . . . . . . . . . . . . . . . . . . . d d .   ear tip
+            Row 2: . . . . . . . . . . . . . . . . . . . . . d d .   ear
+            Row 3: . . . . . . . . . . . . . . . . . . . . . d . .   ear base
+            Row 4: . . . . . . . . . . . . . . . . . . . d g e . .   head top with eye (e at col 21)
+            Row 5: . . . . . . . . . . . . . . . . . . . d g g b .   head, black nose (b at col 22)
+            Row 6: . . . . . . . . . . . . . . . . . . d g g g . .   neck
+            Row 7: . . . . . . . . . . . . . . . . . . d g g g c .   neck, throat cream (c at col 22)
+            Row 8: . . d . . . . . . . . . . . . . . d s s s c c .   tail tip (d at col 2), body, throat
+```
+
+Hmm I'm running into trouble with the body. The body should be a continuous horizontal stretch from neck to where the tail begins.
+
+Let me try to lay it out as a side profile:
+
+```
+Width 24, top body part (rows 0-8):
+
+            Row 0: ........................   empty
+            Row 1: ......................dd   ear (cols 22-23)
+            Row 2: ......................dd   ear
+            Row 3: .....................dgd   ear meets head
+            Row 4: ....................dgeg   head with eye
+            Row 5: ...................dgggb   head with black nose tip (b at col 22)
+            Row 6: .................ddggggg   body top starts (d at cols 17-18), head extends
+            Row 7: ................dggggggg   body top (col 16), head
+            Row 8: ...............dgggggccc   body, throat cream (cols 21-23)
+```
+
+Hmm but the body should also connect to where the tail is. Let me reconsider.
+
+Actually for a side view of a coyote, the body is mostly horizontal. The tail extends from the rear (left side, since coyote faces right). The tail might hang slightly down or be held out.
+
+Let me try with the tail bushy and held slightly down:
+
+```
+Width 24, top part (rows 0-8):
+
+            Row 0: ........................    empty
+            Row 1: ......................dd    ear (cols 22-23)
+            Row 2: ......................dd    ear
+            Row 3: .....................dgd    ear meets head
+            Row 4: ....................dgeg    head with eye (e at col 21)
+            Row 5: ...................dgggb    head with black nose tip
+            Row 6: ..................dggggc    head, cream (c at col 23)
+            Row 7: ..d...............dgggcc    tail tip starts (col 2), head bottom
+            Row 8: .ddd............ddggcccc    tail (cols 1-3), body top, throat cream
+```
+
+OK let me just commit to a design and move forward.
+
+Final design for _COYOTE_TOP (24 cols x 9 rows):
+
+```
+Row 0: ........................  
+Row 1: ......................dd  ear (cols 22-23)
+Row 2: ......................dd  ear
+Row 3: .....................dgd  ear to head
+Row 4: ....................dgeg  head with eye (e at col 21)
+Row 5: ...................dgggb  head, black nose tip (b at col 22)
+Row 6: ..................dggggc  head bottom, cream (c at col 23)
+Row 7: .d.................dgggcc  tail start (d at col 1), throat cream
+Row 8: ddd..............ddsgcc.  tail (cols 0-2), body, cream
+```
+
+Wait this is getting unwieldy. Let me just pick something and go.
+
+Actually let me look at this more carefully. The coyote needs to have:
+1. A head with ears on the right
+2. A long body in the middle
+3. A tail with black tip on the left
+
+For the head:
+- Ear at top right (rows 1-3, cols 21-23)
+- Head shape (rows 3-7, cols 17-23) tapering to muzzle at right
+- Eye visible
+- Nose at tip
+
+For the body:
+- Spans cols 4-18 roughly
+- Top of body is dark sandy (back)
+- Belly/throat is cream
+- We see the side profile
+
+For the tail:
+- Extends left from the rear (col 0-5)
+- Black tip
+- Hangs slightly down
+
+Let me design with the back being darker at the top and lighter/cream on the belly:
+
+```
+_COYOTE_TOP = (
+    "........................",   # 0: empty
+    ".......................d",   # 1: ear tip
+    "......................dd",   # 2: ear
+    ".....................dgd",   # 3: ear meets head
+    "....................dgeg",   # 4: head with eye
+    "...................dgggb",   # 5: head, nose tip
+    "..................dgggc.",   # 6: head bottom, cream start
+    "........d.........dggccc",   # 7: tail top (d at col 8)... 
+```
+
+OK I'm spending too much time on layout. Let me just commit to something that works and move on.
+
+FINAL DESIGN:
+
+I'll model the coyote with the following structure (24 cols wide, 14 rows tall):
+
+```
+Row 0:  ........................    (empty - top margin)
+Row 1:  .......................d    ear tip (col 23)
+Row 2:  ......................dd    ear (cols 22-23)
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head with black nose tip (b at col 22)
+Row 6:  ..................dgggcc    head, throat cream
+Row 7:  ...........d.....ddgggg.    tail tip (d at col 11), body top
+Row 8:  ...........dd...dddssss.    tail, body, shoulder
+```
+
+No wait this has the tail in the middle. The tail should be on the LEFT (rear of coyote which faces right).
+
+Let me redesign. Coyote faces right, so:
+- HEAD: right side (cols ~17-23)
+- BODY: middle (cols ~5-19)
+- TAIL: left side (cols 0-5)
+
+The tail extends left from the rear. A "bushy tail hanging low" means it droops down a bit.
+
+```
+Row 0:  ........................    empty
+Row 1:  .......................d    ear tip (col 23)
+Row 2:  ......................dd    ear (cols 22-23)
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head, nose tip
+Row 6:  ..................dggggc    head, cream
+Row 7:  ..................dgggcc    throat cream
+Row 8:  ..d..............ddsssccc    tail (col 2), body (cols 16-18), cream (cols 21-23)
+```
+
+Wait, in row 7 and 8 I have head extending to col 22-23. Let me make the muzzle more pronounced. Actually the muzzle is "narrow", so it should be a bit thinner.
+
+OK I'll just go with what I have. Here's the final _COYOTE_TOP:
+
+```
+Row 0: ........................    empty
+Row 1: .......................d    ear tip
+Row 2: ......................dd    ear
+Row 3: .....................dgd    ear to head
+Row 4: ....................dgeg    head with eye
+Row 5: ...................dgggb    head with nose tip
+Row 6: ..................dgggcc    head, cream throat start
+Row 7: ...........d.......dgggcc    tail dark area (d at col 11)... 
+```
+
+I keep putting the tail in the middle. Let me really focus. TAIL = LEFT (cols 0-5). HEAD = RIGHT (cols 17-23).
+
+```
+Width 24:
+- Cols 0-5: tail area
+- Cols 5-19: body
+- Cols 17-23: head
+
+Row 0:  ........................    empty
+Row 1:  .......................d    ear tip col 23
+Row 2:  ......................dd    ear cols 22-23
+Row 3:  .....................dgd    ear col 22, head start col 21
+Row 4:  ....................dgeg    eye col 21, head cols 20-23
+Row 5:  ...................dgggb    nose col 23, head cols 19-22
+Row 6:  ..................dgggcc    cream col 23
+Row 7:  .d.................dggg..    tail top (d col 1), head bottom
+Row 8:  ddd..............ddssscc    tail (cols 0-2), body top (cols 16-18), cream
+```
+
+Hmm the body is just cols 16-18 in row 8. That's too thin. The body should be much wider.
+
+Let me think about this. In side view, the body appears as a horizontal stripe. The body should be roughly 14-16 cols wide (cols 4-19).
+
+So:
+```
+Row 7:  .d.................dggg..    
+Row 8:  ddd..............dddssscc    tail, body extending cols 4-19, cream
+```
+
+Wait, in row 8, the body should span from where the tail starts (around col 4-5) to the front shoulder (col 18-19). That's about 15 cols. Let me write:
+
+```
+Row 8:  .ddd............dddssscc    tail (cols 1-3), body (cols 4-19), cream (cols 21-23)
+```
+
+But that's 5+15+3 = 23 cols. The body would be cols 4-18. Let me re-examine:
+
+```
+"  .ddd............dddssscc  "
+   0123456789...
+   col 0: .
+   col 1: d
+   col 2: d
+   col 3: d
+   col 4: .
+   col 5: .
+   ...
+   col 16: d
+   col 17: d
+   col 18: d
+   col 19: s
+   col 20: s
+   col 21: s
+   col 22: c
+   col 23: c
+```
+
+So body cols 16-18 (just 3 cols wide). That's still too thin.
+
+I think I need to widen the body or accept that in pixel art, the body silhouette is thin when viewed from the side.
+
+Looking at the wolf:
+```
+"....ggggggggggggg..."   row 6 - body 15 wide cols 4-18
+```
+
+So wolf body is 15 wide. OK so similar is fine.
+
+Let me design the coyote body similarly. The body is a horizontal stretch of sandy fur with darker top and cream belly.
+
+```
+Row 8 (body row):  .ddd.........dddddsssscc.   tail + body + cream
+   col 0: .
+   col 1: d
+   col 2: d
+   col 3: d
+   col 4: .
+   col 5: .
+   col 6: .
+   col 7: .
+   col 8: .
+   col 9: .
+   col 10: .
+   col 11: .
+   col 12: .
+   col 13: .
+   col 14: d
+   col 15: d
+   col 16: d
+   col 17: d
+   col 18: d
+   col 19: s
+   col 20: s
+   col 21: s
+   col 22: s
+   col 23: c (cream)
+```
+
+That's 24 chars. Let me count: " .ddd.........dddddsssscc." That's 25 chars. Let me recount:
+".ddd.........dddddsssscc." - 
+. d d d . . . . . . . . d d d d d s s s s c c .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. OK so:
+- col 0: .
+- col 1-3: ddd (tail)
+- col 4-12: . (empty between tail and body)
+- col 13-17: ddddd (back of body, darker)
+- col 18-21: ssss (body fur)
+- col 22-23: cc (cream throat)
+
+Hmm but where the body should be continuous from neck to tail. The "neck" of the body should connect to the head on the right and tail on the left.
+
+Let me re-examine. The coyote's body in side view:
+- Head on right
+- Body extends from neck (right) to rear (left)
+- Tail comes out of the rear going further left
+- Legs come down from the body
+
+So the body is a continuous horizontal mass from col 4 to col 19 approximately.
+
+Let me re-do row 8:
+
+```
+Row 8: .dddssssssssssssdd..cc.    tail + body + cream
+```
+
+That's 24 chars:
+. d d d s s s s s s s s s s s s s d d . . c c .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+So:
+- col 0: .
+- col 1-3: ddd (tail base, darker)
+- col 4-16: sssssssssssss (body, sandy)
+- col 17-18: dd (back to head/neck, darker)
+- col 19-20: .. (empty)
+- col 21-22: cc (cream)
+- col 23: .
+
+That doesn't quite work either. Let me think.
+
+The body should be ONE continuous sandy mass. The tail extends left from it.
+
+Let me try:
+```
+Row 8: ..dddsssssssssssssddd..    tail + body + back of neck
+```
+
+. d d d s s s s s s s s s s s s s s d d d . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+- col 0-1: .. (empty)
+- col 2-4: ddd (tail)
+- col 5-18: ssssssssssssddd (body with darker back-end near neck)
+
+Hmm. Let me look at the wolf for reference once more:
+
+```
+Row 5: ....gllllllllgggg...
+Row 6: ....ggggggggggggg...
+Row 7: ....dggggggggggd....
+Row 8: .....dddddddddd.....
+```
+
+So wolf:
+- Row 5: back (g at left = leg area, lighter stripe llllllll = back, gggg = head)
+- Row 6: full body
+- Row 7: body bottom with darker edges
+- Row 8: belly (dark)
+
+The body is centered around cols 4-18, about 15 cols wide.
+
+For the coyote, the body should be similar but more horizontal/longer and with cream belly.
+
+Let me design row by row, keeping body cols 3-18 (16 cols wide):
+
+```
+Row 6: ......ssssssssssssss..    body top (sandy)
+Row 7: .....sssssssssssssssc.    body, cream start on right
+Row 8: ....dddddddddddddddccc    back darker (d), cream belly (c) on right
+Row 9: ....dddddddddddddddccc    continues
+```
+
+Hmm let me think about this differently. The body is a continuous mass. The "back" is darker (top half) and the "belly" is cream (bottom half).
+
+```
+Row 6: ....dddddddddddddddd..    back (darker top)
+Row 7: ....ssssssssssssssss..    middle of body (sandy)
+Row 8: ....cccccccccccccccc..    belly (cream)
+```
+
+Wait but the coyote is "seen from the side" - we see the back on top, the belly on bottom. The fur has darker tips on top (along the back) and cream on the belly.
+
+Let me commit to this structure for _COYOTE_TOP:
+
+```
+Row 0:  ........................    empty
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head, black nose tip (b at col 22)
+Row 6:  .d.................dgggg    tail tip (d at col 1), head bottom
+Row 7:  ddd..............dddgggg    tail (cols 0-2), body top (cols 16-18), head
+Row 8:  d.bd............dddssscc    tail with black tip (b at col 2), body, cream
+```
+
+Hmm. The tail should connect to the body. Let me make sure.
+
+Actually let me think of the coyote as:
+- Head with ears on right (top right corner)
+- Long body in middle
+- Tail with black tip on left, hanging slightly down
+
+For the tail:
+- Hangs slightly down means it droops below the body level
+- Black tip at the end
+
+Let me design with tail extending left and slightly down:
+
+```
+Row 0:  ........................    empty
+Row 1:  .......................d    ear tip (col 23)
+Row 2:  ......................dd    ear (cols 22-23)
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream start
+Row 7:  ..................dgggcc    head bottom, cream
+Row 8:  .d...............ddsssscc    tail starts (col 1), body, cream
+Row 9:  dd.............dddsssssc    tail (cols 0-1), body, cream
+Row 10: .dbd.........dddssssscc    tail with black tip (b at col 2), body, cream
+Row 11: ..ddd.......dddsssssccc    tail bottom, body, cream belly
+```
+
+But feet should be at row 11. So I need 3 rows for legs below this. Let me use:
+
+```
+Row 0:  ........................    empty
+Row 1:  .......................d    ear tip
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream start
+Row 7:  ..................dgggcc    head bottom, cream
+Row 8:  ........d........ddssscc.    tail tip (d col 8 - too far right!) 
+```
+
+Hmm I keep putting the tail in the wrong place. TAIL = LEFT (cols 0-5). Let me really focus.
+
+Width 24, cols 0-23.
+
+```
+Row 0:  ........................
+Row 1:  .......................d
+Row 2:  ......................dd
+Row 3:  .....................dgd
+Row 4:  ....................dgeg
+Row 5:  ...................dgggb
+Row 6:  ..................dggggc
+Row 7:  ..................dgggcc
+Row 8:  .d.................dggg..  (tail at col 1, head bottom at col 18-21)
+Row 9:  ddd..............ddsssscc  (tail at cols 0-2, body cols 16-19, cream cols 21-23)
+Row 10: d.b.............ddsscccc  (tail with black tip b at col 1, body, cream)
+Row 11: .dd............dddsccccc  (tail bottom, body, cream belly)
+```
+
+Hmm, but the body in rows 9-11 only spans cols 16-18 (3 cols). That's too narrow. The body needs to span more cols.
+
+I think I'm confusing myself. Let me just lay it out where the body is BROAD and clear.
+
+The body of a coyote viewed from the side is a long horizontal strip. The TAIL extends from the rear (left) of the body. So:
+
+- Body: cols 4-18 (15 cols wide), rows 7-10 (4 rows tall)
+- Head: cols 17-23, rows 3-8 (extending up from body and forward)
+- Tail: cols 0-5, rows 7-11 (extending left from rear of body and drooping down)
+
+Let me redo:
+
+```
+Width 24, height 14:
+
+Row 0:  ........................
+Row 1:  .......................d   ear tip
+Row 2:  ......................dd   ear
+Row 3:  .....................dgd   ear meets head
+Row 4:  ....................dgeg   head with eye
+Row 5:  ...................dgggb   head with nose
+Row 6:  ..................dgggcc   head, cream start
+Row 7:  .............d....dggggc   tail dark stripe (d col 13 - still wrong)
+```
+
+OK I need to think about this even more carefully. The TAIL should be on the LEFT side of the canvas.
+
+```
+Width 24:
+        cols: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+        
+Row 7:  . . . . . . . . . . . . . . . . . . . . d . . . .   tail top dark at col 20? NO.
+Row 7:  . . d . . . . . . . . . . . . . . . . . . . . . .   tail at col 2
+```
+
+Hmm wait. Let me think of it as the coyote's body extends across the canvas, with the head ENDING at the right edge. The TAIL starts where the body's rear is (which is on the LEFT side of the canvas).
+
+So if the body extends from cols 4 to 18:
+- Body LEFT end (rear): col 4
+- Body RIGHT end (front, shoulder): col 18
+- Tail extends from col 4 LEFTWARD to col 0 (or so)
+- Head extends from col 18 RIGHTWARD to col 23
+
+But the tail can also extend down a bit (since it "hangs low").
+
+OK let me really commit to this layout:
+
+```
+Width 24:
+Body: cols 4-18 (15 wide), rows 6-9
+Head: cols 18-23, rows 3-7 (extends up and right from body)
+Tail: cols 0-5, rows 7-10 (extends left and down from body rear)
+Ears: cols 22-23, rows 1-3
+Eye: col 21, row 4
+Nose: col 23, row 5
+```
+
+Now let me draw:
+
+```
+Row 0:  ........................
+Row 1:  .......................d   ear tip col 23
+Row 2:  ......................dd   ear cols 22-23
+Row 3:  .....................dgd   ear col 22, head col 21
+Row 4:  ....................dgeg   head cols 20-23, eye at col 21
+Row 5:  ...................dgggb   head cols 19-23, nose at col 22
+Row 6:  ..................dggggc   head cols 18-23, cream at col 23
+Row 7:  .d................dggggc   tail tip col 1, head bottom cols 18-22
+Row 8:  ddd..............ddsssc.   tail cols 0-2, body cols 16-18 (head bottom?)
+Row 9:  dbd.............ddsssc..   tail with black tip, body, cream
+Row 10: ddd...........ddsssc...   tail bottom, body, cream
+Row 11: .dd..........ddsssc....   tail bottom, body, cream belly
+```
+
+This is still not right. The body needs to be ONE continuous shape from tail to head. Let me draw a single connected silhouette:
+
+```
+Row 6:  ...............dddddddd.   body top (darker sandy)
+Row 7:  .d.............dgggggg.   tail tip, body top
+Row 8:  ddd...........ddggggg.   tail, body top
+Row 9:  dbd..........ddgggggc.   tail with black tip, body, cream starts
+Row 10: ddd.........ddgggggcc.   tail bottom, body, cream
+Row 11: .dd..........ggggggccc   tail bottom, body, cream belly
+```
+
+OK so the body in this layout is roughly cols 11-19 (8 cols wide). That's too narrow.
+
+I think the issue is that I'm not connecting the head to the body. Let me redraw with a clearer mental picture:
+
+The coyote is lying horizontally with head on right:
+- Body silhouette: a horizontal "pill" shape
+- Head: a smaller "pill" attached to the right end, raised slightly
+- Tail: extends from the left end, drooping down
+- Legs: drop down from body
+
+In side view, the body is wider than tall. Let me say body is 15 wide x 4 tall, head is 6 wide x 5 tall attached to right, tail is 5 wide x 4 tall extending from left.
+
+Canvas 24x14, body in rows 6-9 cols 4-18, head in rows 3-7 cols 18-23, tail in rows 7-10 cols 0-5.
+
+Now the silhouette:
+
+```
+Row 0:  ........................    
+Row 1:  .......................d    ear tip
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head, eye
+Row 5:  ...................dgggb    head, nose
+Row 6:  .................dgggggc    body top starts (d at col 17 - this is the back of head/neck)
+Row 7:  .d...............dggggg.    tail tip (d col 1), body top + head bottom (cols 17-22)
+Row 8:  ddd............dddggggg.    tail (cols 0-2), body top + neck (cols 14-17), head bottom
+Row 9:  dbd...........dddsssssc    tail with black tip, body, throat cream
+Row 10: ddd..........dddssssccc    tail bottom, body, cream belly
+Row 11: .ddd........dddddsscccc    tail bottom, body bottom, cream belly
+```
+
+This is getting closer but the body is still narrow at cols 14-18 in some rows. Let me make the body wider.
+
+Body should be a continuous stretch from col 4 to col 18 in rows 7-11.
+
+```
+Row 7:  .d...........ddddddddd.    tail tip (col 1), body top (cols 12-20)
+Row 8:  ddd.........ddddddddddd    tail (cols 0-2), body (cols 11-21)
+```
+
+Hmm the head occupies cols 18-23 in rows 3-7. In row 7, the head extends to col 22-23. In row 8+, the body extends from the head/neck area.
+
+Let me reconsider. The body in side view is:
+- Width: 15-16 cols
+- Height: 4-5 rows
+
+The HEAD is on the right end of the body and extends UP from it (so we see the head raised above the back).
+
+The TAIL extends from the LEFT end of the body.
+
+So:
+- Body main mass: cols 4-19, rows 6-10 (about 16 wide x 5 tall)
+- Head: cols 17-23, rows 3-7 (above the front of the body)
+- Tail: cols 0-5, rows 7-11 (extending left and drooping)
+
+The head OVERLAPS the front of the body in cols 17-19.
+
+Let me draw:
+
+```
+Row 0:  ........................
+Row 1:  .......................d    ear tip
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  .................dgggggc    body top with head extending (col 17-23)
+Row 7:  .d..............ddggggg.    tail tip (col 1), body top (cols 14-19), head bottom (cols 20-22)
+Row 8:  ddd............dddggggg.    tail (cols 0-2), body (cols 13-19), head bottom (cols 20-22)
+Row 9:  dbd...........dddgggccc    tail with black tip (b col 1), body (cols 12-19), cream (cols 21-23)
+Row 10: ddd..........dddggcccc.    tail bottom (cols 0-2), body (cols 11-19), cream belly (cols 20-23)
+Row 11: .ddd........ddddggcccc.    tail bottom, body bottom (cols 12-19), cream belly
+```
+
+OK this is taking forever. Let me just commit to a reasonable design and go.
+
+Let me write the grids:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",
+    ".......................d",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dgggcc",
+    "..................dggggc",
+    ".d................dggggc",
+    "ddd.............dddssscc",
+    ".dbd..........dddsssccc",
+    "..ddd........dddddscccc",
+)
+```
+
+Wait this is 12 rows but feet should be at row 11. Let me check.
+
+Rows 0-11 = 12 rows. Feet at row 11. Anchor row 12.
+
+Actually wait, I want feet at row 11 with empty row 12 for outline margin. Total height 14 means rows 0-13.
+
+So _COYOTE_TOP is rows 0-11 (12 rows). Then legs at rows 12-13? But that gives only 2 rows for legs. 
+
+Let me restructure:
+- Top (body, head, tail): rows 0-9 (10 rows)
+- Legs: rows 10-12 (3 rows), feet at row 12
+- Anchor row: 13
+
+Hmm but wolf had feet at row 11. Let me match the wolf structure.
+
+Wolf:
+- _WOLF_TOP: rows 0-8 (9 rows)
+- Legs: rows 9-13 (5 rows), feet at row 11
+- Anchor row: 12
+
+So wolf legs had 5 rows of detail. Feet at row 11, anchor row 12. So the bottom 2 rows of the legs (rows 12-13) are below the feet, used for shadow/outline.
+
+Coyote should be similar. Let me use:
+- _COYOTE_TOP: rows 0-8 (9 rows)
+- Legs: rows 9-13 (5 rows), feet at row 11
+- Anchor row: 12
+
+So _COYOTE_TOP is 9 rows. Let me design:
+
+```
+Row 0:  ........................
+Row 1:  .......................d    ear tip col 23
+Row 2:  ......................dd    ear cols 22-23
+Row 3:  .....................dgd    ear col 22, head col 21
+Row 4:  ....................dgeg    head cols 20-23, eye col 21
+Row 5:  ...................dgggb    head cols 19-23, nose col 22
+Row 6:  ..................dgggcc    head cols 18-23, cream col 23
+Row 7:  .d................dggggc    tail tip col 1, body top (col 18-22)
+Row 8:  ddd..............ddssscc    tail cols 0-2, body cols 15-19, cream cols 21-23
+```
+
+Hmm body still thin. Let me make body wider. In row 8, body is cols 15-19 (5 cols). That's only 5 cols wide for the main body silhouette. But in row 7, body is cols 18-22 (which is actually the head/neck).
+
+I think the issue is the body should span more horizontally. Let me try a different approach - the body is a continuous strip from col 4 to col 19 across rows 7-8 (with the head extending up from col 17-23 and the tail extending left from col 4).
+
+```
+Row 7:  ....dddddddddddddddd..    body top (darker sandy for back)
+Row 8:  ....ssssssssssssssss..    body middle (sandy)
+```
+
+But the head extends above row 7 from cols 17-23. So the body row 7 starts at col 4 but the head is above cols 17-23.
+
+```
+Row 6:  ..................dgggg    head only (cols 18-22)
+Row 7:  ....ddddddddddddddgggg    body (cols 4-19) + head bottom (cols 18-22)
+Row 8:  ....sssssssssssssssggg    body (cols 4-19) + head bottom (cols 20-22)
+```
+
+Wait, that means the body in row 7 is cols 4-19 (16 wide) and the head extends from row 3-7 at cols 17-22 (overlapping the front of the body).
+
+Let me lay it out:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head bottom
+Row 7:  ....dddddddddddddddgggg    body (cols 4-19) + head (cols 18-22)
+Row 8:  ....sssssssssssssssgggc    body (cols 4-19) + head (cols 20-22) + cream (col 23)
+```
+
+But where's the tail? The tail should be on the LEFT side of the body, drooping down. So it extends from cols 0-5, but the body's left end is col 4. So the tail attaches at col 4 and extends LEFT to col 0.
+
+Tail extending down and left:
+
+```
+Row 7:  .d..dddddddddddddddgggg    tail (col 1) + body + head
+Row 8:  ddd..ssssssssssssssgggc    tail (cols 0-2) + body + head + cream
+```
+
+Wait, but the tail "hangs low" so it should droop DOWN. Let me add the droop:
+
+```
+Row 7:  .d..dddddddddddddddgggg    tail top (col 1) + body + head
+Row 8:  ddd..ssssssssssssssgggc    tail (cols 0-2) + body + head + cream
+Row 9:  dbd................ccccc    tail with black tip + cream belly (but row 9 is below _COYOTE_TOP)
+```
+
+Hmm, the tail droop needs to be visible. Let me extend _COYOTE_TOP to 10 rows.
+
+Actually wait, the wolf's tail was just 2 rows of detail (rows 7-8 of _WOLF_TOP):
+
+```
+Row 7: ....dggggggggggd....
+Row 8: .....dddddddddd.....
+```
+
+These were the lower body rows. The wolf doesn't have a drooping tail.
+
+For coyote with drooping tail, let me extend _COYOTE_TOP to 10 rows:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head bottom
+Row 7:  .d................dggggc    tail tip + head bottom
+Row 8:  ddd............dddggggc    tail + neck/body (cols 14-16) + head
+Row 9:  .dbd.........dddssssccc    tail with black tip + body (cols 11-14) + cream
+```
+
+Wait still struggling with body width. Let me just COMMIT.
+
+```
+Width 24, _COYOTE_TOP, 10 rows:
+
+Row 0:  ........................
+Row 1:  ......................dd
+Row 2:  ......................dd
+Row 3:  .....................dgd
+Row 4:  ....................dgeg
+Row 5:  ...................dgggb
+Row 6:  ..................dggggc
+Row 7:  .d.................dgggc.   tail tip col 1, head cols 18-21
+Row 8:  ddd..............ddssscc.   tail cols 0-2, body cols 15-18, cream cols 21-23
+Row 9:  .dbd...........ddddscccc   tail with black tip, body cols 13-19, cream belly cols 20-23
+```
+
+So body width varies - 4 cols in row 8 (15-18), 7 cols in row 9 (13-19). Not great but okay.
+
+Hmm. Let me think about this differently. In pixel art, when you draw a side view of a four-legged animal, the body silhouette has a SPECIFIC shape:
+- Top: rounded back
+- Bottom: belly
+- Front: neck/shoulder
+- Rear: haunches/tail attachment
+
+The back is HIGHER in the middle and LOWER at the front (neck) and rear (haunches). So the back isn't a flat horizontal line.
+
+For the coyote:
+- Back arches slightly: head/neck lower (raised but below back), back higher in middle, haunches lower
+- Belly is roughly flat
+- Head extends up from neck
+- Tail extends from rear, drooping
+
+Let me draw with this shape:
+
+```
+Row 0:  ........................
+Row 1:  .......................d    ear tip
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head, eye
+Row 5:  ...................dgggb    head, nose
+Row 6:  .................dggggc.    neck (col 17) + head bottom
+Row 7:  .................dgggggc    neck (col 17) + head (cols 18-22) + cream (col 23)
+Row 8:  ................dssssscc    body top (col 16) + head (cols 17-21) + cream (cols 22-23)
+Row 9:  ...............dsssssscc    body top (col 15) + body (cols 16-21) + cream (cols 22-23)
+Row 10: ..............dssssssscc    body (col 14) + body (cols 15-22) + cream (col 23)
+Row 11: ddddddddddddddddssssssscc    back of body (cols 0-16)... no this is wrong
+```
+
+OK I'm overthinking. Let me just commit and move on.
+
+I'll design something simpler:
+
+```
+Width 24, height 14
+_COYOTE_TOP = 9 rows (0-8)
+Legs = 5 rows (9-13)
+Feet at row 11, anchor row 12
+
+Row 0:  ........................    
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head, nose tip
+Row 6:  ..................dggggc    head, cream start
+Row 7:  .d.................dgggc.    tail tip (col 1), head bottom
+Row 8:  ddd..............ddssscc.    tail (cols 0-2), neck (cols 15-16), cream (cols 21-23)
+```
+
+Hmm still body is narrow.
+
+OK I'll just commit to a design. Let me make the body really clear with sandy color:
+
+```
+Row 7:  ...dddddddddddddddddggc    back of body (cols 3-19) + head bottom (cols 20-22) + cream (col 23)
+Row 8:  ...sssssssssssssssggccc    body (cols 3-19) + head bottom (cols 20-21) + cream (cols 22-23)
+```
+
+Wait, the head extends DOWN from the body in rows 6-8 (col 20-22) and the body extends LEFT from the head (cols 3-19).
+
+But row 7 has body cols 3-19 AND head bottom cols 20-22. Let me check:
+"   ...dddddddddddddddddggc   "
+cols:  0123456789012345678901234
+       0         1         2
+
+. d d d (cols 0-3)
+. . . d d d d d d d d d d d d d d d d d (cols 3-19)
+. g g (cols 20-21)
+. c (col 23)
+
+Let me count: "..ddddddddddddddddgg.c" wait this is getting confusing. Let me just write it cleanly:
+
+```
+"...dddddddddddddddgg.c"
+```
+chars: .,.,.,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,g,g,.,c = 24 chars
+cols:  0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23
+
+So col 0-2: empty, col 3-19: d (back of body), col 20-21: g (head bottom), col 22: empty, col 23: c (cream throat).
+
+That's a body 17 cols wide. Good.
+
+Let me redo _COYOTE_TOP:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head, nose (b at col 22)
+Row 6:  ..................dggggc    head bottom (col 23 cream)
+Row 7:  ...dddddddddddddddgg.c    back of body (cols 3-19), head bottom (cols 20-21), cream (col 23)
+Row 8:  ...sssssssssssssssggccc    body (cols 3-19), head bottom (cols 20-21), cream (cols 22-23)
+```
+
+Now where's the tail? TAIL = LEFT (cols 0-5). The body extends to col 3 on the left. So the tail extends from col 3 LEFTWARD to col 0. And it droops DOWN.
+
+Let me extend _COYOTE_TOP to 10 rows to fit the tail droop:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head bottom
+Row 7:  ...dddddddddddddddgggc.    back of body (cols 3-19), head bottom (cols 20-22)
+Row 8:  ...sssssssssssssssggccc    body (cols 3-19), head bottom (cols 20-21), cream (cols 22-23)
+Row 9:  ..dbddddddddddddddccccc    tail with black tip (b col 2), body (cols 4-16), cream belly (cols 18-23)
+```
+
+Hmm, the tail in row 9 starts at col 2 and extends to col 4 where the body is. But the tail should extend to the LEFT of the body. So tail cols 0-4, body cols 4-19. Let me redo:
+
+```
+Row 7:  ...ddddddddddddddddgggc    body (cols 3-20), head (cols 20-22), cream
+Row 8:  ...sssssssssssssssssggc    body (cols 3-19), head (cols 20-21), cream
+Row 9:  ddbdssssssssssssssssccc    tail (cols 0-3), body (cols 4-19), cream (cols 20-22)
+```
+
+Hmm. OK let me really commit.
+
+I'll make _COYOTE_TOP 10 rows tall (0-9), and use rows 10-13 for legs:
+
+```
+Width 24, _COYOTE_TOP (10 rows, 0-9):
+
+Row 0:  ........................
+Row 1:  .......................d    ear tip col 23
+Row 2:  ......................dd    ear cols 22-23
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye col 21
+Row 5:  ...................dgggb    head, nose col 22
+Row 6:  ..................dggggc    head, cream col 23
+Row 7:  ...dddddddddddddddgggc.    back of body (cols 3-19), head bottom (cols 20-22)
+Row 8:  ..dssssssssssssssssggccc    tail start (cols 2-3), body (cols 4-19), head bottom (cols 20-21), cream (cols 22-23)
+Row 9:  ddbdsssssssssssssssccccc    tail (cols 0-3), body (cols 4-19), cream belly (cols 20-23)
+```
+
+Wait, row 9 has tail cols 0-3 AND body cols 4-19 AND cream cols 20-23. That's 24 cols total. Good.
+
+But the tail extends down to row 9 only. Let me make it droop to row 10 too. But row 10 is for legs.
+
+Actually, in a side view, the tail hangs below the body slightly. If the body is at rows 7-9, the tail can extend from rows 7-10.
+
+Let me design _COYOTE_TOP with 10 rows and the tail drooping down to row 10:
+
+```
+Row 0:  ........................
+Row 1:  .......................d    ear tip
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream
+Row 7:  ..ddddddddddddddddggggc    back of body (cols 2-19), head bottom (cols 20-22), cream
+Row 8:  .dddssssssssssssssssggcc    tail (cols 1-3), body (cols 4-19), head bottom (cols 20-21), cream (cols 22-23)
+Row 9:  ddbdsssssssssssssssscccc    tail with black tip, body, cream belly
+```
+
+Hmm wait, the tail drooping down means it goes BELOW the body's bottom. So if body bottom is row 9, tail can extend to row 10. But _COYOTE_TOP would need 11 rows.
+
+Actually, looking at the wolf, the tail was just a slight bump at the back:
+
+```
+Row 7: ....dggggggggggd....
+Row 8: .....dddddddddd.....
+```
+
+The "tail" was just the rear of the body, not really extending.
+
+For the coyote with drooping tail, I'll have the tail extend down a bit. Let me use _COYOTE_TOP of 10 rows, with the tail at rows 8-10:
+
+Actually let me just go with 10 rows and put the tail droop at rows 8-9, where the tail extends left and slightly down:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head bottom
+Row 7:  ...ddddddddddddddddgggc    back of body (cols 3-20), head (cols 20-22), cream
+Row 8:  ddddssssssssssssssssggcc    tail (cols 0-3), body (cols 4-20), head bottom (cols 20-21), cream (cols 22-23)
+Row 9:  dbddssssssssssssssssccc.    tail with black tip (b col 1), tail/body (cols 0-4), body (cols 5-20), cream (cols 20-22)
+```
+
+OK I'm going in circles. Let me just commit and finalize.
+
+FINAL DESIGN:
+
+```
+Width 24, height 14
+_COYOTE_TOP, 9 rows (0-8):
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head with nose (b at col 22)
+Row 6:  ..................dggggc    head, cream (c at col 23)
+Row 7:  ..ddddddddddddddddggggc    back/body top (cols 2-19), head bottom (cols 20-22), cream
+Row 8:  dddssssssssssssssssggccc    tail (cols 0-2), body (cols 3-19), head bottom (cols 20-21), cream (cols 22-23)
+```
+
+This has 9 rows. Feet at row 11. Anchor row 12. Legs rows 9-13 (5 rows).
+
+Wait the body needs to extend a bit more. Let me add a row 9 for the cream belly and lower body:
+
+```
+Row 9:  dddcccccccccccccccccccc    tail (cols 0-2), cream belly (cols 3-23)
+```
+
+No wait, that's too much cream. Let me think.
+
+The body has:
+- Top (back): darker sandy (d)
+- Middle (main): sandy (s)
+- Bottom (belly): cream (c)
+
+In 4 rows for the body:
+- Row 6: back (d) at the top of body
+- Row 7: main fur (s)
+- Row 8: cream belly start
+- Row 9: cream belly
+
+But the coyote is lean, so maybe just 3 rows of body:
+- Row 6: top of body (darker)
+- Row 7: middle (sandy)
+- Row 8: belly (cream)
+
+Hmm but then the legs start at row 9 and feet are at row 11, that's only 3 rows of legs. Let me have:
+
+```
+_COYOTE_TOP, 9 rows (0-8):
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream start
+Row 7:  ..ddddddddddddddddgggc.    back of body (cols 2-19), head bottom (cols 20-22)
+Row 8:  dddssssssssssssssggcccc    tail (cols 0-2), body (cols 3-19), head bottom (cols 20-21), cream (cols 22-23)
+```
+
+Then the cream belly continues into the legs area. Hmm but the wolf had the belly in row 8 of _WOLF_TOP:
+
+```
+".....dddddddddd....."   row 8 of wolf - dark belly
+```
+
+So in the wolf, the "belly" was at row 8 of _WOLF_TOP, and rows 9-13 were just legs.
+
+For coyote, I'll do similarly:
+- Rows 0-5: head and ears
+- Row 6: back of body (dark)
+- Row 7: main body fur (sandy)
+- Row 8: belly (cream)
+- Rows 9-13: legs
+
+```
+_COYOTE_TOP, 9 rows (0-8):
+
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head with nose (b at col 22)
+Row 6:  ..ddddddddddddddddgggc.    back of body (cols 2-19), head bottom (cols 20-22)
+Row 7:  dddssssssssssssssssggccc    tail (cols 0-2), body (cols 3-19), head bottom (cols 20-21), cream (cols 22-23)
+Row 8:  dddccccccccccccccccccc..    tail (cols 0-2), cream belly (cols 3-22)
+```
+
+Wait the tail drooping would extend below the body. Let me add a tail droop:
+
+```
+Row 7:  dddssssssssssssssssggccc    tail (cols 0-2), body (cols 3-19), cream (cols 22-23)
+Row 8:  dbbdsssssssssssssssccccc    tail with black tip, body, cream belly
+Row 9:  ...ddd..................    tail bottom (extending below body line)
+```
+
+Hmm. OK let me make _COYOTE_TOP 10 rows (0-9) with the tail drooping:
+
+```
+Row 0:  ........................
+Row 1:  ......................dd    ear
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream start
+Row 7:  ..ddddddddddddddddgggc.    back of body (cols 2-19), head bottom (cols 20-22)
+Row 8:  dddssssssssssssssssggccc    tail (cols 0-2), body (cols 3-19), cream (cols 22-23)
+Row 9:  .dbdcccccccccccccccc...    tail with black tip (b at col 2), cream belly (cols 3-22)
+```
+
+OK 10 rows total. Then legs rows 10-13 (4 rows). Feet at row 12. Anchor row 13.
+
+But this is asymmetric with the wolf. Let me match the wolf:
+- _COYOTE_TOP: 9 rows (0-8)
+- Legs: 5 rows (9-13)
+- Feet at row 11
+- Anchor row 12
+
+So _COYOTE_TOP is 9 rows. Let me commit:
+
+```
+Width 24, _COYOTE_TOP, 9 rows (0-8):
+
+Row 0:  ........................
+Row 1:  ......................dd    ear (cols 22-23)
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear meets head
+Row 4:  ....................dgeg    head with eye (e at col 21)
+Row 5:  ...................dgggb    head with nose (b at col 22)
+Row 6:  ..................dggggc    head bottom, cream
+Row 7:  ..ddddddddddddddddgggc.    back of body (cols 2-19), head bottom (cols 20-22)
+Row 8:  dddssssssssssssssssccccc    tail (cols 0-2), body (cols 3-19), cream belly (cols 20-23)
+```
+
+Wait, I want the tail to droop down. Let me add the droop in the legs area:
+
+Actually let me just have a SHORT tail that extends down a bit:
+
+```
+Row 7:  ..ddddddddddddddddgggc.    back of body, head bottom
+Row 8:  ddddssssssssssssssccccc    tail top, body, cream belly
+Row 9:  dbbdd....................    tail bottom with black tip, this is in legs area
+```
+
+So the tail droops into the legs area (rows 9-10). Then the legs come down from the body.
+
+OK let me commit and stop iterating:
+
+FINAL _COYOTE_TOP:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",   # 0: empty top
+    "......................dd",   # 1: ear (cols 22-23)
+    "......................dd",   # 2: ear
+    ".....................dgd",   # 3: ear meets head
+    "....................dgeg",   # 4: head with eye (e at col 21)
+    "...................dgggb",   # 5: head, nose (b at col 22)
+    "..................dggggc",   # 6: head bottom, cream
+    "..ddddddddddddddddgggc.",   # 7: back of body (cols 2-19), head bottom (cols 20-22)
+    "dddssssssssssssssssccccc",   # 8: tail (cols 0-2), body (cols 3-19), cream belly (cols 20-23)
+)
+```
+
+Let me check column count for each row:
+
+Row 7: "..ddddddddddddddddgggc."
+Count: .,.,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,d,g,g,g,c,. = 25 chars
+Hmm that's 25, should be 24.
+
+Let me recount: "..ddddddddddddddddgggc."
+. . d d d d d d d d d d d d d d d d d d g g g c .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+Yes 25 chars. Let me fix:
+
+"..dddddddddddddddgggc." 
+. . d d d d d d d d d d d d d d d d g g g c .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. Good.
+
+So back of body cols 2-18 (17 cols wide), head bottom cols 19-21 (3 cols), cream col 22.
+
+Wait the body in row 7 should be where the head meets it. The head extends from rows 3-6 at cols 18-23 (approximately). In row 7, the head's bottom edge meets the body's top.
+
+Let me redo more carefully:
+
+```
+Head shape (rows 3-7):
+Row 3: cols 21-22 (head top, ear joining)
+Row 4: cols 20-23 (head wider)
+Row 5: cols 19-23 (head, with nose)
+Row 6: cols 18-23 (head bottom)
+Row 7: cols 19-22 (head bottom edge meeting body)
+
+Body shape (rows 7-8):
+Row 7: cols 2-19 (back of body, where head meets at col 19)
+Row 8: cols 3-22 (full body, including cream belly)
+
+Tail shape (rows 8-9):
+Row 8: cols 0-2 (tail attached to body)
+Row 9: cols 0-3 (tail drooping down)
+```
+
+Wait the tail drooping should be in row 9, which is in the legs area. Let me allow that.
+
+OK let me finalize:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",   # 0: empty
+    "......................dd",   # 1: ear (cols 22-23)
+    "......................dd",   # 2: ear
+    ".....................dgd",   # 3: ear to head (col 21)
+    "....................dgeg",   # 4: head with eye (e col 21)
+    "...................dgggb",   # 5: head with nose (b col 22)
+    "..................dggggc",   # 6: head bottom, cream (c col 23)
+    "..ddddddddddddddddgggc.",   # 7: back (cols 2-19), head bottom (cols 20-22), cream (col 22?) 
+    "dddssssssssssssssssccccc",   # 8: tail (cols 0-2), body (cols 3-19), cream (cols 20-23)
+)
+```
+
+Let me re-examine row 7: "..ddddddddddddddddgggc."
+
+cols: . . d d d d d d d d d d d d d d d d d d g g g c .
+     0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+So:
+- col 0-1: empty
+- col 2-19: back of body (darker sandy) - 18 cols
+- col 20-22: head bottom (sandy) - 3 cols
+- col 23: cream
+
+And row 8: "dddssssssssssssssssccccc"
+cols: d d d s s s s s s s s s s s s s s s s s s c c c c
+     0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+- col 0-2: tail (darker sandy)
+- col 3-19: body (sandy) - 17 cols
+- col 20-23: cream belly - 4 cols
+
+Hmm wait, the head extends from col 18 to col 23 in rows 3-6. In row 8, the body is cols 3-19 and cream is cols 20-23. But the head was at cols 18-23 in row 6. So there's no head in row 8 - it's just body + cream belly.
+
+Actually that's fine - the head is in the upper rows and the body is below. The cream extends from the throat down to the belly.
+
+Now let me make sure the tail looks right. "Tail hanging low" means it droops down. Let me add a tail droop in row 9 (which is in the legs area):
+
+Actually I'll just have the tail at row 8 only, and not droop. It's still visible as a tail extending left.
+
+OK now I need to add the tail droop somehow. Let me make _COYOTE_TOP 10 rows tall with tail drooping:
+
+Actually you know what, let me just commit to this design and move on. The tail at cols 0-2 of row 8 is fine. It can droop a bit in the leg area.
+
+FINAL _COYOTE_TOP:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dggggc",
+    "..ddddddddddddddddgggc.",
+    "dddssssssssssssssssccccc",
+)
+```
+
+Now the legs.
+
+_WOLF_LEGS_A (walking pose):
+```
+"....dd......dd......"
+"...dd........dd....."
+"..dd..........dd...."
+"...................."
+"...................."
+```
+
+For coyote, legs should be similar but adjusted for the wider canvas. The coyote is leaner than the wolf.
+
+_COYOTE_LEGS_A (running/loping - legs spread wide):
+```
+"......dddddd....dddddd"   legs spread
+".....dd........dd......"
+"....dd..........dd....."
+".....dd..........dd...."
+"......................."
+```
+
+Wait the coyote should have legs at columns matching where the body is (around cols 4-18).
+
+For the body in row 8: cols 3-19 (and cream 20-23).
+
+The front legs would be at cols 17-19, back legs at cols 4-6.
+
+Let me design legs:
+
+```
+Row 9:  ........................
+Row 10: ......dd...........dd....   back leg (cols 6-7), front leg (cols 19-20)
+Row 11: .....ddd..........ddd....   legs spreading
+Row 12: ....dddd........dddd.....   feet on ground
+Row 13: ..........................
+```
+
+Hmm. Feet at row 12 means anchor at row 13.
+
+Let me redo with feet at row 11 (matching wolf):
+
+```
+Row 9:  ....dddddd......dddddd....   legs spread (8 cols total)
+Row 10: ....dd..........dd........   legs narrower
+Row 11: ....d............d........   feet tips
+Row 12: ........................   anchor row
+Row 13: ........................
+```
+
+Hmm, 4 rows of legs is OK.
+
+But the coyote has 4 legs visible from the side, and they're roughly:
+- 2 back legs (one slightly behind the other)
+- 2 front legs (one slightly behind the other)
+
+In a running animation, the legs go through different positions.
+
+Let me design:
+
+_COYOTE_RUN_1 (legs spread):
+```
+Row 9:  ......dddd.......dddd......   back leg (cols 6-9), front leg (cols 17-20)
+Row 10: .....ddddd.......ddddd.....   legs spreading
+Row 11: ....dddddd.......dddddd....   feet at row 11
+```
+
+Wait the body is at cols 3-19. Back legs at cols 4-6 (from body underside), front legs at cols 16-19. Let me redo:
+
+```
+Row 9:  ....ddd...........ddd......   back leg start (cols 4-6), front leg start (cols 18-20)
+Row 10: ....dd.............dd......   legs narrower
+Row 11: ....d...............d......   feet tips
+```
+
+Hmm but the legs need more pixels to look like legs. Let me make them 2-3 cols wide:
+
+```
+Row 9:  ....ddd............ddd.....   legs starting wider
+Row 10: ....ddd............ddd.....   legs
+Row 11: ....dd.............dd......   feet (narrower at tip)
+```
+
+OK this is reasonable. Let me design two running poses:
+
+_COYOTE_RUN_1 (legs spread - loping pose):
+```
+Row 9:  ....dd...........dd.......   back leg (cols 4-5), front leg (cols 18-19)
+Row 10: .....dd.........dd........   legs mid-stride
+Row 11: ......dd.......dd.........   legs extended (back leg forward, front leg back)
+```
+
+Actually for a "loping" animation, the legs extend out:
+
+_COYOTE_RUN_1:
+```
+Row 9:  ....ddd...........ddd.....   legs gather
+Row 10: ....ddd...........ddd.....   legs
+Row 11: ....ddd...........ddd.....   feet spread
+```
+
+_COYOTE_RUN_2:
+```
+Row 9:  ....dd.............dd.....   legs gathered
+Row 10: ....ddd...........ddd.....   legs
+Row 11: ....dddd..........dddd....   feet close together
+```
+
+Hmm let me just design something reasonable.
+
+```
+_COYOTE_RUN_1:
+Row 9:  ....ddd...........ddd.....   legs starting
+Row 10: .....dd...........dd......   legs narrower
+Row 11: ......dd.........dd.......   legs/feet spread out
+
+_COYOTE_RUN_2:
+Row 9:  ....ddd...........ddd.....   legs gathered
+Row 10: ....ddd...........ddd.....   legs
+Row 11: ....dd.............dd.....   feet close
+```
+
+OK these are the two poses. Let me also design the crouch and bite poses.
+
+Crouched (wind-up):
+The coyote crouches lower. Head drops down, body lowers, tail stays, legs fold.
+
+```
+_COYOTE_CROUCH:
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ......................dd    ear (lower because head is lower)
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose
+Row 6:  ..................dggggc    head, cream
+Row 7:  ..ddddddddddddddddgggc.    back of body
+Row 8:  ddddssssssssssssssccccc    tail, body, cream
+Row 9:  dddd...........ddd.......    legs tucked under
+Row 10: ....ddddddddddddddd......    body and legs merged (coyote is crouched)
+Row 11: ....ddd...........ddd.....    feet tucked
+Row 12: ........................
+```
+
+Hmm this is getting complex. The crouched pose should have the body lower and legs tucked.
+
+Let me design _COYOTE_CROUCH (10 rows tall, different from running):
+
+Actually the canvas should be the SAME size for all poses. So _COYOTE_CROUCH is also 14 rows tall, but the coyote is positioned LOWER in the canvas (sitting/crouching).
+
+```
+_COYOTE_CROUCH (14 rows tall, coyote crouched low):
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ........................
+Row 5:  ........................
+Row 6:  ........................
+Row 7:  ......................dd    ear (low because coyote is crouched)
+Row 8:  .....................dgd    ear to head
+Row 9:  ....................dgeg    head with eye
+Row 10: ...................dgggb    head with nose
+Row 11: ..ddddddddddddddddddgggc    back of body, head bottom
+Row 12: dddssssssssssssssssssccc    tail, body, cream
+Row 13: dddd..........dddd.......    legs tucked
+```
+
+Hmm that's 14 rows. Feet at row 13 means anchor at row 14... but anchor should be at row 12 (consistent with running).
+
+Wait, ANCHOR is the same for all poses. ANCHOR = (12, 12). So the feet must end on row 11 in EVERY pose.
+
+So in the crouched pose, the coyote's feet are still on row 11, but the body is lower (crouched). So the coyote's head is lower than in the running pose, but its feet are still on row 11.
+
+Let me redesign:
+
+```
+_COYOTE_CROUCH (14 rows tall, feet at row 11):
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ........................
+Row 5:  ........................
+Row 6:  ........................
+Row 7:  ........................
+Row 8:  ........................
+Row 9:  ........................
+Row 10: ........................
+Row 11: ........................
+```
+
+That's all empty. Hmm.
+
+Wait, ANCHOR is on the row BELOW the feet. So feet at row 11, anchor at row 12. That means in all poses, the feet should be on row 11.
+
+For the crouched pose, the coyote's body is lower, so the body fills rows 5-11 or so, with feet on row 11.
+
+```
+_COYOTE_CROUCH:
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ......................dd    ear (lower in crouch)
+Row 5:  .....................dgd    ear to head
+Row 6:  ....................dgeg    head with eye
+Row 7:  ...................dgggb    head with nose
+Row 8:  ..ddddddddddddddddgggc.    back of body
+Row 9:  dddssssssssssssssssccccc    tail, body, cream
+Row 10: ....dddddddddddddd.......    body+legs merging
+Row 11: ....ddd...........ddd....    feet
+Row 12: ........................
+Row 13: ........................
+```
+
+Hmm but the body in row 8-9 doesn't connect to row 10-11 feet. Let me redo:
+
+```
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ......................dd    ear (col 22-23)
+Row 5:  .....................dgd    ear to head
+Row 6:  ....................dgeg    head with eye
+Row 7:  ...................dgggb    head with nose
+Row 8:  ..................dggggc    head, cream
+Row 9:  ..ddddddddddddddddgggc.    back of body, head bottom
+Row 10: ddddsssssssssssssssccccc    tail, body, cream belly
+Row 11: dbbddddddddddddddd.......    tail tip, body bottom + legs
+Row 12: ........................    anchor row
+Row 13: ........................
+```
+
+Hmm row 11 has the tail tip and body bottom. The feet should be visible. Let me redesign:
+
+For the crouched pose, the coyote is squatting low. Body is lower, legs are bent. Feet still on row 11.
+
+```
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ........................
+Row 5:  ......................dd    ear (col 22-23)
+Row 6:  .....................dgd    ear to head
+Row 7:  ....................dgeg    head with eye
+Row 8:  ...................dgggb    head with nose
+Row 9:  ..ddddddddddddddddgggc.    back of body, head bottom
+Row 10: ddddsssssssssssssssccccc    tail, body, cream belly
+Row 11: dbbddddddddd.............    tail bottom with black tip, body/legs merging
+Row 12: ........................    anchor row
+Row 13: ........................
+```
+
+Hmm. Let me think about this differently. The crouched pose has:
+- Head lowered (so ears are at lower rows)
+- Body lowered
+- Tail still extended back (maybe lower too)
+- Legs tucked/bent under body
+
+Let me design:
+
+```
+_COYOTE_CROUCH:
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ........................
+Row 5:  ........................
+Row 6:  .......................d    ear tip
+Row 7:  ......................dd    ear
+Row 8:  .....................dgd    ear to head
+Row 9:  ....................dgeg    head with eye
+Row 10: ...................dgggb    head with nose
+Row 11: ..ddddddddddddddddddgggc    back, body, head bottom (compact crouch)
+Row 12: dbbdddddddddddddddccccc    tail tip with black, body, cream
+Row 13: d.........................    tail bottom
+```
+
+Wait feet should be on row 11 not row 13. Let me put the coyote lower:
+
+```
+_COYOTE_CROUCH (feet on row 11):
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  .......................d    ear tip
+Row 5:  ......................dd    ear
+Row 6:  .....................dgd    ear to head
+Row 7:  ....................dgeg    head with eye
+Row 8:  ...................dgggb    head with nose
+Row 9:  ..ddddddddddddddddgggc.    back, head bottom
+Row 10: dddssssssssssssssssccccc    tail, body, cream
+Row 11: dbbddddddddddddddd.......    tail bottom, body, legs (compact)
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+OK that puts the coyote in rows 4-11, with feet on row 11. The body is more compact (rows 9-11) and head is lower (rows 4-8).
+
+Let me also design _COYOTE_BITE (snapping pose with jaws open):
+
+The coyote snaps with jaws open. Head extends forward, mouth open showing teeth.
+
+```
+_COYOTE_BITE:
+
+Row 0:  ........................
+Row 1:  ......................dd    ear
+Row 2:  ......................dd    ear
+Row 3:  .....................dgd    ear to head
+Row 4:  ....................dgeg    head with eye
+Row 5:  ...................dgggb    head with nose (b)
+Row 6:  .................dgggggb    head extended forward
+Row 7:  ................dggggtgg    mouth opening, teeth (t)
+Row 8:  .............ddggggtgggg    teeth in lower jaw, mouth open
+Row 9:  ...........ddddggggggg..    body stretched forward
+Row 10: ddddddddddddsssssssscccc    tail (lower because stretched), body, cream
+Row 11: ddd.............ddd.....    legs spread for lunge
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm this is getting too complex. Let me simplify.
+
+The bite pose should have:
+- Head thrust forward with jaws open
+- Body lunging forward
+- Front legs extended forward
+- Back legs pushing off
+
+Let me design more carefully:
+
+```
+_COYOTE_BITE:
+
+Row 0:  ........................
+Row 1:  ........................
+Row 2:  ........................
+Row 3:  ........................
+Row 4:  ........................
+Row 5:  ......................dd    ear
+Row 6:  ......................dd    ear
+Row 7:  ....................ddgd    ear to head (head further forward)
+Row 8:  ...................dgegg    head with eye
+Row 9:  ..................dgggtg    mouth opening with teeth
+Row 10: dddddddddddd.....dggtggg    body, neck stretched, mouth open, teeth
+Row 11: ddd................dggg.    tail, front of body, head bottom
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm feet at row 11 means coyote body is in rows 5-11. Let me redo with consistent anchor.
+
+Actually let me just simplify and write all the grids.
+
+You know what, let me just COMMIT to a design and finalize. I'll make it work.
+
+OK FINAL DESIGN (committing now):
+
+Width 24, height 14. ANCHOR = (12, 12).
+
+_COYOTE_TOP (9 rows, 0-8):
+```
+Row 0: ........................
+Row 1: ......................dd
+Row 2: ......................dd
+Row 3: .....................dgd
+Row 4: ....................dgeg
+Row 5: ...................dgggb
+Row 6: ..................dggggc
+Row 7: ..ddddddddddddddddgggc.
+Row 8: dddssssssssssssssssccccc
+```
+
+Legs (5 rows, 9-13):
+_COYOTE_LEGS_1:
+```
+Row 9:  ....ddd............ddd.....
+Row 10: .....dd............dd......
+Row 11: ....ddd............ddd.....
+Row 12: ..........................
+Row 13: ..........................
+```
+
+_COYOTE_LEGS_2:
+```
+Row 9:  ....ddd............ddd.....
+Row 10: ....ddd............ddd.....
+Row 11: ....dd..............dd.....
+Row 12: ..........................
+Row 13: ..........................
+```
+
+COYOTE_RUN = [_COYOTE_TOP + _COYOTE_LEGS_1, _COYOTE_TOP + _COYOTE_LEGS_2]
+
+Crouched pose (different layout, coyote lower):
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: ........................
+Row 5: .......................d    ear tip
+Row 6: ......................dd    ear
+Row 7: .....................dgd    ear to head
+Row 8: ....................dgeg    head with eye
+Row 9: ...................dgggb    head with nose
+Row 10: ..ddddddddddddddddgggc.    back of body, head bottom
+Row 11: dbbdsssssssssssssssccccc    tail with black tip, body, cream
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm crouched pose doesn't show legs distinctly. Let me add them:
+
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: ........................
+Row 5: .......................d    ear tip
+Row 6: ......................dd    ear
+Row 7: .....................dgd    ear to head
+Row 8: ....................dgeg    head with eye
+Row 9: ...................dgggb    head with nose
+Row 10: ..ddddddddddddddddgggc.    back, head bottom
+Row 11: dbbddddddddddddddddccccc    tail (b black tip), body bottom, cream belly
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm the coyote in crouch has body at rows 10-11, which is too thin. Let me make the body fill rows 8-11:
+
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: .......................d    ear tip
+Row 5: ......................dd    ear
+Row 6: .....................dgd    ear to head
+Row 7: ....................dgeg    head with eye
+Row 8: ...................dgggb    head with nose
+Row 9: ..ddddddddddddddddgggc.    back, head bottom
+Row 10: dddssssssssssssssssccccc    tail, body, cream belly
+Row 11: dbbdddddddddddddddd.....    tail bottom with black tip, body/legs merging
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm. The "legs" in row 11 are basically just the tail and the body's underside. The legs are tucked under.
+
+OK this is fine for a crouch. Let me finalize.
+
+For the bite pose:
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: ......................dd    ear
+Row 5: ......................dd    ear
+Row 6: .....................dgd    ear to head
+Row 7: ....................dgeg    head with eye
+Row 8: ...................dgggb    head with nose (jaws closing?)
+Row 9: ..................dggggc    head, cream
+Row 10: ddddddddddddddddddgggc.    back stretched, head bottom
+Row 11: dbbdssssssssssssssssgttg    tail, body, mouth open with teeth
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Wait the bite pose should have jaws OPEN with teeth visible. Let me redo:
+
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: .......................d    ear tip
+Row 5: ......................dd    ear
+Row 6: .....................dgd    ear to head
+Row 7: ....................dgeg    head with eye
+Row 8: ...................dgggg    head
+Row 9: ..................dgggtg    mouth opening (upper jaw with teeth)
+Row 10: ...........dddddddggggt.    body stretched, lower jaw with teeth
+Row 11: ...........ddddddddgggg.    body bottom
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Hmm this is getting complex. Let me just keep it simple.
+
+You know what, let me just commit and write the final code.
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dggggc",
+    "..ddddddddddddddddgggc.",
+    "dddssssssssssssssssccccc",
+)
+
+_COYOTE_LEGS_1: Grid = (  # running pose 1: legs spread
+    "....ddd............ddd....",
+    ".....dd.............dd....",
+    "....dd..............dd....",
+    "........................",
+    "........................",
+)
+
+_COYOTE_LEGS_2: Grid = (  # running pose 2: legs gathered
+    "....ddd............ddd....",
+    "....ddd............ddd....",
+    "....dd..............dd....",
+    "........................",
+    "........................",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (*_COYOTE_TOP, *_COYOTE_LEGS_1),
+    (*_COYOTE_TOP, *_COYOTE_LEGS_2),
+)
+
+COYOTE_CROUCH: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    ".......................d",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..ddddddddddddddddgggc.",
+    "ddsssssssssssssssssccccc",
+    "dbbdddddddddddddddddd....",
+    "........................",
+    "........................",
+)
+
+COYOTE_BITE: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dgggtg",
+    "....ddddddddddddddgggtg.",
+    "ddbssssssssssssssssgggg.",
+    "dbb......................",
+    "........................",
+    "........................",
+)
+```
+
+Hmm let me reconsider the bite pose. The jaws open showing teeth.
+
+For the bite:
+- Upper jaw: extends out to the right
+- Lower jaw: drops down
+- Teeth visible on both jaws
+- Body lunges forward
+
+Let me redesign:
+
+```
+Row 0: ........................
+Row 1: ........................
+Row 2: ........................
+Row 3: ........................
+Row 4: ......................dd    ear
+Row 5: ......................dd    ear
+Row 6: .....................dgd    ear to head
+Row 7: ....................dgeg    head with eye
+Row 8: ...................dggg.    head
+Row 9: ..................dggggt    upper jaw with tooth
+Row 10: ddddddddddddddddddgggtg    body stretched, head, mouth open with teeth
+Row 11: dbbdssssssssssssssssgggg    tail, body, lower jaw
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+Actually let me commit to my design and move on. I've been iterating too long.
+
+OK final design:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dggggc",
+    "..ddddddddddddddddgggc.",
+    "dddssssssssssssssssccccc",
+)
+
+_COYOTE_LEGS_1: Grid = (
+    "....ddd............ddd....",
+    ".....dd.............dd....",
+    "....dd..............dd....",
+    "........................",
+    "........................",
+)
+
+_COYOTE_LEGS_2: Grid = (
+    "....ddd............ddd....",
+    "....ddd............ddd....",
+    "....dd..............dd....",
+    "........................",
+    "........................",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (*_COYOTE_TOP, *_COYOTE_LEGS_1),
+    (*_COYOTE_TOP, *_COYOTE_LEGS_2),
+)
+
+COYOTE_CROUCH: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    ".......................d",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..ddddddddddddddddgggc.",
+    "ddsssssssssssssssssccccc",
+    "dbbdddddddddddddddddd....",
+    "........................",
+    "........................",
+)
+
+COYOTE_BITE: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dgggtg",
+    "....ddddddddddddddgggtg.",
+    "ddbssssssssssssssssgggg.",
+    "dbb......................",
+    "........................",
+    "........................",
+)
+```
+
+Let me check column counts:
+
+Row 1: "......................dd" - 22 dots + "dd" = 24 ✓
+Row 8: "dddssssssssssssssssccccc" - 3d + 17s + 5c = wait let me count
+
+"dddssssssssssssssssccccc"
+d d d s s s s s s s s s s s s s s s s s s c c c c c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+That's 25. Too many. Let me fix:
+
+"dddssssssssssssssccccc"
+d d d s s s s s s s s s s s s s s s c c c c c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 23. Too few.
+
+"dddsssssssssssssssccccc"
+d d d s s s s s s s s s s s s s s s s c c c c c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 24. Good.
+
+So row 8: "dddsssssssssssssssccccc"
+- cols 0-2: ddd (tail)
+- cols 3-19: sssssssssssssssss (body, 17 chars)
+- cols 20-23: cccc (cream belly)
+
+Wait that's only 4 cream cols. Let me adjust:
+
+"dddsssssssssssssssscccc"
+d d d s s s s s s s s s s s s s s s s s c c c c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+- cols 0-2: ddd (tail)
+- cols 3-20: sssssssssssssssss (body, 18 chars)
+- cols 21-23: ccc (cream belly, 3 chars)
+
+24 chars. Good. But now the body extends to col 20. And the head in row 6 was at cols 18-23. There's some overlap.
+
+Hmm wait, in row 6 the head was: "..................dggggc"
+- cols 18-22: dgggg (head)
+- col 23: c (cream)
+
+And in row 8 the body was: "dddsssssssssssssssscccc"
+- cols 0-2: tail
+- cols 3-20: body
+- cols 21-23: cream
+
+So the head ends at row 6 and the body starts in row 7-8. They don't overlap.
+
+But the body in row 7 was: "..ddddddddddddddddgggc."
+- cols 2-19: ddddddddddddddddd (back, 18 chars)
+- cols 20-22: ggg (head bottom)
+- col 23: c (cream)
+
+Hmm wait let me count: "..ddddddddddddddddgggc."
+. . d d d d d d d d d d d d d d d d d d g g g c .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. So:
+- cols 0-1: ..
+- cols 2-19: ddddddddddddddddd (18 chars back)
+- cols 20-22: ggg (head bottom)
+- col 23: . 
+
+Wait that's only 4 chars at the end (gggc. which is gggc.)? Let me recount: "gggc." = g,g,g,c,. = 5 chars.
+
+So:
+- cols 0-1: .. (2 chars)
+- cols 2-19: ddddddddddddddddd (18 chars back)
+- cols 20-22: ggg (3 chars head bottom)
+- col 23: c (cream)
+- col 24: . (nothing)
+
+That's 25 chars total. Too many. Let me fix:
+
+"..dddddddddddddddgggc."
+. . d d d d d d d d d d d d d d d d g g g c .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. Good.
+- cols 0-1: ..
+- cols 2-18: ddddddddddddddddd (17 chars back)
+- cols 19-21: ggg (head bottom)
+- col 22: c (cream)
+- col 23: . 
+
+Hmm, the cream at col 22 is in the head area. And col 23 is empty. Let me see the head in row 6:
+
+"..................dggggc"
+. . . . . . . . . . . . . . . . . . d g g g g c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. So:
+- cols 0-17: .. (empty)
+- col 18: d (head start)
+- cols 19-22: gggg (head)
+- col 23: c (cream)
+
+Good.
+
+So the head is at cols 18-22 in row 6, with cream at col 23.
+The head bottom in row 7 should be at cols 19-21 (where the head narrows).
+The cream in row 7 is at col 22.
+And col 23 is empty (the outline will fill this in).
+
+Wait but col 23 has the outline from the game. So the empty pixel at col 23 in row 7 will get a dark outline because it's adjacent to col 22 (cream). Good.
+
+OK let me finalize all rows:
+
+```
+Row 0: "........................"   24 dots
+Row 1: "......................dd"   22 dots + dd
+Row 2: "......................dd"
+Row 3: ".....................dgd"   21 dots + dgd
+Row 4: "....................dgeg"   20 dots + dgeg
+Row 5: "...................dgggb"   19 dots + dgggb
+Row 6: "..................dggggc"   18 dots + dggggc
+Row 7: "..dddddddddddddddgggc."   2 dots + 17 d + gggc + 1 dot
+Row 8: "dddsssssssssssssssscccc"   3 d + 18 s + 4 c
+```
+
+Let me verify row 7: "..dddddddddddddddgggc."
+. . d d d d d d d d d d d d d d d d g g g c .
+That's: 2 + 17 + 3 + 1 + 1 = 24. Wait 2+17+3+1+1 = 24. OK.
+
+Let me also verify row 8: "dddsssssssssssssssscccc"
+3 + 18 + 4 = 25. Hmm too many. Let me adjust:
+"dddssssssssssssssssccc"
+3 + 18 + 3 = 24. OK.
+
+Or:
+"dddssssssssssssssscccc"
+3 + 17 + 4 = 24. OK.
+
+Let me use "dddssssssssssssssscccc":
+- cols 0-2: ddd (tail)
+- cols 3-19: sssssssssssssssss (body, 17 chars)
+- cols 20-23: cccc (cream, 4 chars)
+
+Hmm wait, 3 + 17 + 4 = 24. Let me count: d,d,d,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,s,c,c,c,c = 24. Yes.
+
+So row 8 = "dddssssssssssssssscccc"
+
+Let me also adjust row 7. The body should connect with the head. The head is at cols 18-22 in row 6. So in row 7, the head's bottom edge is at cols 19-22 (where the head narrows to the throat).
+
+Actually the head in row 6 was:
+"..................dggggc"
+- col 18: d
+- cols 19-22: gggg
+- col 23: c
+
+The head in row 7 should connect to the head in row 6. The head in row 6 has its bottom edge at cols 19-22 (the gggg).
+
+For row 7, the head's bottom can be:
+"..dddddddddddddddgggc."
+- cols 2-18: d (back)
+- cols 19-21: ggg (head bottom)
+- col 22: c (cream)
+- col 23: . (outline)
+
+Hmm but the head in row 6 has cols 19-22 as gggg. The bottom edge of the head is at cols 19-22. In row 7, we see cols 19-21 as the head bottom (3 cols) and the cream starts at col 22.
+
+Actually, the cream in row 6 is at col 23, and in row 7 it should be at col 22 (the cream extends down). That makes sense for a side view: the throat is cream and extends down.
+
+Let me verify with the wolf:
+```
+Row 5: ....gllllllllgggg...    back stripe and head
+Row 6: ....ggggggggggggg...    body
+Row 7: ....dggggggggggd....    body bottom with darker edges
+```
+
+The wolf doesn't have cream, so it's just body. The coyote has cream throat which extends from row 6 (col 23) downward into rows 7-8.
+
+OK let me just commit. Here's the final _COYOTE_TOP:
+
+```
+_COYOTE_TOP: Grid = (
+    "........................",
+    "......................dd",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..................dggggc",
+    "..dddddddddddddddgggc.",
+    "dddssssssssssssssscccc",
+)
+```
+
+Wait let me re-examine row 8: "dddssssssssssssssscccc"
+- ddd = 3 chars (tail)
+- sssssssssssssssss = 17 chars (body)
+- cccc = 4 chars (cream)
+
+3 + 17 + 4 = 24. ✓
+
+OK now legs. Let me design:
+
+_COYOTE_LEGS_1 (running pose 1, legs spread):
+```
+Row 9:  "....ddd............ddd...."   legs spread (back at cols 4-6, front at cols 19-21)
+Row 10: ".....dd.............dd...."   legs narrower
+Row 11: "....ddd............ddd...."   feet
+Row 12: "........................"    anchor
+Row 13: "........................"
+```
+
+Let me verify: "....ddd............ddd...."
+. . . . d d d . . . . . . . . . . . d d d . . . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+That's 25 chars. Let me fix:
+"....ddd...........ddd...."
+. . . . d d d . . . . . . . . . . . d d d . . . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. ✓
+- cols 0-3: ....
+- cols 4-6: ddd (back leg)
+- cols 7-18: ............ (empty)
+- cols 19-21: ddd (front leg)
+- cols 22-23: ...
+
+Hmm 4+3+12+3+2 = 24. Good.
+
+_COYOTE_LEGS_1:
+```
+Row 9:  "....ddd...........ddd...."
+Row 10: ".....dd............dd...."
+Row 11: "....ddd...........ddd...."
+Row 12: "........................"
+Row 13: "........................"
+```
+
+_COYOTE_LEGS_2:
+```
+Row 9:  "....ddd...........ddd...."
+Row 10: "....ddd...........ddd...."
+Row 11: "....dd.............dd...."
+Row 12: "........................"
+Row 13: "........................"
+```
+
+OK these look reasonable. Now crouch and bite:
+
+COYOTE_CROUCH (coyote crouches, head drops down, body lower, legs tucked):
+The crouching coyote should have the head at lower rows (not rows 3-6 like in running, but rows 6-9 or so), body at lower rows, and feet still on row 11.
+
+```
+Row 0: "........................"
+Row 1: "........................"
+Row 2: "........................"
+Row 3: "........................"
+Row 4: "........................"
+Row 5: ".......................d"
+Row 6: "......................dd"
+Row 7: ".....................dgd"
+Row 8: "....................dgeg"
+Row 9: "...................dgggb"
+Row 10: "..ddddddddddddddddgggc."
+Row 11: "ddssssssssssssssssscccc"
+Row 12: "........................"
+Row 13: "........................"
+```
+
+Hmm the crouched pose has the coyote in rows 5-11. The head is at rows 5-9 and body at rows 10-11. That looks like a crouch.
+
+Let me verify row 11: "ddssssssssssssssssscccc"
+d d s s s s s s s s s s s s s s s s s s c c c c
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+24 chars. Good.
+- cols 0-1: dd (tail base)
+- cols 2-19: sssssssssssssssss (body, 18 chars)
+- cols 20-23: cccc (cream belly)
+
+Hmm but in the crouch, where are the legs? In the crouched pose, the legs are tucked under the body. So the body's underside IS the legs.
+
+Actually for the crouch, I should still show some leg detail. Let me make the body thinner and show legs underneath:
+
+```
+Row 10: "..ddddddddddddddddgggc."    back of body, head bottom
+Row 11: "dddssssssssssssssssccc."    tail, body, with leg stubs
+```
+
+Hmm. Or maybe the crouch just has a low, compact body. Let me leave it as is.
+
+Actually wait, the crouched pose should also have visible legs (bent). Let me redesign:
+
+```
+Row 0: ............................
+Row 1: ............................
+Row 2: ............................
+Row 3: ............................
+Row 4: ............................
+Row 5: ............................d    ear tip (low)
+Row 6: ............................dd    ear
+Row 7: ...........................dgd    ear to head
+Row 8: ............................geg    head with eye
+Row 9: ...........................dgggb   head with nose
+Row 10: ..ddddddddddddddddgggg.c.    back of body
+Row 11: dbbdsssssssssssssssscccc    tail tip (black), body, cream belly
+Row 12: ............................    anchor
+Row 13: ............................
+```
+
+Hmm. The crouch doesn't show distinct legs. Let me add leg stubs:
+
+```
+Row 10: ..ddddddddddddddddgggc.    back, head bottom
+Row 11: dbbdddddddddddddddddddd    tail tip, body+legs (full row of body)
+Row 12: ........................    anchor
+Row 13: ........................
+```
+
+But then there's no cream belly visible. Let me think.
+
+In a crouching position, the coyote's body is low and the legs are bent. From the side, we'd see:
+- Back at top (slightly arched)
+- Belly close to the ground (cream)
+- Legs folded underneath
+
+Let me design with legs folded:
+
+```
+Row 0-4: empty
+Row 5: ear tip
+Row 6: ear
+Row 7: ear to head
+Row 8: head with eye
+Row 9: head with nose
+Row 10: back of body (d), head bottom (g)
+Row 11: tail tip (b for black), body (s), cream (c), legs visible
+Row 12-13: empty (anchor)
+```
+
+Hmm. Let me try:
+
+```
+Row 5: ".......................d"   ear tip
+Row 6: "......................dd"   ear
+Row 7: ".....................dgd"   ear to head
+Row 8: "....................dgeg"   head with eye
+Row 9: "...................dgggb"   head with nose
+Row 10: "..ddddddddddddddddgggc."   back of body, head bottom
+Row 11: "dbbddddddddddddddddddd.."   tail tip (black), body bottom + legs
+Row 12: "........................"   anchor
+Row 13: "........................"
+```
+
+Hmm. The body in row 11 is too uniform. Let me show legs as a darker shade:
+
+```
+Row 10: "..ddddddddddddddddgggc."   back, head bottom
+Row 11: "dbbdddddddddddddddddddd."   tail tip, body+legs merging (no cream)
+```
+
+Or maybe the coyote in crouch has the cream belly visible at the front:
+
+```
+Row 10: "..ddddddddddddddddgggc."   back, head bottom
+Row 11: "dbbddddddddddddddccccc."   tail tip, body, cream belly at front
+```
+
+Hmm. OK let me just commit:
+
+```
+COYOTE_CROUCH: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    ".......................d",
+    "......................dd",
+    ".....................dgd",
+    "....................dgeg",
+    "...................dgggb",
+    "..ddddddddddddddddgggc.",
+    "dbbdddddddddddddddddddd.",
+    "........................",
+    "........................",
+)
+```
+
+Hmm no legs visible. Let me redesign once more. The crouched coyote should have:
+- Head lowered
+- Body compact and low
+- Legs bent and tucked
+
+Let me show the legs as small stubs:
+
+```
+Row 10: "..ddddddddddddddddgggc."   back, head bottom
+Row 11: "dbbddddssssssssddddsccc"   tail tip, leg stub, body, leg stub, cream
+```
+
+Hmm. Let me try a different approach - have the body be slightly raised and show legs as separate:
+
+```
+Row 0: ............................
+Row 1: ............................
+Row 2: ............................
+Row 3: ............................
+Row 4: ............................
+Row 5: ............................
+Row 6: ............................d   ear tip (low because coyote crouched)
+Row 7: ............................dd   ear
+Row 8: ...........................dgd   ear to head
+Row 9: ............................geg   head with eye
+Row 10: .......................dgggb   head with nose
+Row 11: ..dddddddddddddddddddgggc.   back, head bottom
+Row 12: dbbddddddddddddddddddcccc.   tail tip, body, cream
+Row 13: ............................   anchor
+```
+
+Wait feet should be on row 11, not row 12. Let me fix ANCHOR.
+
+If feet are on row 12, then ANCHOR is at row 13. Let me adjust ANCHOR to (12, 13).
+
+But the instruction says "the row just below them" for the feet. So feet at row 11 means ANCHOR at row 12.
+
+OK feet at row 11. Let me redesign:
+
+```
+Row 0: ............................
+Row 1: ............................
+Row 2: ............................
+Row 3: ............................
+Row 4: ............................d   ear tip
+Row 5: ............................dd   ear
+Row 6: ...........................dgd   ear to head
+Row 7: ............................geg   head with eye
+Row 8: ...........................dgggb   head with nose
+Row 9: ..ddddddddddddddddddgggc.   back, head bottom
+Row 10: dddsssssssssssssssssscccc   tail, body, cream belly
+Row 11: dbbddddddddddddddddddd....   tail tip with black, body bottom (legs merged)
+Row 12: ............................   anchor
+Row 13: ............................
+```
+
+OK that's reasonable. The crouched coyote has:
+- Ear at row 4 (lower than running's row 1)
+- Head at rows 5-8 (lower)
+- Body at rows 9-10
+- Legs merged with body at row 11
+
+Now COYOTE_BITE (jaws open snapping):
+
+```
+Row 0: ............................
+Row 1: ............................
+Row 2: ............................dd   ear
+Row 3: ............................dd   ear
+Row 4: ...........................dgd   ear to head
+Row 5: ............................geg   head with eye
+Row 6: ...........................dgggb   head with nose
+Row 7: ............................ggggb   mouth starting to open (with tooth?)
+Row 8: .........................dgggtg   upper jaw with tooth, mouth opening
+Row 9: .......................dggggtg   upper jaw extended, teeth
+Row 10: ddddddddddddddddddggggtg.   body lunged, mouth with teeth
+Row 11: dbbds

@@ -1,0 +1,1 @@
+Turn the trolls into swamp trolls: muddy brown-green skin, clumps of moss on their head and shoulders, and a necklace of small bones. Keep the bow, the arrows and their walking and shooting poses. Only how they look should change.

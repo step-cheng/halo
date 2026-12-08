@@ -1,0 +1,191 @@
+model: nvidia/Nemotron-3-Ultra-550b-a55b
+kind: coyote
+effort: low/template
+finish: stop
+tokens: 1982 (784 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 26×16 for every grid. The coyote stretches about 22×11 (rows 1–11) when running; its feet end on row 11, so ANCHOR is (13, 12).
+- Palette: s sandy brown base fur, d darker brown for the muzzle, legs and tail tip, c cream throat and belly, e amber eyes, t white teeth (snapping pose), k black for the very tip of the tail.
+- `_COYOTE_TOP` (rows 0–8: ears, narrow muzzle with eye, cream throat, arched back, bushy tail hanging low with black tip) is shared by both running frames; only the leg rows (9–11) change.
+- coyote_run, 2 frames: first frame legs loping wide (front forward, back rearward), second frame legs gathered under the belly.
+- coyote_crouch, 1 frame: head and back drop two rows, tail sags, legs fold into a compact crouch.
+- coyote_snap, 1 frame: neck stretched forward, jaws wide with two upper and two lower teeth, front paws reaching, haunches coiled.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (194, 172, 134, 255),  # sandy brown fur
+    "d": (128, 106, 78, 255),   # darker brown
+    "c": (236, 224, 198, 255),  # cream belly
+    "e": (255, 196, 60, 255),   # amber eye
+    "t": (255, 255, 255, 255),  # teeth
+    "k": (18, 18, 22, 255),     # black tail tip
+}
+
+_COYOTE_TOP: Grid = (
+    "..........................",
+    "..............s.s........",
+    ".............sssss.......",
+    "............ssees........",
+    "...........sssssss.......",
+    "....cccccssssssss........",
+    "...cccccccssssssssk......",
+    "..ssssssssssssssskk......",
+    ".ssssssssssssssskk.......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "ssss....sss....sss......",
+        "dddd....ddd....ddd......",
+        "dddd....ddd....ddd......",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+    ),
+    (
+        *_COYOTE_TOP,
+        "......ssssssssss........",
+        "......dddddddddd........",
+        "......dddddddddd........",
+        "..........................",
+        "..........................",
+        "..........................",
+        "..........................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "..........................",
+    "..........................",
+    "..........................",
+    "..............s.s........",
+    ".............sssss.......",
+    "............ssees........",
+    "....cccccssssssss........",
+    "...cccccccssssssssk......",
+    "..ssssssssssssssskk......",
+    ".ssssssssssssssskk.......",
+    "..sss.........sss........",
+    "..ddd.........ddd........",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+)
+
+COYOTE_SNAP: Grid = (
+    "..........................",
+    "..............s.s........",
+    ".............sssss.......",
+    "............sseess.......",
+    "...........sssssss.......",
+    "....cccccssssssss........",
+    "...cccccccssssssssk......",
+    "..ssssssssssssssskk......",
+    ".ssssssssssssssskk.tt.tt.",
+    "sssssssssssssssss.t.t....",
+    "ddddddddddddddddd........",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (13, 12)
+    POOF_COLOR = (180, 160, 130)
+```
+
+==================== REASONING ====================
+The user wants a coyote monster sprite. Let me analyze the requirements:
+
+1. Kind: `coyote`
+2. Look: lean sandy-brown coyote from side, a little longer than hero is tall (hero is ~14 tall, so coyote ~16-18 long), cream throat/belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail hanging low
+3. Animations:
+   - 2-frame loping running animation
+   - crouched wind-up pose
+   - snapping pose with jaws open
+4. Dark outline (outline=True)
+5. Facing right, game mirrors for left
+6. No flash/pulse drawing needed
+
+Size: "a little longer than the hero is tall" - hero is 14 tall, so coyote body length ~16-18 pixels. Since it's side view and lean, canvas width maybe 24-28, height ~14-16.
+
+Let me plan:
+- Canvas: 28x16 (wide for the length, standard height)
+- Feet on row ~13, so ANCHOR at (14, 14) - centered horizontally, one below feet
+- Palette: 
+  - s: sandy brown base
+  - d: darker brown for legs, muzzle, tail tip
+  - c: cream for throat/belly
+  - e: amber eyes
+  - t: white teeth (for snapping pose)
+  - k: black for tail tip
+
+Shared parts:
+- Running frames share upper body, differ in legs
+- Crouch lowers body
+- Snap opens jaws
+
+Let me draw this step by step.
+
+First, the palette:
+- s: sandy brown (190, 170, 130)
+- d: darker brown (130, 110, 80)
+- c: cream (230, 220, 190)
+- e: amber (255, 190, 60)
+- t: white teeth (255, 255, 255)
+- k: black tail tip (20, 20, 20)
+
+Canvas 28x16.
+
+Shared upper body (head, neck, back, tail) for running frames.
+
+Let me sketch the coyote running frame 1 (legs extended):
+Row 0: ears
+Row 1-3: head/neck
+Row 4-8: body
+Row 9-13: legs
+Row 14-15: empty for anchor
+
+Actually, let me think about proportions. Hero is 10x14. Coyote is "a little longer than hero is tall" so ~16-18 long. In side view, length is width. So canvas width ~24-28. Height similar to hero ~14.
+
+Let me do 26x16 canvas.
+
+Feet on row 13, ANCHOR at (13, 14).
+
+Shared top for running: rows 0-8 (head through back/tail start)
+Legs differ on rows 9-13.
+
+Crouch: body lower, legs bent.
+Snap: head forward, jaws open.
+
+Let me write the grids.
+
+_WOLF_TOP equivalent for coyote: _COYOTE_TOP
+
+Running frame 1: legs stretched - front leg forward, back leg back
+Running frame 2: legs gathered under body
+
+Crouch: body dropped, legs folded.
+
+Snap: head extended, jaws open with teeth.
+
+Let me code this properly.

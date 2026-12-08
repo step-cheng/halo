@@ -1,0 +1,137 @@
+model: nvidia/Nemotron-3-Ultra-550b-a55b
+kind: coyote
+effort: low/body
+finish: stop
+tokens: 1544 (394 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 26x14 for every grid. The coyote stretches about 22x10 (rows 2-11) and its feet end on row 11, so ANCHOR is (13, 12).
+- Palette: b base sandy-brown fur, d darker brown for the legs, ear tips, muzzle and tail base, c cream throat and belly, e amber eyes, k black tail tip, l lighter highlight along the spine.
+- `_COYOTE_TOP` (rows 0-7: ears, head with eyes, neck, back highlight, body, tail hanging low) is shared by both running frames; the legs below it alternate.
+- coyote_run, 2 frames: loping gait — front leg forward/back leg back, then legs gathered under the body.
+- coyote_crouch, 1 frame: head and body drop two rows, tail tucks between legs, legs fold into one short row.
+- coyote_snap, 1 frame: head thrust forward with jaws apart, upper teeth on the muzzle line, lower teeth one row down, front legs reaching, back legs pushing off.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "b": (186, 158, 118, 255),  # base fur
+    "d": (130, 104, 70, 255),  # darker fur
+    "c": (238, 226, 198, 255),  # cream belly
+    "e": (255, 180, 60, 255),  # amber eyes
+    "k": (30, 30, 30, 255),  # black tail tip
+    "l": (210, 186, 146, 255),  # highlight
+}
+
+_COYOTE_TOP: Grid = (
+    "..........................",
+    ".................d.d......",
+    "..................bbbb....",
+    ".................bbeeeb...",
+    "...............bbbbbbbb...",
+    "....llllllllllbbbbbbb.....",
+    "....bbbbbbbbbbbbbbbb......",
+    "....dbbbbbbbbbbbbbd......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "....dbbbbbbbbbbbbbd......",
+        "....cbbbbbbbbbbbbc......",
+        "...cccccc....cccccc......",
+        "..d............d........",
+        "..d............d........",
+        "..........................",
+    ),
+    (
+        *_COYOTE_TOP,
+        "....dbbbbbbbbbbbbbd......",
+        "....cbbbbbbbbbbbbc......",
+        ".....cccc..cccc..........",
+        "......d....d............",
+        "......d....d............",
+        "..........................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "..........................",
+    "..........................",
+    "..........................",
+    ".................d.d......",
+    "..................bbbb....",
+    ".................bbeeeb...",
+    "...............bbbbbbbb...",
+    "....llllllllllbbbbbbb.....",
+    "....bbbbbbbbbbbbbbbb......",
+    "....dbbbbbbbbbbbbbd......",
+    "....cbbbbbbbbbbbbc......",
+    ".....ccccc.ccccc..........",
+    "..........................",
+    "..........................",
+)
+
+COYOTE_SNAP: Grid = (
+    "..........................",
+    ".................d.d......",
+    "..................bbbb....",
+    ".................bbeeeb...",
+    "...............bbbbbbbb...",
+    "....llllllllllbbbbb.b.b...",
+    "....bbbbbbbbbbbbbb.d.d....",
+    "....dbbbbbbbbbbbbbd......",
+    "....cbbbbbbbbbbbbc......",
+    "...d............d........",
+    "..d..............d........",
+    "..........................",
+    "..........................",
+    "..........................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (13, 12)
+    POOF_COLOR = (170, 140, 100)
+```
+
+==================== REASONING ====================
+The user wants a coyote monster sprite. Let me analyze the requirements:
+
+1. Kind: `coyote`
+2. Look: lean sandy-brown coyote from side, a little longer than hero is tall (hero is ~14 tall, so coyote ~16-18 long), cream throat/belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail hanging low
+3. Animations: 2-frame loping running, crouched wind-up, snapping pose with jaws open
+4. Dark outline (outline=True)
+5. Facing right, game mirrors for left
+6. No flash/pulse drawing
+7. Floor is dark blue-grey #2e323e - keep colors distinct
+
+Size: "a little longer than the hero is tall" - hero is 14 tall, so coyote body length ~16-18 pixels. Since it's side view and lean, canvas width maybe 24-28, height ~14-16.
+
+Let me plan:
+- Canvas: 26x14 (wide for side view, length ~20-22 pixels)
+- Feet on row 11, ANCHOR at (13, 12) - centered under body
+- Palette: 
+  - b: base sandy-brown fur
+  - d: darker brown for legs, ear tips, muzzle, tail tip
+  - c: cream for throat/belly
+  - e: amber eyes
+  - k: black tail tip
+  - l: lighter highlight on back/shoulders
+
+Shared parts:
+- Running frames share upper body (head, neck, back, tail), differ in legs
+- Crouch: body lower, legs tucked
+- Snap: head forward, jaws open
+
+Let me draw the grids.

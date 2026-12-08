@@ -1,0 +1,212 @@
+model: moonshotai/Kimi-K3.1-Pro
+kind: coyote
+effort: low/body
+finish: stop
+tokens: 2838 (1834 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Shared canvas 20x15. The running coyote fills about 18x12, with feet ending on row 12 and `ANCHOR` at (10, 13). All poses leave a transparent outline margin.
+- Palette: `s` sandy fur, `l` lighter back fur, `d` dark legs, `c` cream throat and belly, `e` amber eye, `k` black tail tip and nose, `t` white teeth.
+- `_COYOTE_TOP` shares the ears, narrow muzzle, torso and hanging bushy tail between both running frames. The legs change separately: spread for the stride and gathered beneath the body.
+- `coyote_run`, 2 frames: alternating extended and gathered legs.
+- `coyote_crouch`, 1 frame: lowered ears and body, compressed belly and folded legs.
+- `coyote_snap`, 1 frame: head extended right with separated upper and lower jaws, visible teeth and driving legs.
+- All body sprites use the generated dark outline; no separate effect or projectile is needed.
+
+```python
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (174, 133, 83, 255),   # sandy fur
+    "l": (201, 163, 111, 255),  # lighter back
+    "d": (119, 88, 60, 255),    # dark legs
+    "c": (224, 205, 163, 255),  # cream throat and belly
+    "e": (232, 174, 55, 255),   # amber eye
+    "k": (47, 43, 42, 255),     # black tail tip and nose
+    "t": (246, 241, 218, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "....................",
+    ".............s.s....",
+    "............ss.ss...",
+    "............ssssss..",
+    "..k.........sssess..",
+    "...kk......ssssssss.",
+    "....kk...llllssssss.",
+    ".....kkssssssssss...",
+    "......kksssscccc....",
+    ".......kksssccccc...",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "........dd....dd....",
+        ".......dd......dd...",
+        "......dd........dd..",
+        "....................",
+        "....................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".........dd..dd.....",
+        "........dd...dd.....",
+        "........dd...dd.....",
+        "....................",
+        "....................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "....................",
+    "....................",
+    "....................",
+    ".............s.s....",
+    "............ss.ss...",
+    "..k.........ssssss..",
+    "...kk......sssess...",
+    "....kk..llllsssssss.",
+    ".....kkssssssssss...",
+    "......kkssssccccc...",
+    "......kksssscccc....",
+    ".....ddddddddddd....",
+    "....dd..dd...dd.....",
+    "....................",
+    "....................",
+)
+
+COYOTE_SNAP: Grid = (
+    "....................",
+    ".............s.s....",
+    "............ss.ss...",
+    "..k.........ssssss..",
+    "...kk......ssesssnk.",
+    "....kk...ssssssstst.",
+    "....kk..lllllss.....",
+    ".....kkssssssssstst.",
+    "......kksssscccc....",
+    ".......kksssccccc...",
+    "........dd....dd....",
+    ".......dd......dd...",
+    "......dd........dd..",
+    "....................",
+    "....................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (10, 13)
+    POOF_COLOR = (166, 126, 78)
+```
+
+==================== REASONING ====================
+I'll produce sprites plan then code only. Should carefully construct dimensions medium a little longer than hero tall ~ perhaps 18 body. Should lean sandy coyote side facing right, cream throat belly, large pointed ears narrow muzzle amber eye black-tipped bushy tail hanging low. 2 run, crouch, snap. Outline True margin. Should have same canvas each body, anchor feet. No bite arc asked. Palette base sand s, darker d, lighter l or cream c, eye e, black tail k perhaps nose n, teeth t. Plan names coyote_run etc pose names description running animation, crouched wind-up, snapping. likely "coyote_run", "coyote_crouch", "coyote_snap". Shared top. Width 20 height 15 or 16. feet row 12 anchor13. Body shape ~18x12. Tail at left low. Head right. Running frames and snap. Make sure all equal.
+
+I'll design 20x15. Body top rows 1..8, legs 9..12, blank 13,14. Ears top 1. Tail low at left.
+
+Top shared run:
+0 dots
+1 ".............s.s...." positions 13,15? I'll inspect the exact layout. I'll conceptualize:
+x1 tail at row5 etc.
+Head ears x14 and16. head x13-16, muzzle to18.
+row1 ".............s.s...." length20 yes 13 dots s dot s 4 dots =20.
+row2 "............ss.ss..." 12 +2+1+2+3=20
+row3 "............ssssss.." 12+6+2
+row4 ".d..........sssess.." tail starts x1? x11? head. 1+? count. Could do explicit strings length check mentally.
+Better write lines with fixed.
+Top:
+"...................." 20
+".............s.s...." 20
+"............ss.ss..." 20
+"............ssssss.." 20
+"..k.........sssess.." =2+1+9+6+2=20, eye at x16? good.
+"...kk......ssssssss." 3+2+6+8+1=20
+"....kk...sssssssssss" 4+2+3+11=20
+".....kkssssssssss..." 5+2+8+3 =18? 5+2=7 +8=15 +3=18. Use 10 ss and1 dot? ".....kkssssssssss..." =5+2+10+3=20. good
+"......kksssscccc...." 6+2+4+4+4=20
+".......kksssccccc..." 7+2+3+5+3=20
+then legs rows 10-12. Body tail hanging x7-8, legs x9 onward.
+
+Shared top 10 rows 0..9. Run A legs:
+"........dd....dd...." 8+2+4+2+4=20
+".......dd......dd..." 7+2+6+2+3=20
+"......dd........dd.." 6+2+8+2+2=20
+feet row12. run B gathered:
+".........dd..dd....." 9+2+2+2+5=20
+"........dd...dd....." 8+2+3+2+5
+"........dd...dd....."
+Anchor (10,13). Canvas 15.
+
+Crouch same width 15, rows shifted perhaps top starts 3 and ears 3 etc. body 3..11, legs row12. Feet row12. Tail low. Could design:
+0,1,2 blank
+3 ear
+4 ...
+5 head...
+6 tail...
+7...
+8...
+9...
+10 belly
+11 dark legs belly? 
+12 folded feet
+13,14 blank.
+Should snap head open jaws showing teeth (not explicitly but likely t). head to right x19 max. Body top shared tail and torso but altered head. Use top custom. jaws open row4 upper muzzle to19, row5 gap with teeth, row6 lower jaw etc. Eyes. Ensure no outlines manually. Nose n black accent perhaps black nose. Use k for black tail and nose. Palette k dark charcoal distinct outline generated anyway. t cream white teeth. c cream throat belly. s sandy base, d dark legs, l lighter back. Six/seven colors.
+
+Run top perhaps include l along back row6/7. Replace some. Row6 "....kk...llllsssssss" 4+2+3+4+7=20. Nice. throat cream near muzzle. row7 etc.
+
+Crouch large pointed ears. Snap shared back body and tail but custom.
+
+Plan concise. Imports MonsterView only. Use Grid SpriteSpec RGBA. Public constants Coyote run tuple etc. No mirror needed. POOF_COLOR mid body e.g (166,126,78) RGB.
+
+Check description "a little longer than hero is tall" body 19 wide fine medium. Crouch feet consistent.
+
+Construct crouch exact lengths:
+row0-2 dots
+row3 ".............s.s...."
+row4 "............ss.ss..."
+row5 "..k.........ssssss.." 2+1+9+6+2=20
+row6 "...kk......sssess..." 3+2+6+6+3=20
+row7 "....kk..llllssssssss" 4+2+2+4+8=20
+row8 ".....kkssssssssssc.." 5+2+9+1+2=19? 5+2+9+1+2=19. s count 10. easier string and ensure visual count. ".....kkssssssssss..." 20 (tail and body no cream head)
+row9 "......kkssssccccc..." 6+2+4+5+3=20
+row10 "......kksssscccc...." 20
+row11 ".....ddddddddddd...." 5+11+4=20
+row12 "....dd..dd...dd....." 4+2+2+2+3+2+5=20
+13,14 blank.
+
+Snap:
+0 blank
+1 ears
+2
+3 "..k.........ssssss.." (same eye? row4)
+4 "...kk......ssesssnk" head upper includes eye at15? "...kk......ssesssnk" 3+2+6+? "ssesssnk"8 ->19. use "...kk......ssessssnk" =3+2+6+9=20 (9 chars s s e s s s s n k). good.
+5 "....kk...ssssssstst." 4+2+3+10+1 =20; upper jaw with teeth.
+6 "....kk..lllllss....." 4+2+2+5+2+5=20 gap to right.
+7 ".....kkssssssssstst." 5+2+10+1? calculate 5+2=7 +10=17 +3=20. lower jaw teeth at17-19.
+8 "......kksssscccc...." 20
+9 ".......kksssccccc..."20
+legs:
+10 "........dd....dd...."
+11 ".......dd......dd..."
+12 "......dd........dd.."
+Mouth open upper row5 lower row7, gap row6. Head narrower. Fine.
+
+One issue snapping pose jaws x19 no margin? Filled to right edge violates transparent margin. Must have at least one. Shift head so last x18, one trailing dot. Row4 upper 9 chars plus 1 dot => total21 if prior. Shorten head to8. "...kk......ssesssnk." =3+2+6+8+1=20. yes.
+row5 ends dot good. row7 ends dot good.
+Run row3 ends .., row4 etc margin.
+
+Crouch row7 head ends x19 (string no trailing). Should margin. "...": row7 "....kk..llllssssssss" total 20 ending x19. Change 7 s and trailing dot. "....kk..llllsssssss." total20. Good.
+
+Run row6 ends s at19? "....kk...llllsssssss" total20, no margin. Should change one s and dot: "....kk...llllssssss." total20. Row7 ".....kkssssssssss..." margin fine.
+
+Top shape plausible.
+
+Respond.

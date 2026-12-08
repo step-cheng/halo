@@ -1,0 +1,1 @@
+Make the trolls look smaller and leaner, about the hero's height instead of towering over it, with thin arms and a bony face. Shrink the bow to match, and keep their colours and their walking and shooting poses. Only how they look should change: their size in the game, health and attack stay as they are.

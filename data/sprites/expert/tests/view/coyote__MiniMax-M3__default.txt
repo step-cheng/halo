@@ -1,0 +1,104 @@
+model: MiniMaxAI/MiniMax-M3
+kind: coyote
+effort: default
+finish: stop
+tokens: 950 (0 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 22x13 for every grid. The coyote fills about 20x10 (rows 1-10) and its feet end on row 10, so ANCHOR is (11, 11).
+- Palette: s sandy brown fur, d darker brown for the legs, ears, muzzle tip and tail tip, c cream throat and belly, a amber eye, t white tooth.
+- `_COYOTE_TOP` (rows 0-7: ears, head with amber eye and a tiny t tip of the closed muzzle, sandy back, cream throat, bushy black-tipped tail hanging from the rear) is shared by both running frames; they differ only in the legs below it.
+- coyote_run, 2 frames: legs spread wide front and back, then the near pair gathered under the body.
+- coyote_crouch, 1 frame: head and body drop two rows, tail sags closer to the floor, legs fold to a single short row.
+- coyote_snap, 1 frame: head pushed to the right edge, jaws parted, two teeth on each jaw; near legs reaching forward, far legs pushing off.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (190, 156, 108, 255),  # fur
+    "d": (124, 92, 56, 255),  # darker fur
+    "c": (232, 216, 184, 255),  # belly
+    "a": (220, 162, 60, 255),  # eye
+    "t": (244, 240, 224, 255),  # tooth
+}
+
+_COYOTE_TOP: Grid = (
+    "......................",
+    ".....d...........d....",
+    "....dd..........dd...",
+    ".....d..........dd...",
+    "....ss..........ss...",
+    "....ssss...sssssss.ds",
+    "....scssssssssssssss.",
+    "....cccssssssssssss...",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "....sd......sd.......",
+        "...ssd......ssd......",
+        "..ssd........ssd.....",
+        "..d............d.....",
+        "......................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".....sd....sd........",
+        ".....ssd..ssd........",
+        "......sd..sd.........",
+        ".....dd....dd........",
+        "......................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "......................",
+    ".....d...........d....",
+    ".dd.............dd...",
+    "..ss...........ss....",
+    "..ssss...ssssssss.ds.",
+    "..cssssssssssssssss..",
+    "..ccss........sssss..",
+    "..sd...........sd....",
+    "..d.............d.....",
+    "......................",
+    "......................",
+)
+
+COYOTE_SNAP: Grid = (
+    "......................",
+    ".....d...........d....",
+    "....dd..........dd...",
+    ".....d..........dd...",
+    "....ss..........ss....",
+    "....ssss...ssssss.dss",
+    "....scsss...sssssss...",
+    "....cccs.sssssstt.t...",
+    "....sd.....sstt.t....",
+    "...ssd........ssd.....",
+    "..ssd..........ssd...",
+    "..d.............dd...",
+    "......................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (11, 11)
+    POOF_COLOR = (210, 180, 140)
+```
+
+==================== REASONING ====================
+

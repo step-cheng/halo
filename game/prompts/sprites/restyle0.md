@@ -1,0 +1,1 @@
+Make the wolves look bigger and heavier: about a third larger than now, with a thicker neck and chest and sturdier legs. Keep their colours, their running, crouching and biting poses, and the bite arc. Only how they look should change: their size in the game, speed and attack stay as they are.

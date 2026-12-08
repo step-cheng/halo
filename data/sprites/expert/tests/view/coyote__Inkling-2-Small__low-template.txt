@@ -1,0 +1,273 @@
+model: thinkingmachines/Inkling-2-Small
+kind: coyote
+effort: low/template
+finish: stop
+tokens: 3557 (2273 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 24x14, shared by every grid. Running, the coyote fills about 21x11 (rows 1-12), longer than it is tall; feet end on row 12, so ANCHOR is (12, 13).
+- Palette: c sandy-brown fur, d darker brown for legs/ears/back shade, l lighter sand along the back, r cream throat/belly, e amber eye, n near-black nose, t black tail tip, w white teeth.
+- `_COYOTE_TOP` (rows 0-9: ears, narrow muzzle, back stripe, cream belly, bushy tail hanging low behind with a black tip) is shared by both run frames, which differ only in the legs: stretched fore and aft, then gathered under the body.
+- coyote_run, 2 frames; coyote_crouch, 1 frame (head and body drop two rows, legs folded); coyote_snap, 1 frame (head pushed to the right edge, jaws apart with white teeth on both).
+- No weapon, no projectile.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "c": (166, 128, 84, 255),  # fur
+    "d": (120, 90, 56, 255),  # dark fur
+    "l": (196, 158, 110, 255),  # light fur
+    "r": (226, 214, 188, 255),  # cream belly
+    "e": (230, 170, 60, 255),  # eye
+    "n": (40, 34, 30, 255),  # nose
+    "t": (48, 44, 40, 255),  # tail tip
+    "w": (245, 245, 240, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "........................",
+    "..............d.d.......",
+    ".............ccccc......",
+    "............cccccce.....",
+    "..d.........cccccccnn...",
+    "...d......clcccccc......",
+    "....ccllllccccccc.......",
+    "....crrrrrrrc...........",
+    "..cc....................",
+    ".tt.....................",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "....dd........dd........",
+        "...dd..........dd.......",
+        "..dd............dd......",
+        "........................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".....dd....dd...........",
+        ".....dd....dd...........",
+        ".....dd....dd...........",
+        "........................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "........................",
+    "........................",
+    "........................",
+    "..............d.d.......",
+    ".............ccccc......",
+    "............cccccce.....",
+    "..d.........cccccccnn...",
+    "...d......clcccccc......",
+    "....ccllllccccccc.......",
+    "...ccccrrrrrrr..........",
+    "..cc....................",
+    ".tt..dd.....dd..........",
+    "....ddd...ddd...........",
+    "........................",
+)
+
+COYOTE_SNAP: Grid = (
+    "........................",
+    "..............d.d.......",
+    ".............ccccc......",
+    "............cccccce.....",
+    "..d.........cccccccnn...",
+    "...d......clcccccc.w.w..",
+    "....ccllllcccccc........",
+    "....crrrrrrrrccccccc....",
+    "....cccccccccc...w.w....",
+    "..cc....................",
+    ".tt.....................",
+    "...dd........dd.........",
+    "..dd..........dd........",
+    "........................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (12, 13)
+    POOF_COLOR = (196, 158, 110)
+```
+
+==================== REASONING ====================
+Coyote: medium, longer than hero tall, side view. Canvas 24x14 maybe. Running, crouch, snap poses. Feet on row 11, anchor (12,12).
+
+Layout similar to wolf. Body: sandy-brown c, darker d, cream r belly/throat, amber eye e, black t tail tip.
+
+Grid 24x14:
+Rows 0-8 upper, legs rows 9-11.
+
+_UPPER:
+row1: ears at right (head right)
+Let me design:
+
+row0: "......................"
+row1: "..............d.d....."
+row2: ".............ccccc...."
+row3: ".d..........ccecco...."  eye e, nose? muzzle narrow - nose black n
+Actually keep nose d.
+row3: ".............cccco...." hmm.
+
+Let me do:
+row2: ".............ccccc...."
+row3: "..d.........ccccce...." eye at row3? eye near top of head.
+row4: "...d........ccccccooo." narrow muzzle extending right, black tip
+row5: "....cllllllcccc......." back stripe l
+row6: "....ccccccccccc......."
+row7: "....rcrcrcrccc........" belly cream r? Better: row7 cream belly: "....rcccccccr........." 
+row8: ".....rrrrrrr.........."
+
+tail hanging low behind: starts left at row6-8 drooping: add "t" tip rows 8-9 at col1-2.
+
+Let me just write it concretely, width 24.
+
+row0: "........................"
+row1: "..............d.d......."
+row2: ".............ccccc......"
+row3: "............cccccce....."  eye
+row4: ".d.........ccccccccnn.."  muzzle + black nose n
+row5: "..d.......clcccccc....."  back start
+row6: "...ccllllllcccccc......"
+row7: "....ccccccccccccc......"
+row8: "...tccccccccccccc......"  tail attaches, black tip t? tail hanging low — put tail below body at left.
+row9: "..tccccccrrrrrrr......."
+
+Hmm tail should hang low behind (left side). Tail: from rump at left going down-left with black tip. Put at rows 8-11 cols 0-3.
+
+Simplify: rows 8: "..t..............." no.
+
+I'll draw:
+row8: "....rccccccccr........"  belly cream? Actually belly cream row:
+row7: "....ccccccccccc......."
+row8: "....rrrrrrrrr........."
+row9: "..t.................."  tail tip hanging
+row10:".tt.................."
+
+Tail connects rump: col2-4 row8-9. Let's do:
+row8: "....rrrrrrrrr........."
+row9: "..cc................"  hmm messy.
+
+Alternative cleaner: tail as diagonal from rump (col4,row7) down-left to tip (col0-1,row10):
+row8 col3-4 c
+row9 col2-3 c
+row10 col1-2 t (black tip)
+
+Full grid 24 wide, rows 0-13:
+
+row0: "........................"
+row1: "..............d.d......."
+row2: ".............ccccc......"
+row3: "............cccccce....."
+row4: "..d.........cccccccnn..."
+row5: "...d......clcccccc......"
+row6: "....ccllllccccccc......."
+row7: ".....cccccccccc........."
+row8: "....cc.rrrrrrr.........."
+row9: "..cc...................."
+row10:".tt....................."
+row11:"........................"
+row12:"........................"
+row13:"........................"
+
+Wait rows shared upper: rows 0-10 with legs at 11? That makes body rows 5-10, legs rows 11-13 too short. Let's restructure: upper = rows 0-9 (head/body/tail), legs rows 10-13? Hero 14 tall; coyote "a little longer than the hero is tall" — length, not height. Medium size ~ hero-ish. 24 wide x 14 tall fine.
+
+Redo:
+
+row0: "........................"
+row1: "..............d.d......."
+row2: ".............ccccc......"
+row3: "............cccccce....."
+row4: "..d.........cccccccnn..."  nose nn
+row5: "...d......clcccccc......"
+row6: "....ccllllcccccc........"
+row7: "....cccccccccccc........"
+row8: "....rrrrrrrrrr.........."  cream belly
+row9: "..cc..................."
+row10:".tt...................."
+
+Upper rows 0-10, legs 11-13? Feet end row13 — but then crouch shift... keep feet at row 12, anchor (12,13)? 14 rows, feet row12, anchor row13.
+
+Actually simpler: canvas 24x15? Keep 24x14:
+
+upper rows 0-9:
+row0: "........................"
+row1: "..............d.d......."
+row2: ".............ccccc......"
+row3: "............cccccce....."
+row4: "..d.........cccccccnn..."
+row5: "...d......clcccccc......"
+row6: "....ccllllccccccc......."
+row7: "...ccccrrrrrrcc........."
+row8: "..ccc..................."
+row9: ".tt....................."
+
+Hmm tail overlaps rump rows. Tail from rump col4 row7 down-left: row7 col2-4 c, row8 col2-3 c, row9 col1 t, col0? Let me just finalize:
+
+row7: "....crrrrrrrc..........."
+row8: "..cc...................."
+row9: ".tt....................."
+
+legs rows 10-12, row 13 blank? anchor (12,13), feet row12.
+
+Legs A (loping extended): row10 "....dd........dd........." row11 "...dd..........dd......." row12 "..dd............dd....."
+Legs B (gathered): row10 ".....dd....dd.........." row11 ".....dd....dd.........." row12 ".....dd....dd.........."
+
+Run frames = upper + legsA/B + row13 "."*24.
+
+Crouch: shift down 2, fold legs:
+row2-... build crouch grid rows 0-13:
+row0-1 blank, row2 "."*24? rows:
+row0: "........................"
+row1: "........................"
+row2: "........................"
+row3: "..............d.d......."
+row4: ".............ccccc......"
+row5: "............cccccce....."
+row6: "..d.........cccccccnn..."
+row7: "...d......clcccccc......"
+row8: "....ccllllccccccc......."
+row9: "...ccccrrrrrrr.........."
+row10:"..cc...................."
+row11:".tt..dd.....dd.........."
+row12:"....ddd...ddd..........."
+row13:"........................"
+
+Hmm feet row12. ok.
+
+Snap: head pushed right, jaws open:
+row0: "........................"
+row1: "..............d.d......."
+row2: ".............ccccc......"
+row3: "............cccccc......"
+row4: "..d.........ccccccccn..."
+row5: "...d......clccccccc.t.t."
+row6: "....ccllllcccccc........"
+row7: "....crrrrrrrrrcccccc...."
+row8: "....cccccccccc....t.t..."
+row9: "..cc...................."
+row10:".tt....................."
+row11:"...dd........dd........."
+row12:"..dd..........dd........"
+row13:"........................"
+
+Wait jaws: upper jaw with teeth row5 right end, lower jaw row8 extending right with teeth. Head pushed right: nose at col ~21. Upper muzzle row4-5 extends to col 21-22, lower jaw row7-8 extends to col 20-21. Eye row3. Fine.
+
+Palette:
+c sandy (166,128,84), d darker (120,90,56), l lighter sand (196,158,110), r cream (226,214,188), e amber (230,170,60), n near-black nose (40,34,30), t black tail tip (48,44,40), teeth? snapping jaws open — white teeth t? t used for black. Use "w" white teeth. Add w.
+
+POOF mid sandy.

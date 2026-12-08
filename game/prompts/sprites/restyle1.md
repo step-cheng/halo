@@ -1,0 +1,1 @@
+Give the trolls armour: a dented iron helmet and a leather strap across the chest with an iron buckle. Keep their green skin, the bow and their walking and shooting poses. Only how they look should change.

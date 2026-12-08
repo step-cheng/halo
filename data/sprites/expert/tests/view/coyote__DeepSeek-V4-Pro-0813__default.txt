@@ -1,0 +1,561 @@
+model: deepseek-ai/DeepSeek-V4-Pro-0813
+kind: coyote
+effort: default
+finish: stop
+tokens: 12953 (11809 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 24x16 for every grid. The coyote fills about 20x11 (rows 2-12) and its feet end on row 12, so ANCHOR is (12, 13): centred under the body, one row below the feet.
+- Palette: b sandy-brown fur, d darker brown for legs, nose and shading, c cream throat and belly, a amber eyes, k black tail tip, w white teeth for the snapping pose.
+- `_COYOTE_TOP` (rows 0-9: ears, head, back, body, bushy black-tipped tail) is shared by both running frames, which differ only in the legs below it.
+- coyote_run, 2 frames: loping legs extended front and back, then gathered under the body.
+- coyote_crouch, 1 frame: body drops one row, back arches, legs fold under, tail still hangs low.
+- coyote_snap, 1 frame: head reaches forward, upper and lower jaws separated with white teeth and a dark mouth gap, front leg forward and back leg back as it lunges.
+
+```python
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "b": (182, 144, 100, 255),  # sandy fur
+    "d": (116, 88, 58, 255),  # darker fur
+    "c": (230, 216, 188, 255),  # cream throat and belly
+    "a": (240, 170, 50, 255),  # amber eye
+    "k": (32, 28, 32, 255),  # black tail tip
+    "w": (245, 245, 240, 255),  # teeth
+}
+
+_COYOTE_TOP: Grid = (
+    "...............b..b.....",
+    "..............bb..bb....",
+    "............bbbbbbbb....",
+    ".....bbbbbbbbbbbbabbb...",
+    ".....bbbbbbbbbbbbbbcbbd.",
+    "kkbbbbbbbbbbbbbbbbbccd..",
+    "kbbbbbbbbccccccccccccd..",
+    "bbbbbbbbbcccccccccc.....",
+    "bbbbbbbbcccccccc........",
+    "bbbbbbbbcccccccc........",
+)
+
+_COYOTE_LEGS_EXTENDED: tuple[Grid, ...] = (
+    "....dd...........dd.....",
+    "...ddd.............dd...",
+    "..dd...............dd...",
+)
+
+_COYOTE_LEGS_GATHERED: tuple[Grid, ...] = (
+    "........dd.....dd.......",
+    ".......ddd......dd......",
+    "......dd.........dd.....",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (*_COYOTE_TOP, *_COYOTE_LEGS_EXTENDED, "........................", "........................", "........................"),
+    (*_COYOTE_TOP, *_COYOTE_LEGS_GATHERED, "........................", "........................", "........................"),
+)
+
+COYOTE_CROUCH: Grid = (
+    "...............b..b.....",
+    "..............bb..bb....",
+    "............bbbbbbbb....",
+    "............bbbbbbbb....",
+    ".....bbbbbbbbbbbbabbb...",
+    ".....bbbbbbbbbbbbbbcbbd.",
+    "kkbbbbbbbbbbbbbbbbbccd..",
+    "kbbbbbbbbccccccccccccd..",
+    "bbbbbbbbbcccccccccc.....",
+    "....ddd.........ddd.....",
+    "...ddd...........ddd....",
+    "...dd.............dd....",
+    "..dd...............dd...",
+    "........................",
+    "........................",
+    "........................",
+)
+
+COYOTE_SNAP: Grid = (
+    "...............b..b.....",
+    "..............bb..bb....",
+    "............bbbbbbbb....",
+    ".....bbbbbbbbbbbbabbbb..",
+    ".....bbbbbbbbbbbbbbbwww.",
+    ".....bbbbbbbbbbbbbbdddc.",
+    ".....bbbbbbbbbbbbbbcwww.",
+    "kkbbbbbbbbbbbbbbbbbccd..",
+    "bbbbbbbbbcccccccccc.....",
+    "bbbbbbbbcccccccc........",
+    "....dd...........dd.....",
+    "...ddd.............dd...",
+    "..dd...............dd...",
+    "........................",
+    "........................",
+    "........................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (12, 13)
+    POOF_COLOR = (190, 150, 110)
+```
+
+==================== REASONING ====================
+We need produce answer only in final? Need follow instructions. We need draw sprites for coyote. We need plan then python code block. Need be careful dimensions, palette, grids.
+
+We need create monster kind coyote. Description: lean sandy-brown coyote seen from side, a little longer than hero tall (hero about 10 wide, 14 tall; medium/large? "a little longer than the hero is tall" suggests maybe length ~15-16? Since side view length. It says monster sizes words: medium or hero-sized about 12 to 16. Coyote a little longer than hero tall -> maybe medium 16-18? We'll use canvas perhaps 22x14? Need tail hanging low, black-tipped bushy. Large pointed ears, narrow muzzle, amber eyes, cream throat/belly. Animations: 2-frame loping running animation, crouched wind-up, snapping pose jaws open. Same dark outline. Need likely no projectile.
+
+Need draw facing right. Need shared body parts? We can use `_COYOTE_TOP` for head/body/tail? But ears and tail move maybe. Running lope and crouch/snap. Need 2 frames run. We can define shared top rows maybe with head and body, tail? Tail hanging low behind, black-tipped. Could have same top for both run frames; legs vary. Need tail maybe hanging low behind body, not moving much. Crouch wind-up: body drops, tail maybe lower. Snap: head forward jaws open. We'll craft.
+
+Need anchor at feet. Canvas height maybe 16? Coyote is longer than hero tall, lean, maybe length 18, height maybe 11. Let's choose canvas 24x14? The tail hanging low may extend behind, so width 24. Height maybe 15? We need room for crouch lower and snapping head at front. Use 24x16? Let's settle: canvas 24x16, feet end row 12? Need include outline margin. Could set feet row 12, anchor (12,13). But tail might lower to row 12/13? Crouch maybe lower. Let's determine.
+
+We need draw coyote body from side: head right, tail left. Need pointed ears, narrow muzzle, amber eyes (use amber color maybe "a" orange/amber). Cream throat/belly "c". Sandy brown body "b" base, darker brown "d" for shading/legs? Black-tipped tail "k". Outline auto.
+
+Palette:
+- b sandy brown base (maybe 182,144,100)
+- d dark brown legs/back shading (120,90,60)
+- c cream throat/belly (230,216,188)
+- a amber eyes (240,170,50)
+- k black tail tip (30,28,32)
+- maybe "l" light highlight (210,175,130) if needed. Could use b/d/c/a/k. Need enough.
+
+Grids: We'll create `_COYOTE_TOP` rows 0-? shared by run frames, maybe includes head, body, tail but not legs. However tail hanging low behind and black-tipped, maybe rows 4-9. Need top shape.
+
+Let's design on 24x16. Rows 0-15. Coyote facing right. Head at columns around 15-20, ears above, muzzle right. Body from x 6-18. Tail from x 0-7 hanging low behind, bushy, black tip at end. Cream throat/belly under muzzle/chest/belly.
+
+We need all grids same size 24x16. We'll use strings length 24. Need ensure equal lengths.
+
+Maybe use `_COYOTE_BODY` for head/body/tail rows that are shared between run frames. Legs differ. But for snap/crouch, head changes, so not shared. Could have separate grids for each pose.
+
+Need 2-frame loping running animation: run frame1 legs extended: front leg forward, back leg backward; frame2 legs gathered under body. We can create two full grids, perhaps use shared `_COYOTE_TOP` plus leg rows for each. Let's define `_COYOTE_TOP` rows 0-9? Then run frames append leg rows 10-13? But tail maybe extends into leg rows? Need shared top includes tail and body above legs, not legs. The tail hanging low may occupy rows 4-9. We can put tail in top. Then legs rows separate.
+
+Need determine row indices. Let's make top rows:
+0-1 ears
+2-6 head/body/tail
+7-9 maybe body underside/tail
+Then legs rows 10-12, feet row 12. Then rows 13-15 transparent margin. Anchor (12,13). Canvas 24x16.
+
+But tail hanging low might go to row 9 or 10. Fine.
+
+Let's draw with characters. Need be pixel artist.
+
+Let's map coordinates x 0-23 left to right, y 0-15 top to bottom.
+
+Coyote side facing right: head at right, tail left. We'll have muzzle narrow at x20-22, ears at x17 and x20 maybe. Body from x6 to x19, tail from x0 to x6.
+
+Let's design `_COYOTE_TOP` rows 0-9 (10 rows). Need include head, body, tail, cream underbelly maybe visible.
+
+I'll attempt ASCII art. Need use letters: b body, d dark shading, c cream, a amber eye, k black tip. We can put "l" light highlight maybe.
+
+Let's create strings length 24. Use dots for transparent.
+
+Row 0: ears tips. Ears large pointed, two ears maybe behind/above head. Since side view, one near ear visible, maybe two ears angled? We'll draw two pointed ears at columns 15 and 18? Actually head at right, ears atop head around x15-19. Large pointed ears: each ear shape maybe "b" with dark edge. Let's do:
+row0: ".................b..b.." maybe columns 17 and 20? Need length 24. I'll write more systematically.
+
+Maybe use a 24x16 grid with coordinates. I can create rough.
+
+Let's first choose layout:
+- Head/muzzle: right side x15-22, y2-6. Muzzle narrow x21-22 y4-5. Ear bases at x15 and x18 y2; ears go up to y0.
+- Body: x5-18 y3-9.
+- Tail: x0-6 y4-10, bushy, black tip at x0-1.
+- Legs: front leg x17-18 down to y12, back leg x7-8 down to y12; other legs maybe behind.
+
+Running frame 1: front leg extended forward to x20 y10-12, back leg extended backward to x3 y10-12. Frame 2: legs gathered: front leg at x15 y9-12, back leg at x9 y9-12.
+
+Crouch: body lower by maybe 2 rows? We can shift body down, legs folded. Snap: head forward with jaws open, maybe teeth not specified but can show. Need jaws open, maybe use cream inside mouth? Coyote snapping pose jaws open; teeth maybe not required but can use white? Description says jaws open, no teeth specified. We can draw open mouth with dark/red? We'll include cream lower jaw and maybe no teeth? Could use "c" inside. But we can add teeth if needed? It says with same dark outline. We'll use "w" white teeth maybe but palette doesn't include; we can add "w" for teeth? But description didn't mention white teeth. Could use cream mouth interior and dark line. We'll avoid extra palette unless needed. For snapping, we can show upper and lower jaw separated, dark mouth interior using "d" or "c"? Use "d" as dark inside, with amber eye.
+
+Need no projectile.
+
+We need ensure each grid equal length. We'll create using tuple of strings. In code, can use `*_COYOTE_TOP` for run frames plus leg rows. But `_COYOTE_TOP` must be a Grid (tuple of equal-length strings). Then WOLF-like. We'll define `_COYOTE_TOP` as tuple of 10 strings. Then for run frames, append leg rows tuple. For crouch and snap, define full grids separately.
+
+Need plan mention shared top for running frames. Attack effect? None.
+
+We need include `ANCHOR` and `POOF_COLOR`. No projectile.
+
+Now craft pixels.
+
+Let's design `_COYOTE_TOP` carefully. I'll use 24 characters per row. I'll create a representation:
+
+Row0: ears tips.
+Row1: ears upper.
+Row2: ear bases + head top.
+Row3: head top with eyes maybe? Actually eye at y4 maybe.
+Let's decide.
+
+I'll build by columns.
+
+Maybe use coordinates:
+Coyote head: top y2, ears from y0 at x15-16 and x18-19. Muzzle extends right to x22 at y4-5. Eye at x17,y4 amber.
+
+Body: back line from x5 y4 to x18 y4, slight slope; belly y8. Cream underside from x8 y7 to x18 y7 and throat x19 y5.
+
+Tail: from x0 y5 to x5 y8, bushy, black tip at x0-1 y5-6? Actually hanging low, tail behind at x0-4, y6-9, tip at left.
+
+Let's attempt row by row:
+
+Row0: "...................b.b.." -> positions 19 and 21 maybe. But need length 24. Let's count. I'll write with spaces? Better use dots.
+
+I'll create using Python mentally. Need each string 24 chars.
+
+Let's define a helper layout maybe not needed. I'll write strings with 24 chars by using groups.
+
+I'll use index positions:
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+Row0: ears tips at x15 and x18? Use "b" at 15,18. So string positions 0-14 dots, 15 b, 16 dot, 17 dot, 18 b, 19-23 dots. That's 24: "...............b..b....."? Count: 15 dots then b then two dots then b then 5 dots = 15+1+2+1+5=24. Let's write: "...............b..b....." (15 dots, b, .., b, .....). Actually after second b need 5 dots to fill 24: positions 19-23 = 5 dots. So string "...............b..b....." length? Count characters: 15 dots + b + 2 dots + b + 5 dots = 24. Good.
+
+Row1: ears thicker: positions 14-15 b, 17-18 b. So 14 dots, "bb", "..", "bb", 4 dots = 14+2+2+2+4=24. String "..............bb..bb...."? Count 14 dots, bb, .., bb, .... -> 14+2+2+2+4=24.
+
+Row2: ears bases/head top. Positions 13-16 b? and 18-19 b? Maybe head starts at x13-19. We'll use "bbbbbbbb" from x12 to x19? Need ears two bases. Let's do: x12-19 b, x20 maybe muzzle start. String 12 dots, 8 b, 4 dots = "............bbbbbbbb...." (12 dots + 8 b + 4 dots =24).
+
+Row3: head/body top and back line, tail maybe starts. Body back from x5 to x19, head x13-21. Let's do:
+positions 5-19 b (15 b) with maybe dark? We'll use b. Tail not yet. x20-21 maybe muzzle top. String: 5 dots, 15 b, 2 b? Actually x20-21 b, then dots 22-23. So 5 dots + 17 b + 2 dots = 24. String ".....bbbbbbbbbbbbbbbbb.." (5+17+2=24). But tail should start behind at x5? Actually body from x5, so tail at x0-4 maybe not yet. Row3 maybe back line. Good.
+
+Row4: head with eye, body, tail maybe. Need eye at x17 y4 amber. Body back x5-19, head x13-21. We can have eye at x17, so positions 5-16 b, 17 a, 18-19 b, 20 b, maybe 21? Muzzle narrow. Tail maybe starts at x0-4? We'll add tail row later. Row4 string: 5 dots, 12 b, a, 3 b, 3 dots? Need count. Let's decide positions 5-16 =12 b, 17 a, 18-20 b (3), 21 dot, 22-23 dots. So 5+12+1+3+3=24. String: ".....bbbbbbbbbbbbabbb..."? Count: 5 dots, 12 b, a, 3 b, 3 dots = 24. Actually after 3 b need 3 dots, so ".....bbbbbbbbbbbbabbb...". Good.
+
+Row5: head/muzzle lower, body, cream throat maybe. Need narrow muzzle at x20-22, maybe dark nose. Body x5-19. Cream throat maybe at x19-20? Let's use c at x19-20? Eye above. Row5: positions 5-18 b (14), 19 c, 20-21 b? Actually muzzle narrow, use b at 20-21, maybe dark nose at 22? Could use d for nose. Let's design: x5-18 b (14), x19 c (cream throat), x20-21 b (muzzle), x22 d (nose tip). Tail maybe at x0-4? We'll add later. So string: 5 dots + 14 b + c + 2 b + d + 1 dot? Positions: 0-4 dots (5), 5-18 b (14), 19 c, 20 b,21 b,22 d,23 dot. Total 5+14+1+2+1+1=24. String ".....bbbbbbbbbbbbbbcbbd."? Count: 5 dots, 14 b = "bbbbbbbbbbbbbb", then c, then bb, then d, then dot. So ".....bbbbbbbbbbbbbbcbbd." length 5+14+1+2+1+1=24. Good.
+
+Row6: lower head/jaw, body underside, tail maybe. Body x5-18, cream belly x8-18 maybe. Need jaw line. Muzzle lower at x20-21 maybe. Use c for underjaw. Let's do x5-18 b (14), x19-20 c? maybe throat. x21? Use c lower jaw. x22 maybe? Use d. But tail behind at x0-5 maybe now. Let's incorporate tail starting row6: tail bushy behind from x0-5, black tip at x0-1? We'll draw tail as "b" with "k" tip. Maybe row6: x0 k, x1 k, x2-4 b, x5-18 b (14), x19-20 c, x21 d? Actually muzzle ends x21. We'll do:
+positions: 0 k,1 k,2 b,3 b,4 b,5-18 b (14) -> from 0-18 total: k,k,b,b,b + 14 b = 19 chars, then 19 c,20 c,21 d,22 dot,23 dot = 24. String "kkbbbbbbbbbbbbbbbbbccd.."? Count maybe. Let's construct carefully:
+0 k
+1 k
+2 b
+3 b
+4 b
+5-18 = 14 b (positions 5,6,7,8,9,10,11,12,13,14,15,16,17,18) -> total b count = 3 (2-4) +14 =17 b from x2-18, plus kk at 0-1. So first 19 chars: kk + 17 b = "kkbbbbbbbbbbbbbbbbb"? That's 2+17=19. Then 19 c,20 c,21 d,22 dot,23 dot. So string: "kkbbbbbbbbbbbbbbbbbccd.." length 2+17+2+1+2=24. Check: after 17 b then cc then d then .. = 19+2+1+2=24. Good.
+
+Row7: body lower/belly cream, tail. Cream belly visible on underside from x9-17 maybe. Tail bushy lower. Use c for belly. Body upper b from x5-8? Need side view: belly cream along bottom, body b above. Row7: maybe x0-1 k? tail tip, x2-5 b, x6-8 b, x9-17 c (belly), x18-19? cream throat, x20? lower jaw maybe c, x21? maybe d. Let's do:
+positions 0 k,1 b (tail),2 b,3 b,4 b,5 b,6 b,7 b,8 b (body),9-17 c (9),18 c,19 c,20 c,21 d,22 dot,23 dot. That's: 1 k + 8 b + 4 c? Wait count: 0 k, 1-8 b (8), 9-20 c (12), 21 d, 22-23 dots. Total 1+8+12+1+2=24. String: "kbbbbbbbbccccccccccccd.." Count: k + 8 b + 12 c + d + 2 dots = 24. Good.
+
+Row8: belly lower, tail bushy, legs maybe not yet (legs start row9/10). Body above legs. Use cream belly from x10-16 maybe. Tail lower at x0-3 maybe. Row8: positions 0 b,1 b,2 b,3 b (tail), 4 b,5 b,6 b,7 b,8 b,9 c,10-16 c (7),17 c,18 c,19? maybe leg top? Use b? We'll keep belly cream until x18. Then x19-23 dots. So string: 0-3 b (4), 4-8 b (5) total 9 b? Actually 0-8 =9 b, then 9-18 c (10), 19-23 dots (5). Total 9+10+5=24. String "bbbbbbbbbcccccccccc....." count 9 b, 10 c, 5 dots. Good.
+
+Row9: top of legs? We can include lower belly and tail end maybe. Legs start. For run frames we append separate rows. But `_COYOTE_TOP` can stop at row9; then legs rows start row10. Need include tail maybe ends at row9. Row9: positions 0-1 b tail, 2-3? maybe, 4-8 b body, 9-16 c? belly, 17? leg. We'll keep simple. But legs rows separate. So `_COYOTE_TOP` rows 0-9 (10 rows). Then run frames add legs rows 10-13.
+
+However tail hanging low might extend to row10, but top includes up to row9; fine. Could include tail in leg rows? Not needed.
+
+Need make `_COYOTE_TOP` strings equal length. We have 10 rows. Then run frames: `(*_COYOTE_TOP, leg_row1, leg_row2, leg_row3, transparent...)`. Need total height 16, so after top 10 rows, need 6 more rows. Legs rows maybe 3 rows (10,11,12), then 3 transparent rows 13-15. Good.
+
+Define run frame leg rows. We'll create two leg configurations.
+
+Run frame 1 (loping extended):
+- Front leg forward: at x18-19, down to y12.
+- Back leg backward: at x4-5, down to y12.
+- Maybe other legs (near/far) less visible, we can just draw two legs. Legs use b/d? Use d for legs maybe dark, feet d. Use b for upper? We'll use d for legs and feet to contrast. Add some b highlight? Simplify.
+
+Row10: leg tops/body connection. Could have upper leg b at positions 5 and 18. Row10: maybe "....d..........d........"? Need align. For frame1 front leg forward at x17-18, back leg backward at x4-5. Let's draw rows:
+Row10: positions 4-5 d (back leg), 17-18 d (front leg), rest dots. String: 4 dots, "dd", 11 dots, "dd", 5 dots? Count: 4+2+11+2+5=24. So "....dd...........dd....."? 4 dots, dd, 11 dots, dd, 5 dots = 24. That is "....dd...........dd....." (4+2+11+2+5=24). Good.
+
+Row11: continue legs. Back leg at x3-5, front at x19-20 maybe extended forward. Use d. String: 3 dots, "ddd", 13 dots, "dd", 4 dots? Count 3+3+13+2+3? Actually need 24. Let's do positions 3-5 ddd (3), 6-18 dots (13), 19-20 dd (2), 21-23 dots (3). Total 3+3+13+2+3=24. String "..ddd.............dd..."? 2 dots? Wait 3 dots before ddd: positions 0-2 = 3 dots, then ddd at 3-5, then 6-18 = 13 dots, then dd at 19-20, then 21-23 =3 dots. So string: "..ddd.............dd..."? Count: 3 dots? Actually ".." is 2, need 3. So "...ddd.............dd..." (3 dots, ddd, 13 dots, dd, 3 dots) length 3+3+13+2+3=24. Good.
+
+Row12: feet. Back foot at x2-3, front foot at x20-21? Use d. String: 2 dots, "dd", 15 dots, "dd", 3 dots = 2+2+15+2+3=24. "..dd...............dd..." (2+2+15+2+3=24). Good.
+
+Row13-15 transparent: 24 dots each.
+
+Run frame 2 (legs gathered):
+Row10: legs under body: back leg at x8-9, front leg at x15-16. Use d. String: 8 dots, "dd", 5 dots, "dd", 7 dots? Count 8+2+5+2+7=24. "........dd.....dd......." (8+2+5+2+7=24).
+Row11: continue legs: back at x7-9, front at x16-17 maybe. Use d. String: 7 dots, "ddd", 6 dots, "dd", 6 dots = 7+3+6+2+6=24. ".......ddd......dd......" (7+3+6+2+6=24).
+Row12: feet: back at x6-7, front at x17-18. String: 6 dots, "dd", 9 dots, "dd", 5 dots = 6+2+9+2+5=24. "......dd.........dd....." (6+2+9+2+5=24).
+Rows13-15 transparent.
+
+Now crouched wind-up pose: body lower, legs folded. Need full 24x16 grid. We can design from scratch. Coyote crouched, tail maybe down, head low. Need feet row maybe 14? But canvas 16, can lower. The description says crouched wind-up, body drops, legs folded. We can keep feet on row 13 or 14? We have anchor at (12,13) based on run. But if crouch feet lower? Same anchor should fit all poses? The anchor is at grid pixel placed on monster position. If crouch sits lower, anchor still at row below feet; if feet row lower, then anchor would be lower? But `ANCHOR` is fixed for all sprites; game places that grid pixel on monster position. So all grids should have feet at same relative row? The instruction says every grid same width/height, one anchor fits every pose. A pose that sits lower (a crouch) moves inside that shared canvas. So the anchor row must be same across all sprites. So if run feet row 12 and anchor (12,13), crouch should also have feet row 12 or maybe body lower relative to feet? Actually crouch lower means body closer to ground but feet still at same row? Could be legs bent, body lower, feet still at row 12. So anchor remains (12,13). We'll design crouch with feet row 12 too, but body compressed downward.
+
+So crouch full grid: body rows maybe shifted down: head lower, back line lower, belly near ground, legs folded. Use same canvas 24x16. Need feet at row12 maybe. Let's design crouch.
+
+Coyote crouched: head at right but lower, muzzle forward, ears back? Maybe ears flattened? Description says large pointed ears, can be upright but lower. We'll keep ears. Tail hanging low behind, maybe to row11. Body hunched.
+
+We'll craft crouch grid manually.
+
+Rows 0-1 maybe ears still up but body lower? If body lower, head top maybe row2? Could still have ears at row0-1. We'll keep similar head but shifted down one row. So body top at row3 instead of row2. That makes body lower.
+
+Let's design crouch rows 0-15:
+
+Row0: ears tips at x15,18 as before maybe. "...............b..b....."
+Row1: ears "..............bb..bb...."
+Row2: maybe head top/ears base at x12-19? But shifted down? Could use row2 as before row2? Actually body top lower: ears same row0-1, head top row2, then body row3. That's one row lower than run where head top row2, body row3? Wait run top had body back at row3. We'll set crouch body back at row4? Need lower. Let's shift down by 1 or 2.
+
+Maybe crouch:
+Row0: ears tips as run.
+Row1: ears upper as run.
+Row2: head top/back line as run row2 but maybe lower? Actually we can reuse run top rows 0-2 unchanged, then shift body rows down? But we need all rows length 24. Let's build:
+Rows 0-2 same as run top rows 0-2? That would keep head same height, not lower. To lower body, we could add transparent rows at top? But then feet row lower? No, canvas fixed. Better to compress: keep head same top but body hunched: legs bent, back arched lower. So ears/head top same row, but back/belly lower, legs folded. That's fine. So crouch can have head at same rows but body lower via arched back.
+
+Let's design crouch from run top but modify body rows to be lower/compressed. We'll create full grid.
+
+Crouch rows:
+
+Row0: "...............b..b....."
+Row1: "..............bb..bb...."
+Row2: "............bbbbbbbb...." (head top)
+Row3: body/back arched maybe lower: we can have back line at row4 instead of row3. So row3 maybe just head sides, no body? We'll put head at x12-19 b, x20? Actually run row3 had body back x5-19. For crouch, back arched, body maybe not extend to x5 at row3; instead row3 head only, row4 body starts. Let's do row3: "............bbbbbbbb...." (head, no body behind) maybe tail not yet.
+Row4: body top/back starts x5-19 but maybe lower? We'll use row4 as back line. Similar to run row4 but eye maybe. ".....bbbbbbbbbbbbabbb..." (with eye at x17). Good.
+Row5: body/muzzle, maybe tail starts. Use row5 similar run row5 but maybe body lower? Actually body is at row4 now, so row5 is under body, could be same as run row6. We'll adapt.
+
+Let's instead build crouch by taking run top rows 0-9 and shifting body rows down one: rows 0-2 same, row3 becomes transparent? Not exactly. Maybe easier: Use run top but remove one row from middle? Hmm.
+
+Given time, we can create crouch with body slightly lower by using rows:
+0 ears tips
+1 ears upper
+2 head top
+3 head with eye (instead of row4)
+4 body/muzzle (instead of row5)
+5 body underside/tail (instead of row6)
+6 belly/tail (instead of row7)
+7 belly/tail (instead of row8)
+8 lower belly/legs start
+9 legs folded row1
+10 legs folded row2
+11 feet
+12 transparent? But feet need row12. So body occupies rows0-11, feet row11? Then anchor row12. That works; body lower relative to ground because feet row11? Actually run feet row12, crouch feet row11? Anchor fixed row13? No anchor row13 for run, so if crouch feet row11, anchor row12? Inconsistent. Need feet same row. So must keep feet row12. Thus body rows cannot shift down; they can only compress. So we should keep feet row12, but body lower by bending legs and lowering torso within same vertical space? That means body top moves down but feet stay same, so body height decreases. We can do that.
+
+So crouch: ears/head maybe same top, but torso compressed: body back line at row4 instead of row3? That lowers body top by one row, but feet still row12, so legs shorter/compressed. That's okay. We'll design with body top at row4, belly at row7, legs folded at rows8-12.
+
+Let's build crouch manually with 24x16, feet at row12.
+
+I'll create row list:
+
+Row0: "...............b..b....."
+Row1: "..............bb..bb...."
+Row2: "............bbbbbbbb...."  (head top)
+Row3: "............bbbbbbbb...."  (head side, maybe no body)
+Row4: ".....bbbbbbbbbbbbabbb..." (body top/back with eye at x17) similar run row4 but maybe starts at x5
+Row5: ".....bbbbbbbbbbbbbbcbbd." (muzzle/body, cream throat)
+Row6: "kkbbbbbbbbbbbbbbbbbccd.." (body underside/tail) similar run row6 but maybe body lower? Actually run row6 had tail; we'll use similar.
+Row7: "kbbbbbbbbccccccccccccd.." (belly/tail)
+Row8: "bbbbbbbbbcccccccccc....." (belly/tail)
+Row9: "....ddd.........ddd....." (legs folded top? Need legs under body, front/back gathered)
+Row10: "...ddd...........ddd...."
+Row11: "...dd.............dd...."
+Row12: "..dd...............dd..." (feet)
+Row13-15: dots.
+
+But this has body top at row4, feet row12, so height 8 rows from top to feet, vs run body top row3, feet row12 height 9. So crouched lower by 1 row. Good.
+
+Need ensure strings length 24. Check each:
+Row0: 15 dots + b + 2 dots + b + 5 dots =24 ok.
+Row1: 14 dots + bb + 2 dots + bb + 4 dots =24.
+Row2: 12 dots + 8 b + 4 dots =24.
+Row3: same as row2: 12 dots + 8 b + 4 dots =24.
+Row4: ".....bbbbbbbbbbbbabbb..." = 5 dots + 12 b + a + 3 b + 3 dots =24.
+Row5: ".....bbbbbbbbbbbbbbcbbd." = 5 dots + 14 b + c + 2 b + d + 1 dot =24.
+Row6: "kkbbbbbbbbbbbbbbbbbccd.." = 2 k + 17 b + 2 c + d + 2 dots =24.
+Row7: "kbbbbbbbbccccccccccccd.." = k + 8 b + 12 c + d + 2 dots =24? Count: k(1) + bbbbbbbb(8) =9, + cccccccccccc(12)=21, + d(1)=22, + ..=24. Good.
+Row8: "bbbbbbbbbcccccccccc....." = 9 b + 10 c + 5 dots =24.
+Row9: "....ddd.........ddd....." = 4 dots + 3 d + 9 dots + 3 d + 5 dots =4+3+9+3+5=24.
+Row10: "...ddd...........ddd...." = 3 dots + 3 d + 11 dots + 3 d + 4 dots =3+3+11+3+4=24.
+Row11: "...dd.............dd...." = 3 dots + 2 d + 13 dots + 2 d + 4 dots =3+2+13+2+4=24.
+Row12: "..dd...............dd..." = 2 dots + 2 d + 15 dots + 2 d + 3 dots =2+2+15+2+3=24.
+Rows13-15: 24 dots.
+
+Good.
+
+Now snapping pose: jaws open, head forward. Need full grid, feet maybe row12. We can reuse body/legs from run frame1? Snapping likely body forward, head extended, jaws open. We'll design from run top but modify head rows to show open mouth and maybe body leaning forward. We'll create full grid.
+
+Snap pose: coyote lunging/snapping, head at right, jaws open with upper and lower jaw separated. Need maybe use "c" for inside mouth, "d" for dark. Could add "w" for teeth? We don't have w; could use existing "c" cream as teeth? Or add white "w" to palette. Description didn't mention teeth, but open jaws may show teeth? We can add "w" for teeth? It might be okay to add accent color. The prompt says add few accent colors eyes, teeth, gear. So we can include teeth color if needed. We'll add "w" white to palette for snapping pose? But palette already has amber. We can add "w" for teeth, and use in snapping. That's fine. But need mention in plan. We'll include "w" white teeth.
+
+Palette: b sandy brown, d dark brown, c cream, a amber, k black tip, w white teeth. Use w for teeth.
+
+Snapping grid design: Similar to run top but head extended further right, jaws open. Need maybe upper jaw at row3-4, lower jaw at row5-6 with gap. Muzzle narrow but open. We can use head at x14-23, maybe outside? Canvas width 24, okay.
+
+Let's design snapping rows 0-15, feet row12.
+
+Rows:
+0 ears tips maybe same.
+1 ears upper.
+2 head top/upper jaw start.
+3 upper jaw/muzzle top, eye.
+4 upper jaw with teeth at bottom? Actually open mouth gap between row4 and row5.
+5 lower jaw, teeth at top? We'll place white teeth on upper jaw bottom row4 and lower jaw top row5? Need open jaws: upper jaw occupies rows2-4, lower jaw rows5-6 maybe. Gap between? We can show dark interior.
+
+Let's attempt:
+Row0: "...............b..b....."
+Row1: "..............bb..bb...."
+Row2: "............bbbbbbbb...." (head top)
+Row3: ".....bbbbbbbbbbbbabbb..." (body/head with eye at x17, upper jaw extends to x22? Actually run row4 had body x5-20. For snapping, head more forward, body maybe x5-18, muzzle x19-22. We'll use similar but extend muzzle to x23? We'll modify row3 to include upper jaw: ".....bbbbbbbbbbbbabbbb.." maybe 5 dots +12 b + a +4 b +2 dots =24? 5+12+1+4+2=24. So row3: ".....bbbbbbbbbbbbabbbb.." (upper jaw/muzzle).
+Row4: upper jaw bottom with teeth. We need teeth white along bottom edge, maybe at x20-22. Body/head continues. Use b for upper jaw, w for teeth. Row4: positions 5-18 b (14), 19 b, 20 w,21 w,22 w,23 dot? Actually teeth at x20-22. String: 5 dots + 14 b + 1 b? We need count. Let's do 5-19 b (15), 20-22 w (3), 23 dot. That's 5+15+3+1=24. String ".....bbbbbbbbbbbbbbbwww." (5 dots, 15 b, 3 w, 1 dot) length 5+15+3+1=24. Good.
+Row5: open mouth interior dark (d) and lower jaw. Upper gap. We'll use d for mouth interior at x20-22, lower jaw cream/teeth? Lower jaw maybe at x19-22, with teeth on top. Let's do positions 5-18 b (14), 19 d (mouth), 20-22 c? lower jaw with maybe w teeth? Actually lower jaw top edge has teeth, then lower jaw body c? We'll use w at x20-22 as teeth on lower jaw? But row4 already teeth upper. For open mouth, upper teeth at bottom of upper jaw row4, lower teeth at top of lower jaw row6? Maybe gap row5 interior. Let's set row5: 5-18 b (14), 19-21 d (mouth interior), 22 c? lower jaw front, 23 dot. String: 5 dots +14 b +3 d +1 c +1 dot =5+14+3+1+1=24. ".....bbbbbbbbbbbbbbdddc."? Count: 5 dots, 14 b, 3 d, c, dot =24.
+Row6: lower jaw with teeth maybe. Lower jaw extends x19-22, with white teeth at top edge? We can place w at x20-22 as lower teeth, then c below. But row5 already mouth. Let's do row6: positions 5-18 b (14), 19 c? throat, 20 w,21 w,22 w,23 dot? That would be lower jaw teeth. String: 5 dots +14 b +1 c +3 w +1 dot =5+14+1+3+1=24. ".....bbbbbbbbbbbbbbcwww." length 24.
+Row7: lower jaw/belly/tail. Similar run row6 but with lower jaw. We'll use body x5-18 b, x19-20 c, x21 c lower jaw, x22 d nose? String maybe "kkbbbbbbbbbbbbbbbbbccd.." from run row6 but that has no open mouth. We can keep as is, but maybe lower jaw extends to x22. Use row7: "kkbbbbbbbbbbbbbbbbbccd.." (same as run row6). That includes lower jaw c/d.
+Rows8-12 legs maybe from run frame1 (extended) to show lunge. Use run frame1 leg rows 10-12? But snapping pose likely front legs reaching, back legs pushing. We can use similar legs: front leg forward, back leg back. So rows8-9 could be belly/tail from run top rows8-9, then legs rows10-12 from run frame1. But our snapping grid rows0-7 already include head/body/tail; we need rows8-12. We can use run top rows8-9 and run frame1 leg rows10-12. Then rows13-15 transparent. That will make full 16 rows.
+
+Let's assemble snapping grid:
+Rows0-7 as designed:
+0 "...............b..b....."
+1 "..............bb..bb...."
+2 "............bbbbbbbb...."
+3 ".....bbbbbbbbbbbbabbbb.."
+4 ".....bbbbbbbbbbbbbbbwww."
+5 ".....bbbbbbbbbbbbbbdddc."
+6 ".....bbbbbbbbbbbbbbcwww."
+7 "kkbbbbbbbbbbbbbbbbbccd.."
+Rows8-9 from run top:
+8 "bbbbbbbbbcccccccccc....."
+9 maybe run top row9? We had run top row9 as "bbbbbbbbbcccccccccc....."? Wait run top rows8 and9 we defined: row8 "bbbbbbbbbcccccccccc.....", row9? We didn't define row9 explicitly in run top? We had top rows 0-9: row9 was not defined separately? We had `_COYOTE_TOP` rows 0-9: rows 0-8 defined, row9 maybe not? Actually we defined row8 "bbbbbbbbbcccccccccc.....", row9 not shown? In plan we had 10 rows, but in code we'll include row9 as maybe similar? Need define `_COYOTE_TOP` as 10 rows. In run frames, after top 10 rows, we appended legs rows. We need top rows 0-9. We didn't explicitly list row9 in earlier reasoning. We need decide row9 for `_COYOTE_TOP`. Let's define row9 as maybe lower belly/tail end: "bbbbbbbbcccccccc........"? Or maybe tail ends. We'll define row9: "bbbbbbbbcccccccc........" length 24: 8 b + 8 c + 8 dots =24. But need ensure top has 10 rows. We'll define `_COYOTE_TOP` rows:
+0 ears tips
+1 ears upper
+2 head top
+3 body/back with eye
+4 body/muzzle
+5 body/underside/tail
+6 belly/tail
+7 belly/tail
+8 belly/tail
+9 belly/tail end
+
+We need row9 string. Let's create row9: "bbbbbbbbcccccccc........" 8 b + 8 c + 8 dots =24. Good. So run top rows 0-9 are 10 rows.
+
+For snapping, we can use rows8 and9 from top: row8 "bbbbbbbbbcccccccccc.....", row9 "bbbbbbbbcccccccc........". Then legs rows10-12 from run frame1.
+
+So snapping full grid rows:
+0-7 as above
+8 "bbbbbbbbbcccccccccc....."
+9 "bbbbbbbbcccccccc........"
+10 "....dd...........dd....." (run frame1 row10)
+11 "...ddd.............dd..." (run frame1 row11)
+12 "..dd...............dd..." (run frame1 row12)
+13-15 dots.
+
+Need ensure all strings length 24. We'll verify each.
+
+Now run top `_COYOTE_TOP` definition: We'll include rows 0-9 as tuple.
+
+Let's write the code carefully.
+
+But before final, need plan bullet. Then code block.
+
+Need imports: from dungeon.render.assets.base import MonsterView; from dungeon.render.pixels import RGBA, Grid, SpriteSpec. No overlay/mirror/stamp? We might not use overlay/mirror; only direct grids. We can import only what used. We don't use mirror, overlay, stamp. So imports: RGBA, Grid, SpriteSpec, MonsterView. Also maybe `from __future__ import annotations`? Not necessary, but previous examples had it. We can omit? The instructions say imports of names you use, and only these. We use RGBA, Grid, SpriteSpec, MonsterView. Could include `from __future__ import annotations`? It's not from those modules; probably not needed. We'll omit.
+
+Need code block only python. No extra after.
+
+Potential issues: Palette keys must be single lowercase letters. We use b,d,c,a,k,w. Good.
+
+Need ensure grids equal length. We'll define `_COYOTE_TOP` as tuple of 10 strings length 24. Then WOLF_RUN? We'll name `COYOTE_RUN`, `COYOTE_CROUCH`, `COYOTE_SNAP`. View class `CoyoteView`. `SPRITES` keys "coyote_run", "coyote_crouch", "coyote_snap". Anchor (12,13). POOF_COLOR sandy brown maybe (180,150,110).
+
+Need define `_COYOTE_TOP` with row9 as above. Let's list `_COYOTE_TOP`:
+
+Row0 "...............b..b....."
+Row1 "..............bb..bb...."
+Row2 "............bbbbbbbb...."
+Row3 ".....bbbbbbbbbbbbabbb..."
+Row4 ".....bbbbbbbbbbbbbbcbbd."
+Row5 "kkbbbbbbbbbbbbbbbbbccd.."
+Row6 "kbbbbbbbbccccccccccccd.."
+Row7 "bbbbbbbbbcccccccccc....."
+Row8 "bbbbbbbbbcccccccccc....."? Wait we have duplicate row7/8? Let's check earlier run top rows:
+We defined run top:
+Row0 ears tips
+Row1 ears upper
+Row2 head top
+Row3 body/back with eye ".....bbbbbbbbbbbbabbb..."
+Row4 body/muzzle ".....bbbbbbbbbbbbbbcbbd."
+Row5 tail/body underside "kkbbbbbbbbbbbbbbbbbccd.."
+Row6 belly/tail "kbbbbbbbbccccccccccccd.."
+Row7 belly/tail "bbbbbbbbbcccccccccc....."
+Row8 belly/tail "bbbbbbbbbcccccccccc....."? We had row8 same as row7? Actually earlier we had row8 "bbbbbbbbbcccccccccc....." (9 b + 10 c + 5 dots). Row7 was "kbbbbbbbbccccccccccccd.." (k +8b +12c +d +2 dots). So row7 and row8 differ. We need row9 too. Let's define:
+Row0: "...............b..b....."
+Row1: "..............bb..bb...."
+Row2: "............bbbbbbbb...."
+Row3: ".....bbbbbbbbbbbbabbb..."
+Row4: ".....bbbbbbbbbbbbbbcbbd."
+Row5: "kkbbbbbbbbbbbbbbbbbccd.."
+Row6: "kbbbbbbbbccccccccccccd.."
+Row7: "bbbbbbbbbcccccccccc....."
+Row8: "bbbbbbbbbcccccccccc....."? This would be same as row7, but we need 10 rows; we can set row8 = "bbbbbbbbcccccccc........" maybe to taper tail. Let's decide row8: "bbbbbbbbcccccccc........" (8 b + 8 c + 8 dots). Row9: maybe "bbbbbbbcccccc.........." (7 b + 6 c + 11 dots)? Need length 24. We'll just use row8 and row9 as lower belly/tail end. Let's define row7 "bbbbbbbbbcccccccccc.....", row8 "bbbbbbbbcccccccc........", row9 "bbbbbbbbcccccccc........" same? That would be two identical rows, fine.
+
+But to avoid inconsistency, we'll explicitly define `_COYOTE_TOP` as:
+(
+"...............b..b.....",
+"..............bb..bb....",
+"............bbbbbbbb....",
+".....bbbbbbbbbbbbabbb...",
+".....bbbbbbbbbbbbbbcbbd.",
+"kkbbbbbbbbbbbbbbbbbccd..",
+"kbbbbbbbbccccccccccccd..",
+"bbbbbbbbbcccccccccc.....",
+"bbbbbbbbcccccccc........",
+"bbbbbbbbcccccccc........",
+)
+That's 10 rows. All length 24? Check each:
+row0 24 yes.
+row1 24.
+row2 24.
+row3 ".....bbbbbbbbbbbbabbb..." = 5+12+1+3+3=24.
+row4 ".....bbbbbbbbbbbbbbcbbd." = 5+14+1+2+1+1=24.
+row5 "kkbbbbbbbbbbbbbbbbbccd.." = 2+17+2+1+2=24.
+row6 "kbbbbbbbbccccccccccccd.." = 1+8+12+1+2=24.
+row7 "bbbbbbbbbcccccccccc....." = 9+10+5=24.
+row8 "bbbbbbbbcccccccc........" = 8+8+8=24.
+row9 same =24.
+Good.
+
+Run frames: append leg rows. We'll define leg rows as tuples.
+
+Run frame1 legs:
+row10 "....dd...........dd....."
+row11 "...ddd.............dd..."
+row12 "..dd...............dd..."
+row13 "........................"
+row14 "........................"
+row15 "........................"
+
+Run frame2 legs:
+row10 "........dd.....dd......."
+row11 ".......ddd......dd......"
+row12 "......dd.........dd....."
+row13-15 dots.
+
+Need ensure row10 strings length 24. We checked earlier.
+
+Now crouch grid as defined above. Need ensure all rows length 24. We'll list crouch tuple of 16 strings:
+0 "...............b..b....."
+1 "..............bb..bb...."
+2 "............bbbbbbbb...."
+3 "............bbbbbbbb...."
+4 ".....bbbbbbbbbbbbabbb..."
+5 ".....bbbbbbbbbbbbbbcbbd."
+6 "kkbbbbbbbbbbbbbbbbbccd.."
+7 "kbbbbbbbbccccccccccccd.."
+8 "bbbbbbbbbcccccccccc....."
+9 "....ddd.........ddd....."
+10 "...ddd...........ddd...."
+11 "...dd.............dd...."
+12 "..dd...............dd..."
+13 "........................"
+14 "........................"
+15 "........................"
+Check row9 "....ddd.........ddd....." length 4+3+9+3+5=24. row10 3+3+11+3+4=24. row11 3+2+13+2+4=24. row12 2+2+15+2+3=24. Good.
+
+Snap grid rows as above, 16 strings. Let's list:
+0 "...............b..b....."
+1 "..............bb..bb...."
+2 "............bbbbbbbb...."
+3 ".....bbbbbbbbbbbbabbbb.."
+4 ".....bbbbbbbbbbbbbbbwww."
+5 ".....bbbbbbbbbbbbbbdddc."
+6 ".....bbbbbbbbbbbbbbcwww."
+7 "kkbbbbbbbbbbbbbbbbbccd.."
+8 "bbbbbbbbbcccccccccc....."
+9 "bbbbbbbbcccccccc........"
+10 "....dd...........dd....."
+11 "...ddd.............dd..."
+12 "..dd...............dd..."
+13 "........................"
+14 "........................"
+15 "........................"
+Check row3 ".....bbbbbbbbbbbbabbbb.." = 5 dots +12 b + a +4 b +2 dots =5+12+1+4+2=24. row4 ".....bbbbbbbbbbbbbbbwww." =5 dots +15 b +3 w +1 dot=24. row5 ".....bbbbbbbbbbbbbbdddc." =5+14+3+1+1=24. row6 ".....bbbbbbbbbbbbbbcwww." =5+14+1+3+1=24. Good.
+
+Now define view class.
+
+Potential issue: `SPRITES` values: `SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True)`, etc. `COYOTE_RUN` is tuple of two grids. `COYOTE_CROUCH` is a Grid (tuple of strings), so wrap in `(COYOTE_CROUCH,)`. `COYOTE_SNAP` likewise.
+
+Anchor `(12, 13)`.
+
+POOF_COLOR maybe `(190, 150, 110)`.
+
+Now final answer includes Plan and code block. Need ensure no extra text after code block.
+
+Let's write plan concise.

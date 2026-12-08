@@ -1,0 +1,554 @@
+model: openai/gpt-oss-120b
+kind: coyote
+effort: default
+finish: stop
+tokens: 5565 (None reasoning)
+
+==================== ANSWER ====================
+Plan:
+- **Canvas**: 18 × 15 pixels for every grid. The coyote’s feet sit on row 13, so the game places its position one pixel below at **ANCHOR = (9, 14)** (centered under the feet).
+- **Palette letters**
+  - `b` – sandy‑brown fur (base)
+  - `d` – darker brown for ears, legs and shadowed parts
+  - `c` – cream for throat and belly
+  - `e` – amber eye
+  - `t` – white teeth (shown only in the bite pose)
+  - `n` – black tip of the bushy tail
+- **Shared rows**: the head, ears, eye and back are identical in all poses, so the first eight rows are the same in every frame.
+- **Running animation** – 2 frames (`coyote_run`):
+  - Frame 0: front leg extended forward (`..bb......dd......`) and rear leg tucked.
+  - Frame 1: legs swapped (`..dd......bb......`). All other rows are identical.
+- **Crouch pose** (`coyote_crouch`): the whole body is shifted down a few rows, the legs are together (`..bb......bb......`) and the tail hangs low.
+- **Bite pose** (`coyote_bite`): same body as running but with an open mouth row showing teeth (`bttttttb`) and the front legs spread.
+- **Outline**: `outline=True` for all monster sprites; each grid leaves at least one transparent pixel margin around the shape, so the automatic outline works.
+- **No separate weapon or projectile** – the coyote only has the three monster animations.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "b": (184, 146, 106, 255),  # sandy brown fur
+    "d": (120,  80,  50, 255),  # darker shade
+    "c": (228, 210, 176, 255),  # cream throat/belly
+    "e": (237, 156,  50, 255),  # amber eye
+    "t": (250, 250, 250, 255),  # white teeth
+    "n": ( 20,  20,  20, 255),  # black tail tip
+}
+
+# -------- shared upper part (rows 0‑7) --------
+_COYOTE_TOP: Grid = (
+    "..................",  # 0
+    "........dd........",  # 1  ears
+    ".......dbbbd.......",  # 2  ears + head outline
+    "......bebbb.......",  # 3  eye
+    ".....cbbbc........",  # 4  throat
+    "....bbbbbbbb......",  # 5  back
+    "....bcccccb......",  # 6  belly
+    "....bbbbbn........",  # 7  tail tip
+)
+
+# -------- running frames --------
+COYOTE_RUN: tuple[Grid, ...] = (
+    (  # frame 0 – front leg forward
+        *_COYOTE_TOP,
+        "..bb......dd......",  # 8
+        "..bb......dd......",  # 9
+        "..................",  #10
+        "..................",  #11
+        "..................",  #12
+        "..................",  #13
+        "..................",  #14
+    ),
+    (  # frame 1 – legs swapped
+        *_COYOTE_TOP,
+        "..dd......bb......",  # 8
+        "..dd......bb......",  # 9
+        "..................",
+        "..................",
+        "..................",
+        "..................",
+        "..................",
+    ),
+)
+
+# -------- crouched wind‑up pose --------
+COYOTE_CROUCH: Grid = (
+    "..................",  #0
+    "..................",  #1
+    "..................",  #2
+    "........dd........",  #3
+    ".......dbbbd.......",  #4
+    "......bebbb.......",  #5
+    ".....cbbbc........",  #6
+    "....bbbbbbbb......",  #7
+    "....bcccccb......",  #8
+    "....bbbbbn........",  #9
+    "..bb......bb......",  #10  legs together
+    "..bb......bb......",  #11
+    "..................",  #12
+    "..................",  #13
+    "..................",  #14
+)
+
+# -------- snapping (bite) pose --------
+COYOTE_BITE: Grid = (
+    "..................",  #0
+    "........dd........",  #1
+    ".......dbbbd.......",  #2
+    "......bebbb.......",  #3
+    ".....cbbbc........",  #4
+    "....bttttttb......",  #5  open mouth with teeth
+    "....bbbbbn........",  #6
+    "..bb......bb......",  #7
+    "..bb......bb......",  #8
+    "..................",  #9
+    "..................",  #10
+    "..................",  #11
+    "..................",  #12
+    "..................",  #13
+    "..................",  #14
+)
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run":    SpriteSpec(COYOTE_RUN,   COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_bite":   SpriteSpec((COYOTE_BITE,),   COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (9, 14)                 # centred under the feet, one pixel below them
+    POOF_COLOR = (170, 150, 130)     # mid‑tone of the sandy fur for death particles
+```
+
+==================== REASONING ====================
+We need to produce plan and code. Determine canvas size. Hero ~10x14, coyote a bit longer than hero tall, so maybe 12x16? Slightly longer than hero is taller than 14, maybe 16 tall, width maybe 14-16. We'll choose canvas 20x20 for safety, but need to ensure fits. Let's decide width 18, height 18. Feet row maybe 16, anchor row 17.
+
+Palette letters: base sandy brown (b), darker for ears/tail tip (d), cream throat/belly (c), amber eye (e), white teeth (t). Also maybe accent for nose (n) black tip.
+
+We need shared top rows for head and body. Two running frames differ in leg positions.
+
+Define shared grid rows as _COYOTE_TOP: rows 0-9 maybe include head, ears, back, tail tip? tail extends behind maybe right side.
+
+Running frames: legs positions: frame0 front leg extended, rear leg tucked; frame1 opposite.
+
+Crouch pose: lower body, tail sag, legs together.
+
+Snapping pose: jaws open with teeth, front legs forward.
+
+We must ensure outline True.
+
+We need to define each grid as tuple of strings length equal (width). Use '.' for transparent.
+
+Let's decide width 20 (to have margin). Height 20.
+
+Make rows:
+
+We'll design roughly.
+
+Indices: 0-19 rows.
+
+Top: row0-3 head.
+
+Row0: "...........dd........." maybe ear tips dark.
+
+But design simple.
+
+Let's design using characters.
+
+I'll sketch a side silhouette.
+
+Row0: "...........dd.........."  # ear tips dark
+
+Row1: "...........dgg........."  # ear dark base? maybe use 'g' for fur base
+
+But we have colors: b sand, d dark, c cream, e amber eye, t teeth, n black tip.
+
+Let base fur = b (sandy brown). Dark parts = d. Cream = c. Eye = e. Teeth = t. Tail tip = n.
+
+Row0: ".........dd..........." width 20: maybe ".........dd.........." that's 9+2+9=20? Count: "........." 9, "dd" 2 => 11, remaining 9 = "........." that's 9 => total 20. So row0 = ".........dd........." that's 9+2+9 =20.
+
+Row1: ears more flesh: "........dbbd........."? Let's create "........dbbbd.........". Count: "........"8 + "dbbbd"5 =13 + "........."9 =22 >20. Need 20.
+
+Let's design systematically.
+
+I'll set width 20.
+
+We'll create each row string of length 20.
+
+Let's craft rows:
+
+Row0: ".........dd.........." -> length: 9 +2+10=21. Actually "........." 9, "dd"2 =11, ".........."10 =21. Too long. Let's use 9+2+9 =20: ".........dd.........". That's 9+2+9=20. OK.
+
+Row1: ears with fur: maybe "........dbbbd........". Count: "........"8, "dbbbd"5 =13, "........"8 =21. Too many. Need 20. Let's try "........dbbbd.......". That's 8+5+7=20. So row1 = "........dbbbd......."
+
+Row2: head with eye and muzzle. Use b for fur, e for eye, n for nose maybe. We'll put ".......gbbbebbb......". Count: 7+9+6 =22. Let's compute: "......."7, "gbbbebbb"9 =>16, "......"6 =>22. Too long.
+
+We need width 20.
+
+Let's design a simpler approach: perhaps use fewer characters.
+
+Row2: ".......bbbebbb......." Count: 7+7+7=21. Not good.
+
+Let's maybe lower width to 18 to ease. Let's recalc: hero 10x14, coyote a bit longer maybe 14 tall, width 14-16. Let's choose width 18, height 18.
+
+Then row strings length 18.
+
+Ok, replan with width=18.
+
+Row0: "........dd........" length: 8+2+8=18.
+
+Row1: ".......dbbbd......." length 7+5+6=18? Let's count: "......."7, "dbbbd"5=12, "......."6=18. Good.
+
+Row2: head: "......bbbebbb......" length 6+9+6=21 >18. Need shorter. Use "......bbebbb......" length 6+7+6=19. Too long. Let's try "......bebbb......": 6+6+6=18. But need some fur.
+
+Let's design row2: "......bbebbb......." that's 6+7+7=20. No.
+
+Better create: "......bbbebbb......" that's 6+9+6=21.
+
+Let's maybe shrink: use "......bebbb......" length 6+5+6=17. Need 18. Add one dot: "......bebbb......" already 17? Let's count: characters: '.'*6 =6, "bebbb"=5, '.'*6=6 => total 17. Add one more dot at end: "......bebbb......." -> 6+5+7=18. So row2 = "......bebbb......."
+
+Row3: neck and throat cream. Use cream c. ".....cbbbc.........." Count 5+5+10=20 >18. Let's compute ".....cbbbc.........": 5+5+9=19. Still off.
+
+Let's do ".....cbbbc........" =>5+5+8=18. So row3 = ".....cbbbc........"
+
+Row4: body back line: "....bbbbbbbbbb......" 4+10+6=20 >18. Use 8 b's: "....bbbbbbbb......" 4+8+6=18. Row4 = "....bbbbbbbb......"
+
+Row5: middle body with belly cream: maybe "....bcccccccb......"? Let's count: 4+10+6=20. Reduce: "....bcccccb......" 4+8+6=18. Row5 = "....bcccccb......"
+
+Row6: lower body with tail tip n at far right: "....bbbbbbbn........" Count: 4+8+1+8=21. Let's design "....bbbbbbbn......." 4+8+1+7=20. Need 18. Let's "....bbbbbbn......." 4+7+1+7=19. Maybe "....bbbbbn........" 4+5+1+8=18. Row6 = "....bbbbbn........"
+
+Row7: leg position front for run frame 0: we will add legs later overlay? Actually legs are part of body grid; we can embed them directly.
+
+Simplify: Instead of building separate components, we can just create each full grid for each pose directly (no overlay). That's acceptable.
+
+Define running frames: create two grids of 18x18 each.
+
+I'll design base shape and then modify leg rows.
+
+Let's layout rows 0-17:
+
+Row0: "........dd........"
+Row1: ".......dbbbd......."
+Row2: "......bebbb......."
+Row3: ".....cbbbc........"
+Row4: "....bbbbbbbb......"
+Row5: "....bcccccb......"
+Row6: "....bbbbbn........"
+Row7: leg rows (front leg forward): frame0 maybe "....bbd..........." (foot). row7: we need lower part. Let's think about legs: front leg in front may be lower row, rear leg higher.
+
+We'll design leg rows 7-10 for body.
+
+Simplify: make rows 7-9 as legs and tail.
+
+Row7 frame0: front leg extended forward: "..bb......bb......"? Too messy.
+
+Maybe easier: make two simple running frames with leg indicators using 'd' dark for feet.
+
+Let's design frame0 (run1):
+
+Rows:
+0: "........dd........"
+1: ".......dbbbd......."
+2: "......bebbb......."
+3: ".....cbbbc........"
+4: "....bbbbbbbb......"
+5: "....bcccccb......"
+6: "....bbbbbn........"
+7: "..bb......bb......"  (front foot left)
+8: "..bb......bb......"
+9: ".................."
+10-17: empty
+
+But need feet at bottom row (row 16?). Actually hero height 14, so we can have feet row 14. Let's set rows up to 14.
+
+Simplify: use height 15 rows (0-14). Anchor row 15 (one below). Height 15 means canvas 18x15? But we said 18x18; okay we can have extra empty rows.
+
+Let's decide canvas 18x15 for simplicity. Then anchor at (9, 15?) Actually need anchor row below feet: if feet at row 13, anchor row 14 (index). Let's compute.
+
+Let's define height 15 rows (0-14). Feet on row 13. Anchor (9,14). That's fine.
+
+Define rows 0-13 used.
+
+Let's design full grids for each pose.
+
+I'll write out each grid as 15 rows strings length 18.
+
+We'll need to ensure outline works, leaving transparent margin of at least one pixel around shape.
+
+Thus we need at least one dot border around any filled pixel. So we need to ensure shape not touching edges.
+
+Make shape within columns 2-15 maybe.
+
+Let's design.
+
+I'll craft frames manually.
+
+Define base shape (body) rows 2-9 etc.
+
+Better approach: Write helper code but we can't run.
+
+We'll just write explicit grids.
+
+Let's define run_frame0:
+
+Row0: ".................." (top margin)
+
+Row1: "........dd........" (ears)
+
+Row2: ".......dbbbd......." (ears+head)
+
+Row3: "......bebbb......." (eye)
+
+Row4: ".....cbbbc........" (throat)
+
+Row5: "....bbbbbbbb......" (back)
+
+Row6: "....bcccccb......" (belly)
+
+Row7: "....bbbbbn........" (tail tip)
+
+Row8: "...bb....bb......." (front leg forward, rear leg back?) Actually we need two legs: front leg at left maybe? But side view: front leg forward is forward (right side) with foot ahead; rear leg behind.
+
+Simplify: use 'd' for dark foot.
+
+Row8: "..bb......dd......" ; row9: "..bb......dd......"
+
+But we need to keep shape within margin.
+
+Let's design:
+
+Row8: "...bb......dd......" length 3+2+6+2+6=19? Let's count. Maybe better to keep 18 length.
+
+Let's compute manually.
+
+We can create leg rows:
+
+Row8: "..bb......dd......" -> characters: ".."2, "bb"2=4, "......"6=10, "dd"2=12, "......"6=18. Good.
+
+Row9: "..bb......dd......" same.
+
+Row10: ".................." empty.
+
+Row11-13: empty.
+
+Feet rows maybe row8/9.
+
+That's fine.
+
+Now run_frame1: swap legs positions: front leg back, rear leg forward.
+
+Row8: "..dd......bb......"
+
+Row9 same.
+
+Now crouch pose: body lower, legs together.
+
+We shift body down maybe rows 3-9; but we must keep same canvas size.
+
+Let's design crouch:
+
+Row0-2 empty.
+
+Row3: "........dd........"
+
+Row4: ".......dbbbd......."
+
+Row5: "......bebbb......." (eye)
+
+Row6: ".....cbbbc........"
+
+Row7: "....bbbbbbbb......"
+
+Row8: "....bcccccb......"
+
+Row9: "....bbbbbn........"
+
+Row10: "...bb......bb......" (legs together)
+
+Row11: "...bb......bb......"
+
+Row12-13 empty.
+
+Now bite pose: jaws open, teeth t visible, mouth open maybe using t on both jaws.
+
+We can make mouth area at head rows 2-4.
+
+Let's design bite:
+
+Row0: ".................."
+
+Row1: "........dd........"
+
+Row2: ".......dbbbd......." (ears)
+
+Row3: "......t eb t......." not good.
+
+We need open jaws with teeth on both sides; use t for teeth.
+
+Maybe have row2: "......t b t......." but maintain width.
+
+Simplify: show teeth on the muzzle row: row4 maybe.
+
+We'll design bite with open mouth: row4: ".....c t t c........" using t.
+
+Let's craft.
+
+We'll keep body same but replace some pixels near muzzle with t.
+
+Row3: "......bebbb......." (eye but open)
+
+Row4: ".....c ttt c........" hmm.
+
+Let's just add teeth as 't' at two positions near front.
+
+We'll design bite grid similar to run frame but with added t at row5 columns near front.
+
+Given complexity, we can just create bite similar to crouch but with 't' on front.
+
+I'll construct bite:
+
+Row0: ".................."
+
+Row1: "........dd........"
+
+Row2: ".......dbbbd......."
+
+Row3: "......bebbb......."  # eye maybe still
+
+Row4: ".....cbbbc........"
+
+Row5: "....bttttttb......" (teeth row)
+
+Row6: "....bbbbbbbn......"
+
+Row7: "...bb......bb......"
+
+Row8: "...bb......bb......"
+
+Rows9-13 empty.
+
+Ok.
+
+Now ensure shape doesn't touch edges: leftmost filled column maybe column 3? Let's check row5: "....bttttttb......": leading "...." =4 dots, then 'b' at col4, t's etc, final 'b' then dots; ends before col 17? after final 'b' then "......" 6 dots. Let's count length: "...."4 + "b"1=5, "tttttt"6=11, "b"1=12, "......"6=18 -> ok. Rightmost filled column col11 maybe far from right edge (col17). So margin okay.
+
+Now we need palette.
+
+Define palette letters: b (sandy brown), d (dark for ears and legs), c (cream), e (amber eye), t (white teeth), n (black tail tip). Use RGBA values.
+
+Let's pick:
+
+b: (184, 146, 106, 255) sandy
+
+d: (120, 80, 50, 255) dark
+
+c: (228, 210, 176, 255) cream
+
+e: (237, 156, 50, 255) amber
+
+t: (250, 250, 250, 255) white
+
+n: (20, 20, 20, 255) black tip
+
+Now define grids as constants: COYOTE_RUN (tuple of two frames), COYOTE_CROUCH, COYOTE_BITE.
+
+Implement code.
+
+Need imports: MonsterView, RGBA, Grid, SpriteSpec.
+
+Will not need overlay, mirror.
+
+Write code block with those imports only.
+
+Make sure each grid tuple length 15 rows (height). Ensure each row length 18.
+
+Let's write them precisely.
+
+I'll write each row as string of 18 characters.
+
+Define RUN_FRAME0 rows list:
+
+0 ".................." (18 dots)
+1 "........dd........"
+2 ".......dbbbd......." (count: 7+5+6=18? Let's check: "......."7, "dbbbd"5=12, "......."6=18) good.
+3 "......bebbb......." -> 6+5+7=18? Wait "......"6, "bebbb"5=11, "......."7=18 good.
+4 ".....cbbbc........" ->5+5+8=18? "....."5, "cbbbc"5=10, "........"8=18 good.
+5 "....bbbbbbbb......" ->4+8+6=18 good.
+6 "....bcccccb......" ->4+8+6=18 good.
+7 "....bbbbbn........" ->4+7+7=18? Actually "...."4, "bbbbbn"6? Wait "bbbbbn" is 6 letters: b b b b b n =6. 4+6=10, "........"8 =18. Good. Use 6 letters: "bbbbbn". Okay.
+8 "..bb......dd......" ->2+2+6+2+6=18 correct.
+9 "..bb......dd......"
+10 ".................." 
+11 ".................." 
+12 ".................." 
+13 ".................." 
+14 ".................." (total 15 rows indices 0-14)
+
+Now RUN_FRAME1 rows same as above but legs swapped:
+
+Rows 0-7 same as above.
+
+Row8: "..dd......bb......"
+Row9: "..dd......bb......"
+Rows 10-14 same dots.
+
+Now CROUCH rows (15 rows). We'll design as earlier.
+
+Row0 ".................." 
+Row1 ".................." 
+Row2 ".................." 
+Row3 "........dd........"
+Row4 ".......dbbbd......."
+Row5 "......bebbb......." 
+Row6 ".....cbbbc........"
+Row7 "....bbbbbbbb......"
+Row8 "....bcccccb......"
+Row9 "....bbbbbn........"
+Row10 "...bb......bb......"
+Row11 "...bb......bb......"
+Row12 ".................." 
+Row13 ".................." 
+Row14 ".................." 
+
+Check lengths: Row10 "...bb......bb......": 3+2+6+2+6=19? Wait compute: "...":3, "bb":2 =>5, "......":6 =>11, "bb":2 =>13, "......":6 =>19. Need 18. So we need adjust counts. Maybe use "..bb......bb....."? Let's design: "..bb......bb....." = 2+2+6+2+5=17. Need 18.
+
+Let's make "..bb......bb......": 2+2+6+2+6=18. Good.
+
+Thus row10 = "..bb......bb......"
+
+Row11 same.
+
+Now BITE rows:
+
+Row0 ".................."
+Row1 "........dd........"
+Row2 ".......dbbbd......."
+Row3 "......bebbb......." (maybe still eye)
+Row4 ".....cbbbc........"
+Row5 "....bttttttb......"
+Row6 "....bbbbbn........"
+Row7 "..bb......bb......"
+Row8 "..bb......bb......"
+Row9 ".................."
+Row10 ".................."
+Row11 ".................."
+Row12 ".................."
+Row13 ".................."
+Row14 ".................."
+
+Check row5 length: "....bttttttb......": 4+1+6+1+6=18 correct.
+
+Row7 and 8 same as earlier.
+
+All rows length 18.
+
+Now compile code.
+
+Need palette mapping letters to RGBA.
+
+Add POOF_COLOR as mid tone of body: maybe (170,150,130).
+
+Now code.
+
+

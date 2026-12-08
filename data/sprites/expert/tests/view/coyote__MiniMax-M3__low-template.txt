@@ -1,0 +1,2571 @@
+model: MiniMaxAI/MiniMax-M3
+kind: coyote
+effort: low/template
+finish: length
+tokens: 32768 (32767 reasoning)
+
+==================== ANSWER ====================
+
+
+==================== REASONING ====================
+The user wants me to draw sprites for a coyote monster. Let me follow the same plan as the wolf but with coyote-specific features:
+
+- Lean sandy-brown coyote seen from the side
+- A little longer than the hero is tall (hero is ~10 wide, 14 tall), so longer than 10 pixels. Let's say 18-20 pixels long.
+- Cream throat and belly
+- Large pointed ears (bigger than the wolf's)
+- Narrow muzzle
+- Amber eyes
+- Black-tipped bushy tail hanging low
+- 2-frame loping running animation
+- Crouched wind-up pose
+- Snapping pose with jaws open
+- Same dark outline as other monsters
+
+Canvas size: The coyote is "a little longer than the hero is tall". Hero is ~10w x 14h. So "longer than 10 tall" means 14-18 long. Let's go with 20x14 canvas to be similar to wolf but show a slightly different shape.
+
+Palette:
+- s = sandy brown base
+- d = darker brown for the legs, muzzle tip, and tail tip
+- c = cream for throat and belly
+- e = amber eye
+- t = black (tail tip, maybe nose tip) - actually let me make this b for black
+- Actually, let me use:
+  - s = sandy brown (150, 120, 75) base fur
+  - d = darker brown (95, 70, 40) for legs, muzzle shading, tail tip
+  - c = cream (235, 220, 190) for throat/belly
+  - e = amber (220, 160, 60) eye
+  - b = black (30, 25, 20) for tail tip and nose
+
+Wait, looking at the wolf pattern again - the wolf uses l for lighter back stripe. For the coyote, the cream is on the throat/belly, not the back. So I'll use c for cream.
+
+Let me design the coyote:
+
+Coyote is longer/more lean than the wolf. The body should be longer relative to the height. Let me use a 22x14 canvas so I have more horizontal room for the longer body and tail.
+
+Actually, let me think about this. "A little longer than the hero is tall" - hero is 10 wide, 14 tall. So a little longer than 14 means maybe 16-20. Let me use 22x14 canvas to fit the lean body and bushy tail.
+
+Canvas 22x14. Feet end at row 11. ANCHOR = (11, 12).
+
+Coyote features:
+- Large pointed ears (more pronounced than wolf)
+- Narrow muzzle (more elongated/sharper than wolf)
+- Cream throat and belly (lighter underside)
+- Sandy-brown body
+- Black-tipped bushy tail hanging low
+
+Let me design the shared top:
+
+Row 0: empty
+Row 1: ears start (larger pointed ears than wolf)
+Row 2: head top with ears
+Row 3: ears top, head 
+Row 4: face with eye
+Row 5: muzzle narrowing
+Row 6: muzzle tip with nose
+Row 7: cream throat begins, body
+Row 8: body with cream belly showing
+Row 9: body continues
+Row 10: hindquarters with tail
+Row 11: feet row
+Row 12-13: empty margin
+
+Hmm, let me sketch this more carefully.
+
+```
+Row 0: ......................  (margin)
+Row 1: ............l..l......  (ear tips)
+Row 2: ...........l....l.....  
+Row 3: ..l.......ll....ll....
+Row 4: ...ll.....ggg...ggg...  
+...
+```
+
+Actually let me think simpler. Let me draw a side-view coyote.
+
+The coyote faces right. Body extends from head (right) to tail (left). 
+
+Layout (22 wide, 14 tall):
+- Tail at left (rows 5-11 or so, hanging low)
+- Hindquarters (left-middle)
+- Body (middle)
+- Chest with cream (right-middle)
+- Neck/throat with cream (right)
+- Head with muzzle extending right (far right)
+- Ears on top of head
+
+Let me try:
+
+Row 0: ...................... (top margin)
+Row 1: ...............dd.d...  (ear tips)
+Row 2: ..............dddddd..  (ears)
+Row 3: ..b...........gggggg..  
+Row 4: .bb..........gggegg...  (eye)
+Row 5: b............ggggggg..
+Row 6: ............ssccccssg.  
+Row 7: .......ssssssscccccccg  (cream throat)
+Row 8: ......sssssssssssssssgg  (cream belly)
+Row 9: .....sssssssssssssssgg.
+Row 10: ....sssssssssssssss...  (hindquarters)
+Row 11: ....ddss.....ddss.....  (legs)
+Row 12: ...dd........dd.......
+Row 13: ......................
+
+Hmm, this is getting messy. Let me look at the wolf design more carefully:
+
+```
+"....................",
+"..............d.d...",
+".............ggggg..",
+"..d..........gggeg..",
+"...d.........gggggg.",
+"....gllllllllgggg...",
+"....ggggggggggggg...",
+"....dggggggggggd....",
+".....dddddddddd.....",
+```
+
+Wait, the wolf has the head on the right with ears, eye, then body extending left. The tail is at the left edge starting at row 2. The d at (2,2) and (3,3) is the tail tip. Then ggggg... is the body.
+
+For the coyote, I need to make it more lean/elongated, with larger ears, narrower muzzle, and cream throat/belly. Tail hangs LOW, so it should be lower than the wolf's tail.
+
+Let me design:
+
+```
+Row 0: ......................  (margin)
+Row 1: ...............dd.d...  (ear tips - bigger than wolf)
+Row 2: ..............dddddd..  (ears)
+Row 3: ..b...........ddddd...  
+Row 4: ..bb.........ggggegg..  (eye)
+Row 5: .b..........ggggggggg.  (muzzle narrowing)
+Row 6: ...........sssssssg...  (back of head)
+Row 7: ..........ssssssccssg.  (cream throat starting)
+Row 8: ..........sscccccsssgg  (cream belly)
+Row 9: .........sssssssssssss  (body)
+Row 10: ........sssssssssssss  (body)
+Row 11: ........dd........dd.  (legs)
+Row 12: .......dd..........dd  (legs extended for run)
+Row 13: ......................  (margin)
+```
+
+Hmm, let me think about this differently. The coyote is described as "lean" and "a little longer than the hero is tall." Hero is 14 tall. So coyote body should be longer/wider horizontally.
+
+Let me use 24 wide, 14 tall. Feet at row 12. ANCHOR (12, 13).
+
+Actually let me go with 22x14 like I originally said. Hero is 10 wide so a coyote that's "a little longer than 10" (hero's height? No, "the hero is tall" means hero's height = 14). Hmm, "a little longer than the hero is tall" - so the coyote is longer than 14 pixels. Let me go with 22-24 wide.
+
+I'll use 24x14 to give the coyote room to be longer/lean.
+
+Palette:
+- s = sandy brown (160, 130, 80)
+- d = darker brown (95, 65, 35)
+- c = cream (235, 215, 175)
+- e = amber (220, 150, 50)
+- b = black (30, 22, 18)
+
+Let me design the shared top rows for run/walk frames:
+
+The wolf's top was:
+```
+"....................",
+"..............d.d...",
+".............ggggg..",
+"..d..........gggeg..",
+"...d.........gggggg.",
+"....gllllllllgggg...",
+"....ggggggggggggg...",
+"....dggggggggggd....",
+".....dddddddddd.....",
+```
+
+For coyote I want:
+- Tail hanging LOW (so tail d's should be on lower rows, like row 4-7)
+- Larger ears
+- Narrow muzzle extending right
+- Cream throat visible
+- Amber eye
+
+Let me try:
+
+```
+Row 0: ........................  (margin)
+Row 1: .................dd.d...  (ear tips - larger)
+Row 2: ................dddddd..  (ears - larger)
+Row 3: .dd............dddddd..  
+Row 4: .ddd...........gggegg...  (eye, muzzle starts)
+Row 5: dddd.........ggggggggg.  (muzzle narrowing, tail low)
+Row 6: dddd........ssscccccssg  (cream throat, tail tip)
+Row 7: .ddd.......ssssssscccgg  (cream belly)
+Row 8: ..dd......sssssssssssss  (body)
+Row 9: .........ssssssssssssss  (body extending)
+Row 10: ........ssssssssssssss.  
+Row 11: ........ddd......ddd...  (legs)
+Row 12: .......dd.........dd...  (legs spread)
+Row 13: ........................  (margin)
+```
+
+This is getting complex. Let me simplify by being more methodical.
+
+Canvas: 24 wide x 14 tall
+Feet end at row 12, so ANCHOR = (12, 13)
+
+Tail hanging low - tail tip around rows 4-6 on the left side
+Head with muzzle extends to the right
+Ears on top of head
+
+Let me try a cleaner design:
+
+```
+Row 0: ........................  (top margin for outline)
+Row 1: .................dd.d...  (ear tips)
+Row 2: ................dddddd..  (ears)
+Row 3: ..d...........ddddd....  
+Row 4: ..d..........gggeg.....  (eye)
+Row 5: ..d.........ggggggg....  (muzzle narrowing)
+Row 6: .dd........gggggsssggg.  (back of head/neck)
+Row 7: ...........ssssscccccg.  (cream throat)
+Row 8: ..........ssssscccccss.  (cream belly, body)
+Row 9: .........sssssssssssss.  (body)
+Row 10: ........sssssssssssss..  (hindquarters)
+Row 11: ........ss.....ss......  (legs above feet)
+Row 12: .......ddd.....ddd.....  (feet)
+Row 13: ........................
+```
+
+Hmm, let me think about what looks coyote-like. A coyote has:
+- Long legs relative to body
+- Long narrow muzzle
+- Large upright pointed ears
+- Bushy tail held low (often below horizontal)
+
+Let me restart with a cleaner approach. I'll think of the coyote as a long horizontal figure:
+
+Total length: about 22-24 pixels (the body from nose to tail tip)
+Body height (excluding legs): about 5-6 pixels
+Leg height: about 4-5 pixels
+Total height: about 11-12 pixels
+
+Let me design with the muzzle pointing right:
+
+```
+Col:     0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+Row 0:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  
+Row 1:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  d  d  .  d  .  .  .
+Row 2:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  d  d  d  d  d  .  .
+Row 3:   .  .  d  d  .  .  .  .  .  .  .  .  .  .  .  .  d  d  d  d  d  .  .  .   <- tail tip up here, ears
+Row 4:   .  .  d  d  d  .  .  .  .  .  .  .  .  .  .  g  g  g  e  g  g  .  .  .   <- tail, eye
+Row 5:   .  .  d  d  d  d  .  .  .  .  .  .  .  .  g  g  g  g  g  g  g  g  .  .   <- tail, muzzle
+Row 6:   .  .  d  d  d  d  .  .  .  .  .  .  .  s  s  s  s  s  c  c  c  s  g  .   <- tail tip, neck/cream
+Row 7:   .  .  .  d  d  d  .  .  .  .  .  .  s  s  s  s  s  c  c  c  c  c  s  g  .   <- tail low, body
+Row 8:   .  .  .  .  d  d  .  .  .  .  .  s  s  s  s  s  c  c  c  c  c  s  .  .  .   <- tail hanging, body
+Row 9:   .  .  .  .  .  .  .  .  .  .  s  s  s  s  s  s  s  s  s  s  s  .  .  .  .   <- body
+Row 10:  .  .  .  .  .  .  .  .  .  .  s  s  s  s  s  s  s  s  s  s  .  .  .  .  .   <- hindquarters
+Row 11:  .  .  .  .  .  .  .  .  .  .  .  d  d  .  .  .  .  .  d  d  .  .  .  .  .   <- legs
+Row 12:  .  .  .  .  .  .  .  .  .  .  .  d  .  .  .  .  .  .  d  .  .  .  .  .  .   <- feet
+Row 13:  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .   <- margin
+```
+
+This is still messy. Let me try a different approach and be more systematic.
+
+Let me look at the wolf sprite again and use that as a starting template but modify for coyote features:
+
+Wolf top (rows 0-8):
+```
+"....................",
+"..............d.d...",
+".............ggggg..",
+"..d..........gggeg..",
+"...d.........gggggg.",
+"....gllllllllgggg...",
+"....ggggggggggggg...",
+"....dggggggggggd....",
+".....dddddddddd.....",
+```
+
+Let me modify for coyote:
+- Larger ears (d.d becomes d.d or dd.dd)
+- Cream throat/belly visible (the l row should be cream at the right)
+- Narrower muzzle (extend right, narrower)
+- Tail hanging low (so the tail d's on left start higher than end lower, like a hanging tail)
+
+Actually, "bushy tail hanging low" means the tail droops downward. So the tail starts from the back/hindquarters (top) and droops down.
+
+Let me try:
+
+```
+Row 0: ........................  
+Row 1: .................dd.d...  <- ear tips
+Row 2: ................dddddd..  <- ears larger
+Row 3: ..d............dddddd...  <- tail high start, ears base
+Row 4: .ddd...........gggegg...  <- tail, eye, muzzle narrowing  
+Row 5: .dddd..........gggggggg.  <- tail, longer narrow muzzle
+Row 6: .dddd.........ssssscccc.  <- tail, neck with cream
+Row 7: ..ddd........sssssssccc.  <- tail drooping, throat
+Row 8: ...dd.......sssssssssss.  <- tail end, body
+Row 9: ...........ssssssssssss.  <- body
+Row 10: ..........sssssssssssss  <- body
+Row 11: ..........ddd.......ddd  <- legs above feet
+Row 12: .........ddd.......ddd.  <- feet
+Row 13: ........................
+```
+
+Hmm, still messy. Let me be cleaner.
+
+Actually I realize I should just commit to a design and iterate. Let me write it out cleanly.
+
+Canvas: 24x14
+Feet at row 12, ANCHOR (12, 13)
+
+Shared top rows (0-10) for run/walk:
+```
+"........................",  # row 0 - top margin for ears/outline
+"...................dd.d.",  # row 1 - ear tips
+"..................dddddd",  # row 2 - ears
+"................ddddd...",  # row 3 - ear bases, tail
+"..dd............gggeg...",  # row 4 - tail, head/eye
+"..ddd..........gggggg...",  # row 5 - tail, muzzle
+".dddd.........ggggggg...",  # row 6 - tail, longer muzzle
+".dddd........ssssscccgg.",  # row 7 - tail drooping, neck with cream
+"..ddd.......ssssscccccg.",  # row 8 - body, cream throat
+"...........sssssssccsss.",  # row 9 - body, cream belly
+"..........ssssssssssssss",  # row 10 - body
+```
+
+Hmm let me reconsider. The muzzle needs to be visible. Let me look at the wolf again:
+
+Wolf row 4-5 (where the eye/muzzle is):
+```
+"...d.........gggggg.",
+"....gllllllllgggg...",
+```
+
+The wolf's muzzle extends from about col 4-15 in row 4, and the muzzle narrows from row 5 down. The face is roughly diamond-shaped with the eye at col 14-15.
+
+For coyote, I want larger ears, narrower/longer muzzle, and cream throat. The muzzle should extend further right.
+
+Let me design:
+
+```
+Row 0: ..........................  (top margin for ear outlines)  26 wide? Let me use 24.
+```
+
+OK, let me just commit to 24x14 and write out each row carefully.
+
+Canvas: 24w x 14h
+Feet at row 12, ANCHOR = (12, 13)
+
+I'll design the shared "top" first (rows 0-10):
+
+```
+Row 0: ........................  # top margin
+Row 1: .................dd.d...  # ear tips (3 ear pixels each)
+Row 2: ................dddddd..  # ear bodies
+Row 3: ................dddddd..  # ears continue
+Row 4: ..d............gggegg...  # tail tip high, head with eye
+Row 5: .ddd..........ggggggggg.  # tail, narrow muzzle starts
+Row 6: dddd.........sssscssssg.  # tail, head/neck with cream
+Row 7: .dddd........ssssccccss.  # tail drooping, cream throat
+Row 8: ...ddd......ssssscccccss.  # tail end, cream belly
+Row 9: ....dd.....ssssssssssss.  # body
+Row 10: ...........sssssssssssss # body
+```
+
+Wait, I need to keep the body filled properly. Let me draw more carefully.
+
+Let me imagine the coyote facing right. Body parts from left to right:
+- Tail (col 2-7, hanging low from top-left to bottom-left)
+- Hind leg (col 9-11, going down to row 12)
+- Body (col 8-20, on rows 8-10)
+- Front leg (col 17-19, going down to row 12)
+- Chest/cream (col 15-20, on rows 7-8)
+- Throat/cream (col 16-19, on rows 6-7)
+- Neck (col 15-18, on rows 5-6)
+- Head with eye (col 13-18, on rows 4-5)
+- Muzzle (col 16-21, on rows 5-6)
+- Nose (col 21, row 5 or 6)
+- Ears (col 17-21, on rows 1-3)
+
+Let me redraw:
+
+```
+Col:     00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+Row 0:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  
+Row 1:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  d  d  .  d  .  .  .   ear tips
+Row 2:   .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  d  d  d  d  d  .  .   ears
+Row 3:   .  .  d  .  .  .  .  .  .  .  .  .  .  .  .  .  d  d  d  d  d  .  .  .   tail top, ear base
+Row 4:   .  .  d  d  d  .  .  .  .  .  .  .  .  .  g  g  g  e  g  g  .  .  .  .   tail, head/eye
+Row 5:   .  .  d  d  d  d  .  .  .  .  .  .  .  g  g  g  g  g  g  g  .  .  .  .   tail, narrow muzzle
+Row 6:   .  .  d  d  d  d  .  .  .  .  .  .  s  s  s  s  c  c  c  s  s  g  .  .   tail droop, neck/cream
+Row 7:   .  .  .  d  d  d  d  .  .  .  .  s  s  s  s  c  c  c  c  s  g  .  .  .   tail, throat/cream
+Row 8:   .  .  .  .  d  d  d  .  .  .  s  s  s  s  s  c  c  c  s  s  .  .  .  .   tail end, belly
+Row 9:   .  .  .  .  .  .  .  .  .  s  s  s  s  s  s  s  s  s  s  .  .  .  .  .   body
+Row 10:  .  .  .  .  .  .  .  .  .  s  s  s  s  s  s  s  s  s  s  .  .  .  .  .   body
+Row 11:  .  .  .  .  .  .  .  .  .  .  s  d  d  .  .  .  .  d  d  .  .  .  .  .   legs
+Row 12:  .  .  .  .  .  .  .  .  .  .  d  d  d  .  .  .  .  d  d  d  .  .  .  .   feet
+Row 13:  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .   margin
+```
+
+Hmm, but the wolf's top rows go to row 8 only, and legs are added below. Let me look again:
+
+Wolf top (rows 0-8, 9 rows):
+```
+"....................",  # row 0
+"..............d.d...",  # row 1 - ears
+".............ggggg..",  # row 2 - head
+"..d..........gggeg..",  # row 3 - tail tip, head with eye
+"...d.........gggggg.",  # row 4 - tail, muzzle
+"....gllllllllgggg...",  # row 5 - body start, back stripe
+"....ggggggggggggg...",  # row 6 - body
+"....dggggggggggd....",  # row 7 - body
+".....dddddddddd.....",  # row 8 - belly underside
+```
+
+Then legs are added in rows 9-10 for the wolf.
+
+For the coyote, since it's longer, I want more rows for the body. Let me make _COYOTE_TOP be 11 rows (rows 0-10):
+
+```
+Row 0: ........................  # top margin
+Row 1: .................dd.d...  # ear tips
+Row 2: ................dddddd..  # ears
+Row 3: ................dddddd..  # ears continue (bigger ears)
+Row 4: ..d............gggegg...  # tail tip top, head with eye
+Row 5: .ddd...........ggggggg..  # tail, narrow muzzle
+Row 6: dddd..........sssssccss.  # tail droop, neck/cream
+Row 7: dddd.........sssssccccg.  # tail, throat/cream
+Row 8: .ddd........sssssscccss.  # tail end, belly with cream
+Row 9: ...........sssssssssssss  # body
+Row 10: ..........sssssssssssss.  # hindquarters
+```
+
+Hmm, the ear placement at col 17-21 looks reasonable. The tail at col 2-7 drooping from row 3-8 looks like a low-hanging tail.
+
+Wait, "black-tipped bushy tail" - the tip should be black (color b), not just dark. Let me add black to the tail tip.
+
+Actually, looking at my design, the tail at col 2-5 in rows 4-8 is colored with d (dark brown). For the black tip, I should add a few black pixels at the very tip. But "bushy" suggests it's fluffy/wide. Let me make the tail wider and have a black tip at the end (left side).
+
+Tail design (hanging low, bushy, black tip):
+```
+Row 3: ..b............dddddd..  # tail tip top (b for black)
+Row 4: .bbb...........gggegg...
+Row 5: bbbb..........ggggggg..
+Row 6: .bbb.........sssssccss.
+Row 7: ..bbb........sssssccccg.
+Row 8: ...bb.......sssssscccss.
+```
+
+Wait, that's confusing. Let me think again. A bushy tail hanging low: starts from the hindquarters (col 6-8, row 4) and droops down and back to the left, ending around col 0-2 at row 7-8. Black tip at the end.
+
+Let me redo:
+
+```
+Row 3: .d............dddddd...  # tail top (at hindquarters)
+Row 4: dd............gggegg...  # tail extends left
+Row 5: ddd...........ggggggg..  # tail continues
+Row 6: bb...........sssssccss.  # black tip area
+Row 7: bbb..........sssssccccg.  # black tip
+Row 8: bb..........sssssscccss.  # black tail tip
+```
+
+OK actually I'm overcomplicating this. Let me simplify by accepting that the design won't be pixel-perfect coyote but will be a recognizable canine silhouette with coyote features.
+
+Let me just commit to a design and write the code:
+
+Canvas 24x14, ANCHOR (12, 13)
+Palette:
+- s = sandy brown (170, 130, 80) base
+- d = darker brown (100, 70, 40) for legs, ears, tail shading
+- c = cream (235, 215, 175) for throat/belly
+- e = amber (220, 150, 50) eye
+- b = black (30, 22, 18) for tail tip, nose
+
+COYOTE_TOP rows (rows 0-10):
+```
+"........................",  # 0
+".................dd.d...",  # 1 ear tips
+"................dddddd..",  # 2 ears
+"................dddddd..",  # 3 ears continue
+"..b.............gggegg..",  # 4 tail black tip top, head with eye
+".bb.............ggggggg.",  # 5 tail, narrow muzzle
+"bbb...........sssscssssg",  # 6 black tail, neck cream
+"bbb..........ssssccccss.",  # 7 tail, cream throat
+".bb.........sssssscccsss",  # 8 tail end, body with cream belly
+"............sssssssssssss",  # 9 body
+"...........ssssssssssssss",  # 10 hindquarters
+```
+
+Hmm, looking at this, the tail at col 0-3 with black tip is OK. The head with eye at col 16-21 is reasonable.
+
+Let me check: ears at row 1-3, head at row 4-5, neck/throat at row 6-7, body at row 8-10. Legs would be added at rows 11-12.
+
+But wait, the wolf's top is only 9 rows, and legs are 2 more rows. So total 11 rows for the wolf. The coyote I have is 11 rows top, plus 2 rows of legs = 13 rows. Plus the margin row = 14. Good.
+
+Now I need to verify the design is recognizable. Let me count:
+- Coyote length: from tail tip (col 0) to muzzle tip (col 22) = 23 cols
+- Coyote height: from ear top (row 1) to feet (row 12) = 12 rows
+
+That's a lean figure. Good.
+
+Let me refine:
+
+```
+"........................",  # 0
+".................dd.d...",  # 1
+"................dddddd..",  # 2
+"................dddddd..",  # 3
+"..d.............gggegg..",  # 4 tail tip (d - dark brown), head/eye
+".ddd...........gggggggg.",  # 5 tail, longer narrow muzzle
+"ddd..........ssssscccsg.",  # 6 tail, neck with cream
+".ddd.........ssssccccss.",  # 7 tail, throat with cream
+"..ddd.......sssssscccss.",  # 8 tail end, body with cream belly
+"...........sssssssssssss",  # 9 body
+"..........sssssssssssss.",  # 10 hindquarters
+```
+
+The tail uses d (dark brown) since black tip would be too small. Actually, "black-tipped" means just the very tip is black. Let me put b for black at the very tip pixels.
+
+```
+"..b.............gggegg..",  # 4
+".bbb...........gggggggg.",  # 5
+"bbb..........ssssscccsg.",  # 6
+".bbb.........ssssccccss.",  # 7
+"..bb........sssssscccss.",  # 8
+```
+
+This shows a black bushy tail hanging low. The tail starts narrow at the top and widens slightly, with black coloring throughout (suggesting it's mostly black with a bushy texture).
+
+Actually "black-tipped" suggests the tail is the body color and only the tip is black. Let me revise:
+
+Tail body color: d (dark brown, similar to legs - this makes sense as coyotes often have darker tails with black tips)
+Tail tip: b (black)
+
+But for a small sprite, the distinction might be hard to see. Let me just make the whole tail dark with a few black pixels at the tip:
+
+```
+"..d.............gggegg..",  # 4 tail start (dark)
+".ddd...........gggggggg.",  # 5 tail (dark)
+"dddd.........ssssscccsg.",  # 6 tail (dark), neck cream
+".ddd........ssssccccss.",  # 7 tail (dark), throat cream
+"..ddd.......sssssscccss.",  # 8 tail end (dark), body
+"...........sssssssssssss",  # 9 body
+"..........sssssssssssss.",  # 10 hindquarters
+```
+
+And for black tip, I can stamp a few black pixels at the bottom-left of the tail. But actually, the description says "black-tipped bushy tail" - the tip is black. Let me put b at the very tip:
+
+```
+"..d.............gggegg..",  # 4
+".ddd...........gggggggg.",  # 5
+"dddd.........ssssscccsg.",  # 6
+"bddb........ssssccccss.",  # 7 b on sides for black tip
+"bbddb......sssssscccss.",  # 8 black tip wide
+```
+
+Hmm, let me think about this more carefully. The "tip" of the tail is the far end (leftmost in side view). So the black tip should be at the leftmost part.
+
+Let me redo:
+
+```
+Row 4: .d.............gggegg..  # tail base (dark, at hindquarters)
+Row 5: dd............gggggggg.  # tail extends down-left
+Row 6: d...........ssssscccsg.  # tail tip area
+Row 7: ...........ssssccccss.  # tail end
+Row 8: .........sssssscccss.   # tail gone
+```
+
+This doesn't show a black tip. Let me try again:
+
+```
+Row 4: .d.............gggegg..  # tail top (dark brown)
+Row 5: dd............gggggggg.  # tail
+Row 6: dd..........ssssscccsg.  # tail tip starts (black)
+Row 7: b..........ssssccccss.  # tail tip (black)
+Row 8: bb.......sssssscccss.   # black tip wide
+```
+
+Actually I'm going in circles. Let me just commit to a design with the tail being dark (d) and stamp a few black pixels for the tip.
+
+Let me think about this differently. Let me look at the wolf sprite for the tail:
+
+```
+"..d..........gggeg..",  # row 3 - tail tip at col 2
+"...d.........gggggg.",  # row 4 - tail at col 3
+"....gllllllllgggg...",  # row 5 - body starts, tail gone
+```
+
+So the wolf has a 2-row tail tip with d (dark). For the coyote with a hanging tail, I'll have a longer tail extending lower.
+
+Let me just write out the design and stop overthinking:
+
+_COYOTE_TOP:
+```
+"........................",  # 0
+".................dd.d...",  # 1 ear tips
+"................dddddd..",  # 2 ears
+"................dddddd..",  # 3 ears
+"..d.............gggegg..",  # 4 tail top, head/eye
+".ddd............ggggggg.",  # 5 tail, muzzle
+"dddd..........ssssscccsg",  # 6 tail, neck
+".ddd.........ssssccccss.",  # 7 tail, throat
+"..dd.........sssssscccss",  # 8 tail end, body
+"............sssssssssssss",  # 9 body
+"...........ssssssssssssss",  # 10 hindquarters
+```
+
+This has a tail that extends from col 1-4 across rows 4-8 (5 rows), which gives a nice hanging tail shape.
+
+For the black tip, I'll add it via stamp or just include it in the design. Let me include b at the bottom-left of the tail:
+
+```
+"..d.............gggegg..",  # 4
+".ddd............ggggggg.",  # 5
+"dddd..........ssssscccsg",  # 6
+".bdd..........ssssccccss.",  # 7 - black tip starts
+"..bb.........sssssscccss",  # 8 - black tip
+```
+
+Hmm, but the b at row 7 col 1 is just one pixel. Let me make it more visible:
+
+```
+"..d.............gggegg..",  # 4
+".ddd............ggggggg.",  # 5
+"dddd..........ssssscccsg",  # 6
+"bdd..........ssssccccss.",  # 7 - black tip
+"bb..........sssssscccss.",  # 8 - black tip wider
+```
+
+OK that works. The tail has a dark body with a black tip at the end.
+
+Actually wait, I want the tail to look bushy. Let me make it wider:
+
+```
+"..d.............gggegg..",  # 4
+".ddd............ggggggg.",  # 5
+"dddd..........ssssscccsg",  # 6
+"bddd.........ssssccccss.",  # 7 - bushy
+"bbb.........sssssscccss.",  # 8 - bushy black tip
+```
+
+That's better. The tail widens and has a black bushy tip.
+
+Now let me also think about the eye. For coyote, amber eye. The eye in the wolf is at col 14-15, row 4 (gggegg pattern). For coyote with narrower muzzle, let me put the eye at col 16, row 4.
+
+Actually looking at wolf: "gggeg" has e at col 16. For coyote I have "gggegg" at col 13-19 in row 4. Wait let me recheck:
+
+Row 4: "..d.............gggegg.."
+
+Counting: ..d.............gggegg..
+col: 0123456789012345678901234
+      0         1         2
+
+So d is at col 2, and gggegg starts at col 17. That puts e at col 19. That's near the right edge but OK.
+
+Hmm, actually the head should be more towards the center-right. Let me shift it left a bit:
+
+Row 4: "..d............gggegg..."
+col: 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+      d at col 2, ggg at cols 14-16, e at col 17, gg at cols 18-19
+
+Hmm wait, let me recount "..d............gggegg...":
+- col 0: .
+- col 1: .
+- col 2: d
+- col 3: .
+- col 4: .
+- col 5: .
+- col 6: .
+- col 7: .
+- col 8: .
+- col 9: .
+- col 10: .
+- col 11: .
+- col 12: .
+- col 13: .
+- col 14: g
+- col 15: g
+- col 16: g
+- col 17: e
+- col 18: g
+- col 19: g
+- col 20: .
+- col 21: .
+- col 22: .
+- col 23: .
+
+So head/eye at cols 14-19. That's pretty far right but OK.
+
+For the muzzle narrowing (row 5):
+".ddd............ggggggg." - ggggggg at cols 14-20, that's 7 cols
+"dddd..........ssssscccsg" - 
+
+Hmm, let me redesign more carefully. The muzzle should extend to the right with a narrow tip. Let me think about this as a side-view head:
+
+```
+   . . . . . . . d d . d . . .   <- ears
+   . . . . . . d d d d d d . .   
+   . . . . . d d d d d d . . .   <- ear bases
+   . . d . . . . . g g g e g . .   <- tail start, head with eye
+   . d d d . . . . . g g g g g g .   <- tail, muzzle (narrowing)
+   d d d d . . . . s s s s s c c c s s g   <- tail, neck with cream
+   . d d d . . . s s s s s c c c c c s g   <- tail, throat with cream
+   . . d d . . s s s s s s s s c c c s s s   <- tail end, body with cream belly
+   . . . . . . . s s s s s s s s s s s s s s s   <- body
+   . . . . . . . . . s s s s s s s s s s s s s   <- hindquarters
+```
+
+OK this is getting complex. Let me just write it out as code and iterate.
+
+Let me finalize my design:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ears
+    "................dddddd..",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "..d.............gggegg..",  # 4 tail, head/eye
+    ".ddd............ggggggg.",  # 5 tail, muzzle
+    "dddd..........ssssscccsg",  # 6 tail, neck/cream
+    "bddd.........ssssccccss.",  # 7 tail, throat/cream
+    "bbb.........sssssscccss.",  # 8 tail end black, body/cream
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Now for the legs/run frames. The wolf had:
+```
+"....dd......dd......",  # legs apart
+"...dd........dd.....",
+"..dd..........dd....",
+```
+3 rows of legs (rows 9-11).
+
+For coyote, I want 2 rows of legs (rows 11-12):
+
+Frame 1 (loping/galloping - legs extended):
+```
+"..........ddd......ddd",  # 11
+".........ddd........ddd",  # 12
+```
+
+Frame 2 (legs gathered):
+```
+"...........ddd..ddd....",  # 11
+"...........ddd..ddd....",  # 12
+```
+
+Hmm, let me think about loping. A lope is a 3-beat gait where the front legs are together and back legs are together, then a moment of suspension. For a 2-frame animation, I could show:
+- Frame 1: legs spread (front forward, back back)
+- Frame 2: legs gathered (front and back together under body)
+
+```python
+_COYOTE_LEGS_EXTENDED = (
+    "............ddd......ddd..",  # wait this is 26 chars
+)
+```
+
+Let me fix the width. Canvas is 24 wide.
+
+```python
+_COYOTE_LEGS_EXTENDED = (
+    "...........ddd....ddd.....",  # 11 - legs spread
+    "..........ddd......ddd....",  # 12 - legs reaching
+)
+
+_COYOTE_LEGS_GATHERED = (
+    "............ddd..ddd......",  # 11 - legs together
+    "............ddd..ddd......",  # 12 - legs together
+)
+```
+
+Let me count chars:
+"...........ddd....ddd....." 
+. . . . . . . . . . . d d d . . . . d d d . . . . .
+0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3
+
+That's 25 chars. Let me fix:
+
+"..........ddd.....ddd....." - count: 25. Hmm.
+
+Let me count carefully:
+"..........ddd.....ddd....."
+1234567890123456789012345
+         1111111111222222
+
+That's 25. I need 24.
+
+Let me redo:
+"..........ddd....ddd......"
+0         1         2
+123456789012345678901234
+
+Count: . . . . . . . . . . d d d . . . . d d d . . . . .
+That's 24. Good.
+
+Frame 1 (loping, legs spread):
+```python
+"...........dd......dd.....",  # 11
+"..........dd........dd....",  # 12
+```
+
+Wait, let me be more careful with positioning. The body is at cols 11-22 in row 10 (ssssssssssssss = 14 chars starting at col 11). So hindquarters are at col 11-14 and front legs come down from col 18-21.
+
+Frame 1 (loping, legs spread):
+- Hind leg: col 12-13, reaching back to col 10
+- Front leg: col 19-20, reaching forward to col 21
+
+```python
+"...........dd....dd.......",  # 11 - legs starting
+"..........dd......dd......",  # 12 - legs extended
+```
+
+Hmm but the legs need to be dark brown (d) and reach to the ground at row 12. Let me design:
+
+```python
+_COYOTE_LEGS_LOPE = (
+    "..........ddd......ddd...",  # 11 - legs at top
+    "..........ddd......ddd...",  # 12 - legs at feet (same width but darker)
+)
+```
+
+Wait, for a loping pose, the legs should be spread - front leg forward, back leg back:
+
+```python
+_COYOTE_LEGS_LOPE = (
+    "..........ddd.......ddd..",  # 11 - hind leg, front leg
+    "..........ddd.......ddd..",  # 12 - same
+)
+```
+
+Hmm, that's a bit static. Let me make it more dynamic:
+
+```python
+_COYOTE_LEGS_LOPE = (
+    "..........dd........dd...",  # 11 - legs angled
+    "...........dd......dd....",  # 12 - feet
+)
+```
+
+And for the gathered pose:
+
+```python
+_COYOTE_LEGS_GATHER = (
+    "............ddd..ddd.....",  # 11 - legs together
+    "............ddd..ddd.....",  # 12 - legs together
+)
+```
+
+OK let me finalize the coyote sprites:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ear tips
+    "................dddddd..",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "..d.............gggegg..",  # 4 tail, head/eye
+    ".ddd............ggggggg.",  # 5 tail, muzzle
+    "dddd..........ssssscccsg",  # 6 tail, neck/cream
+    "bddd.........ssssccccss.",  # 7 tail, throat/cream
+    "bbb.........sssssscccss.",  # 8 tail end black, body/cream
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+
+COYOTE_RUN = (
+    (*_COYOTE_TOP,
+     "..........ddd......ddd...",  # 11 legs spread
+     "..........ddd......ddd..."),  # 12 feet
+    
+    (*_COYOTE_TOP,
+     "............ddd..ddd.....",  # 11 legs gathered
+     "............ddd..ddd....."),  # 12 feet
+)
+```
+
+Wait, there's an issue. The top is 11 rows, then I add 2 rows for legs, total 13 rows. Plus the margin row at the top... let me recount.
+
+Top has rows 0-10, that's 11 rows. Plus legs at rows 11-12, that's 13 rows total. Canvas is 14 rows, so there's a margin row at the bottom. Good.
+
+Actually wait, the wolf's top is rows 0-8 (9 rows), then legs at rows 9-10 (2 rows), then margin at row 11-12 (2 rows). The wolf canvas is 20x13.
+
+For coyote, I have top at rows 0-10 (11 rows), legs at rows 11-12 (2 rows), margin at row 13 (1 row). Canvas is 24x14. That's fine.
+
+Let me also make sure the COYOTE_RUN frames have the correct structure - each frame is a tuple of strings, and the tuple has the same width.
+
+Now for the crouched pose:
+- Head and body drop down
+- Legs fold underneath
+- Tail tucks in
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "..................dd.d..",  # 2 ears
+    ".................dddddd.",  # 3 ears
+    "................dddddd..",  # 4 ears
+    ".................gggegg.",  # 5 head/eye
+    "................ggggggg.",  # 6 muzzle
+    "..d............ssssscccs",  # 7 tail, neck
+    ".ddd..........ssssccccs.",  # 8 tail, throat
+    "dddd........sssssscccss",  # 9 tail, body
+    "bddd.......sssssssssssss",  # 10 tail, body
+    "..........ssssssssssssss",  # 11 hindquarters
+    "..........dddddddddddddd",  # 12 legs folded (just a row)
+    "........................",  # 13 margin
+)
+```
+
+Hmm, but the crouched pose should be lower. Let me redesign:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0 margin
+    "........................",  # 1 margin
+    ".................dd.d...",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "................dddddd..",  # 4 ears
+    "..b.............gggegg..",  # 5 tail, head/eye
+    ".bbb............ggggggg.",  # 6 tail, muzzle
+    "bbbb..........ssssscccsg",  # 7 tail, neck
+    ".bbb.........ssssccccss.",  # 8 tail, throat
+    "..bb.........sssssscccss",  # 9 tail, body
+    "............sssssssssssss",  # 10 body
+    "...........ssssssssssssss",  # 11 hindquarters
+    "...........ddddddddddddd.",  # 12 legs folded
+    "........................",  # 13 margin
+)
+```
+
+For the bite pose:
+- Head pushed forward (right)
+- Jaws open
+- Teeth visible
+- Front legs reaching forward
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ears
+    "................dddddd..",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "..d.............gggeggg.",  # 4 tail, head/eye (head pushed right)
+    ".ddd...........gggeggg..",  # 5 tail, muzzle with open jaws
+    "dddd..........ssssscttt.",  # 6 tail, neck with teeth showing
+    "bddd.........ssssccttt..",  # 7 tail, throat with teeth
+    "bbb.........sssssscccss.",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "...........dd.........dd.",  # 11 legs reaching forward
+    "............dd.......dd..",  # 12 feet
+    "........................",  # 13 margin
+)
+```
+
+Hmm, the bite pose is tricky. Let me think about it more carefully. The jaws are open, so the muzzle splits into upper and lower parts with teeth visible. The head is pushed forward (to the right).
+
+Let me redesign the bite pose:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ears
+    "................dddddd..",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "..d.............gggegg..",  # 4 tail, head
+    ".ddd............ggggggg.",  # 5 tail, upper muzzle
+    "dddd..........ssssctt...",  # 6 tail, neck with teeth
+    "bddd.........ssssccctt..",  # 7 tail, throat with teeth
+    "bbb........ssssssccctt..",  # 8 tail end, body with teeth
+    "...........sssssssssssss.",  # 9 body
+    "..........ssssssssssssss",  # 10 hindquarters
+    "..........dd..........dd",  # 11 legs reaching
+    "...........dd........dd.",  # 12 feet
+    "........................",  # 13 margin
+)
+```
+
+Hmm, I'm having trouble visualizing the open jaws. Let me think about this:
+
+For an open-jaw bite, the head/muzzle has a gap in the middle where you can see the teeth. In side view, the upper jaw goes up and the lower jaw goes down, with the mouth open between them.
+
+```
+Upper muzzle: ggggggg (row 5, cols 14-20)
+Gap (open mouth): . . . . (row 6, cols 16-19 or so)
+Lower muzzle: ggggggg (row 6 or 7, cols 14-20)
+Teeth: t in the gap
+```
+
+But in a side view, the upper and lower jaws overlap when the mouth is open. So we'd see:
+- Upper jaw line
+- Teeth
+- Lower jaw line
+
+Let me try:
+
+Row 5: ".ddd............ggggggg."  # upper muzzle
+Row 6: "dddd..........sssscttt."  # teeth showing at the gap
+Row 7: "bddd.........ssssccttt.."  # lower jaw line with teeth
+Row 8: "bbb.........sssssscccss."  # body
+
+Hmm, this isn't quite right either. Let me look at how the wolf bite was designed:
+
+```
+WOLF_BITE: Grid = (
+    "....................",
+    "..............d.d...",
+    ".............ggggg..",
+    "..d..........gggegg.",
+    "...d.........ggggggg",
+    "....gllllllllggg.t.t",
+    "....gggggggggggg....",
+    "....dggggggggggggggg",
+    ".....dddddddddd.t.t.",
+    "...dd........dd.....",
+    "..dd...........dd...",
+    "....................",
+    "....................",
+    "....................",
+)
+```
+
+OK so the wolf bite has the head pushed to the right (gggegg. at row 3 instead of gggegg..), and the muzzle extends further right (ggggggg at row 4). The teeth (t) are at the right edge of the muzzle in rows 5 and 8.
+
+For the coyote bite, I'll do something similar but with the coyote's coloring and a narrower muzzle:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ears
+    "................dddddd..",  # 2 ears
+    "..d.............dddddd..",  # 3 tail, ears continue
+    ".ddd............gggegg..",  # 4 tail, head
+    "dddd...........gggeggg.",  # 5 tail, muzzle pushed right with eye
+    "bddd..........sssscttt.",  # 6 tail, neck with teeth
+    ".bbb.........sssscctt..",  # 7 tail, throat with teeth
+    "..bb........sssssscccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "...........dd.........dd.",  # 11 legs reaching forward
+    "............dd.......dd..",  # 12 feet
+    "........................",  # 13 margin
+)
+```
+
+Hmm, the teeth placement is tricky. Let me think about this more. In a side-view bite:
+- Upper jaw: visible at the top
+- Lower jaw: visible at the bottom, dropped down
+- Mouth gap: between them, with teeth visible
+
+So if the muzzle is at cols 14-22 in rows 5-6, and the jaws open:
+- Upper jaw stays at row 5
+- Lower jaw drops to row 6 or 7
+- Teeth (t) visible at the right edge in rows 6 or between 5-7
+
+Let me redesign:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ears
+    "................dddddd..",  # 2 ears
+    "..d.............dddddd..",  # 3 tail, ears
+    ".ddd............gggegg.",  # 4 tail, head pushed right
+    "dddd...........ggggggg.",  # 5 tail, upper muzzle
+    "bddd..........sssscttt.",  # 6 tail, neck with teeth showing
+    ".bbb..........sssccttt.",  # 7 tail, lower jaw with teeth
+    "..bbb........ssssssccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "...........dd.........dd.",  # 11 legs reaching forward
+    "............dd.......dd..",  # 12 feet
+    "........................",  # 13 margin
+)
+```
+
+Actually I realize I'm spending too much time on this. Let me just commit to a reasonable design and write the code. The key features are:
+- Larger ears than wolf
+- Narrow muzzle extending right
+- Cream throat/belly visible
+- Amber eye
+- Black-tipped bushy tail hanging low
+- 2-frame loping run
+- Crouched wind-up
+- Snapping pose with open jaws
+
+Let me finalize:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    ".................dd.d...",  # 1 ear tips
+    "................dddddd..",  # 2 ears
+    "................dddddd..",  # 3 ears
+    "..d.............gggegg..",  # 4 tail, head/eye
+    ".ddd............ggggggg.",  # 5 tail, muzzle
+    "dddd..........ssssscccsg",  # 6 tail, neck/cream
+    "bddd.........ssssccccss.",  # 7 tail, throat/cream
+    "bbb.........sssssscccss.",  # 8 tail end black, body/cream
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Now let me verify the colors look right. The body is sandy brown (s), the cream (c) is visible on the throat/belly, the eye (e) is amber, the tail is dark (d) with black (b) tip.
+
+Let me also check that the design has enough margin for outlines. The ears are at row 1, top of canvas is row 0 - 1 pixel margin. The feet are at row 12, bottom margin is row 13 - 1 pixel margin. The leftmost pixel is at col 0 (tail), and the rightmost is at col 22 (muzzle). So there's 1 pixel margin on left and 2 on right.
+
+Hmm, the rightmost pixel at col 22 means there's only 1 col margin (col 23) on the right. For outline, we need at least 1 pixel margin. That's borderline. Let me adjust:
+
+Actually, looking at the wolf: the muzzle extends to col 17 in row 4-5, and the canvas is 20 wide. So the rightmost pixel is at col 17, with 2 cols margin. That's fine.
+
+For the coyote with a longer muzzle, let me shift the head left a bit or make the canvas wider. Let me use canvas 26x14:
+
+Actually, let me keep 24x14 but shift the head left:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "...............dd.d.....",  # 1 ear tips (shifted left)
+    "..............dddddd....",  # 2 ears
+    "..............dddddd....",  # 3 ears
+    "..d............gggegg...",  # 4 tail, head/eye
+    ".ddd...........ggggggg..",  # 5 tail, muzzle
+    "dddd..........ssssscccsg",  # 6 tail, neck/cream
+    "bddd.........ssssccccss.",  # 7 tail, throat/cream
+    "bbb.........sssssscccss.",  # 8 tail end, body/cream
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Wait, the muzzle now ends at col 20, with 3 cols margin on right. Better.
+
+But the tail still starts at col 0-3. Let me check: col 0 has 'b' in row 8. That's the leftmost pixel. With 1 col margin, the outline algorithm would mark col 0 as outline if there's a filled pixel next to it. Actually, the outline algorithm turns transparent pixels next to filled ones into outline. So if col 0 is filled (b), then there's no transparent pixel there to outline. The outline would be at col 1 if col 1 is transparent and col 0 is filled. Wait, col 1 in row 8 is '.' (transparent). So col 1 would become outline. That's fine.
+
+But the issue is that col 0 is the edge of the canvas - if it's filled, there's no room for outline on the left. The outline algorithm needs transparent pixels to turn into outline. So if col 0 is filled, we lose the outline on the left side.
+
+Looking at the wolf: the tail tip is at col 2 in row 3, col 3 in row 4. So the leftmost filled pixel is at col 2, with 2 cols of margin (cols 0-1). That gives room for outline.
+
+For the coyote, let me make sure the leftmost filled pixel has at least 1 col of margin. Col 0 should be transparent, col 1 should also be transparent in most rows where the tail is.
+
+Let me redesign with the tail not going to col 0:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "...............dd.d.....",  # 1 ears
+    "..............dddddd....",  # 2 ears
+    "..............dddddd....",  # 3 ears
+    ".d.............gggegg...",  # 4 tail at col 1, head
+    "ddd............ggggggg..",  # 5 tail at cols 0-2, muzzle
+    "ddddd.........ssssscccsg",  # 6 tail at cols 0-3, neck
+    ".ddb..........ssssccccss.",  # 7 tail, throat
+    "..dbb........sssssscccss.",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Hmm, tail at col 0 in row 5 and 6. Let me shift:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "...............dd.d.....",  # 1 ears
+    "..............dddddd....",  # 2 ears
+    "..............dddddd....",  # 3 ears
+    "..d............gggegg...",  # 4 tail at col 2, head
+    ".ddd...........ggggggg..",  # 5 tail at cols 1-3, muzzle
+    "dddd..........ssssscccsg",  # 6 tail at cols 0-3, neck
+    ".bdd..........ssssccccss.",  # 7 tail, throat
+    ".bbb.........sssssscccss.",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Now col 0 is only filled in row 6 (the 'd' at the start). That's fine - there's still some margin.
+
+Actually wait, let me check row 6: "dddd..........ssssscccsg"
+- col 0: d
+- col 1: d
+- col 2: d
+- col 3: d
+- col 4-13: . (10 dots)
+- col 14: s
+- col 15: s
+- col 16: s
+- col 17: s
+- col 18: s
+- col 19: c
+- col 20: c
+- col 21: c
+- col 22: s
+- col 23: g
+
+So col 0 is filled. Hmm. Let me shift the tail right:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "...............dd.d.....",  # 1 ears
+    "..............dddddd....",  # 2 ears
+    "..............dddddd....",  # 3 ears
+    "...d...........gggegg...",  # 4 tail at col 3, head
+    "..ddd..........ggggggg..",  # 5 tail at cols 2-4, muzzle
+    ".dddd..........ssssscccsg",  # 6 tail at cols 1-4, neck
+    "..bdd..........ssssccccss.",  # 7 tail, throat
+    "...bb.........sssssscccss.",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Now col 0 is transparent in all rows. Good. The tail extends from col 1-4.
+
+But wait, the tail at row 8 "...bb" has bb at cols 3-4. That's the black tip. OK.
+
+Let me also verify the head/muzzle positioning:
+- Row 4: "...d...........gggegg..." - head at cols 16-21
+- Row 5: "..ddd..........ggggggg.." - muzzle at cols 15-21
+- Row 6: ".dddd..........ssssscccsg" - neck at cols 14-23
+
+Hmm row 6 ends with 'g' at col 23. That's the rightmost pixel. With canvas 24 wide (cols 0-23), col 23 is the edge. So there's no margin on the right for outline.
+
+Let me shift the head/muzzle left:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........ssssscccsg.",  # 6 tail, neck/cream
+    "..bdd........ssssccccss.",  # 7 tail, throat/cream
+    "...bb........sssssscccss",  # 8 tail end, body/cream
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Let me check row 6: ".dddd........ssssscccsg."
+- col 0: .
+- col 1: d
+- col 2: d
+- col 3: d
+- col 4: d
+- col 5-12: . (8 dots)
+- col 13: s
+- col 14: s
+- col 15: s
+- col 16: s
+- col 17: s
+- col 18: c
+- col 19: c
+- col 20: c
+- col 21: s
+- col 22: g
+- col 23: .
+
+OK col 22 is 'g' (the rightmost filled), col 23 is transparent. Good.
+
+Row 8: "...bb........sssssscccss"
+- col 0-2: .
+- col 3: b
+- col 4: b
+- col 5-12: . (8 dots)
+- col 13: s
+- col 14: s
+- col 15: s
+- col 16: s
+- col 17: s
+- col 18: s
+- col 19: c
+- col 20: c
+- col 21: c
+- col 22: s
+- col 23: . (implied, but the string should be 24 chars)
+
+Let me count "...bb........sssssscccss":
+. . . b b . . . . . . . . s s s s s s c c c s
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22
+
+That's 23 chars. I need 24. Let me add a dot at the end:
+"...bb........sssssscccss."
+
+That's 24 chars. Good.
+
+OK let me finalize the design. I'll also make sure all rows are 24 chars wide.
+
+Let me write it out cleanly:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0 - top margin
+    "..............dd.d......",  # 1 - ear tips
+    ".............dddddd.....",  # 2 - ears
+    ".............dddddd.....",  # 3 - ears
+    "...d..........gggegg....",  # 4 - tail, head/eye
+    "..ddd.........ggggggg...",  # 5 - tail, muzzle
+    ".dddd........ssssscccsg.",  # 6 - tail, neck/cream
+    "..bdd........ssssccccss.",  # 7 - tail, throat/cream
+    "...bb........sssssscccss",  # 8 - tail end (black), body/cream
+    "............sssssssssssss",  # 9 - body
+    "...........ssssssssssssss",  # 10 - hindquarters
+)
+```
+
+Wait, row 9 has 13 s's: "............sssssssssssss"
+. . . . . . . . . . . . . s s s s s s s s s s s s
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 24 chars. Good.
+
+Row 10: "...........ssssssssssssss"
+. . . . . . . . . . . s s s s s s s s s s s s s s
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 24 chars. Good.
+
+Now the ears. Row 1: "..............dd.d......"
+. . . . . . . . . . . . . . d d . d . . . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+d at cols 14-15, d at col 17. That's 3 ear pixels. Good.
+
+Row 2: ".............dddddd....."
+. . . . . . . . . . . . . d d d d d d . . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+
+d at cols 13-18. That's 6 ear pixels. Good - larger than wolf's 5.
+
+Row 3: ".............dddddd....."
+Same as row 2. Good.
+
+Row 4: "...d..........gggegg...."
+. . . d . . . . . . . . . g g g e g g . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+d at col 3 (tail), ggg at cols 14-16, e at col 17, gg at cols 18-19.
+
+Hmm, the eye is at col 17. That's between the muzzle and the back of the head. OK.
+
+Row 5: "..ddd.........ggggggg..."
+. . d d d . . . . . . . . g g g g g g g . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+ddd at cols 2-4 (tail), ggggggg at cols 14-20 (muzzle). The muzzle is 7 cols wide.
+
+Row 6: ".dddd........ssssscccsg."
+. d d d d . . . . . . . . s s s s s c c c s g .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+dddd at cols 1-4 (tail), sssss at cols 13-17, ccc at cols 18-20, s at col 21, g at col 22.
+
+So the neck/throat area: sandy brown (s) on the left (back of neck), cream (c) on the throat, then s and g (the back of the head?). Hmm, the g at col 22 is confusing. Let me think about what that represents.
+
+Actually, the g at col 22 in row 6 might be the lower jaw/muzzle tip. Since the muzzle extends from col 14-20 in row 5, and the lower jaw would be slightly lower, the g at col 22 in row 6 could be the chin/jaw.
+
+But wait, the upper muzzle is at row 5 cols 14-20. The lower jaw should be below that, around row 6-7. Let me adjust:
+
+Row 5: "..ddd.........ggggggg..."  # upper muzzle
+Row 6: ".dddd........ssssscccsg."  # neck with cream, lower jaw starts
+Row 7: "..bdd........ssssccccss."  # throat with cream, lower jaw
+
+Hmm, the lower jaw isn't very visible. Let me think about the coyote's head shape. In side view:
+- Upper muzzle: top half of the snout
+- Lower muzzle: bottom half of the snout
+- They're separated by the mouth line
+
+For a closed mouth, the upper and lower muzzle merge into one shape. For an open mouth (bite), they're separated.
+
+In my design (closed mouth for run/crouch), the upper and lower muzzle are merged. The ggggggg at row 5 cols 14-20 represents the whole muzzle. The g at col 22 in row 6 might be the tip of the chin.
+
+Actually, let me reconsider. The muzzle in side view is more like:
+```
+  ggggggg    <- top of muzzle
+  ggggggg    <- middle
+  ggggggg    <- bottom of muzzle
+```
+
+It's a rectangular shape. The "chin" is at the bottom-right.
+
+Let me simplify and just have the muzzle as a rectangular block:
+
+Row 5: "..ddd.........ggggggg..."  # muzzle top
+Row 6: ".dddd........ggggggggg."  # muzzle middle (wider for the body of the muzzle)
+
+Hmm but then the neck/throat isn't visible. Let me think about this differently.
+
+Actually, the wolf's design has:
+```
+"....gllllllllgggg...",  # row 5 - back stripe and head/neck
+"....ggggggggggggg...",  # row 6 - body
+```
+
+So the wolf's head/neck transitions into the body via the back stripe (l). The muzzle is the rightmost part.
+
+For the coyote, I want:
+- Head with eye (row 4-5)
+- Neck with cream throat (row 6-7)
+- Body with cream belly (row 8-10)
+
+The cream throat is visible because the coyote's head is turned slightly or the throat is exposed. The cream belly is the underside of the body.
+
+Let me redesign with this in mind:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........ggssssssgg.",  # 6 tail, neck (s) with cream throat (c) - hmm this is getting complex
+    "..bdd........ggsccccssg.",  # 7 tail, throat
+    "...bb........sssssscccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+This is getting too complex. Let me just go with a simpler design where the cream is on the lower part of the neck/throat:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........sssssssgg..",  # 6 tail, neck
+    "..bdd........ssscccssg..",  # 7 tail, throat with cream
+    "...bb........ssssscccss.",  # 8 tail end, body with cream belly
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Hmm let me check row 6: ".dddd........sssssssgg.."
+. d d d d . . . . . . . . s s s s s s s g g . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+dddd at cols 1-4, sssssss at cols 13-19, gg at cols 20-21.
+
+So the neck is sandy brown, and gg at cols 20-21 is... what? Maybe the back of the head transitioning to the neck? Or the lower jaw?
+
+Actually, looking at the wolf again:
+```
+"....gllllllllgggg...",  # row 5
+```
+This has g at col 4, llllllll at cols 5-12, gggg at cols 13-16. The l is the back stripe (lighter color), and the g's are the body/head.
+
+For the coyote, the back of the neck could be a lighter color (like l), but I don't have l in my palette. Let me add l or just use s for the sandy brown body.
+
+Actually, the coyote's back is sandy brown (s), same as the body. There's no separate back stripe color. The cream is only on the throat/belly.
+
+Let me simplify:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........sssscsssss.",  # 6 tail, neck with cream spot
+    "..bdd........sscccccsss.",  # 7 tail, throat with cream
+    "...bb........ssssscccsss",  # 8 tail end, body with cream belly
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Hmm, let me think about this more carefully. The cream throat should be visible on the lower part of the neck, near where the head meets the body. The cream belly should be on the lower part of the body.
+
+Let me try:
+
+Row 6: neck (sandy brown on top, cream on bottom near the throat)
+Row 7: throat (cream visible)
+Row 8: body (sandy brown on top, cream on bottom belly)
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........sssssssgg..",  # 6 tail, neck (s) with back of head (g)
+    "..bdd........sssccccss..",  # 7 tail, throat with cream (c)
+    "...bb........ssssscccss.",  # 8 tail end, body with cream belly
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Row 7: "..bdd........sssccccss.."
+. . b d d . . . . . . . . s s s c c c c s s . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+bdd at cols 2-4 (tail), sss at cols 13-15, cccc at cols 16-19, ss at cols 20-21.
+
+So the throat has cream in the middle. The s on either side is the sandy brown fur.
+
+Row 8: "...bb........ssssscccss."
+. . . b b . . . . . . . . s s s s s c c c s s .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+bb at cols 3-4 (tail tip), sssss at cols 13-17, ccc at cols 18-20, ss at cols 21-22.
+
+So the belly has cream in the middle. Good.
+
+OK let me finalize this design. I'll also add the nose (black) at the tip of the muzzle. Actually, the nose is usually a small detail. Let me add it with a stamp or include it in the design.
+
+Actually, for simplicity, let me not add a nose. The muzzle tip is just g (greyish-brown) which is fine.
+
+Let me finalize:
+
+```python
+_COYOTE_TOP: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........sssssssgg..",  # 6 tail, neck
+    "..bdd........sssccccss..",  # 7 tail, throat with cream
+    "...bb........ssssscccss.",  # 8 tail end, body with cream belly
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+```
+
+Now for the legs/run frames. The coyote has a loping gait. Let me design:
+
+Frame 1 (loping, legs spread):
+```python
+"...........ddd......ddd..",  # 11 legs at top
+"...........ddd......ddd..",  # 12 feet
+```
+
+Wait, let me think about the leg positions. The body is at cols 11-23 in row 10. The hindquarters are at cols 11-16, and the front legs come down from around cols 19-22.
+
+Frame 1 (legs spread - loping pose):
+- Hind leg: cols 12-14, extending back to col 11
+- Front leg: cols 19-21, extending forward to col 22
+
+```python
+"..........ddd........ddd.",  # 11 - legs angled
+"..........ddd........ddd.",  # 12 - feet
+```
+
+Hmm, that has the feet at the same position as the leg tops. For a loping pose, the legs should be more dynamic.
+
+Let me try:
+
+Frame 1 (front leg forward, back leg back):
+```python
+"..........dd.........dd...",  # 11 - legs at top
+"..........dd..........dd..",  # 12 - legs reaching (front forward, back back)
+```
+
+Wait, I need to be careful about which direction is forward. The coyote faces right, so forward is to the right. Front legs are on the right side of the body, back legs on the left.
+
+Frame 1 (loping - legs spread):
+- Back leg: extends back-left
+- Front leg: extends forward-right
+
+```python
+"..........ddd..........dd",  # 11 - back leg at left, front leg at right
+"..........ddd...........d",  # 12 - back leg foot, front leg foot (reaching forward)
+```
+
+Hmm, but the feet should be at the same row (row 12) for standing. Let me think...
+
+Actually, for a loping pose, all feet might not touch the ground at the same time. But for a simple 2-frame animation, let me have both feet on the ground but at different positions:
+
+Frame 1 (loping, legs spread):
+```python
+"..........ddd.........ddd",  # 11 - legs
+"..........ddd..........dd",  # 12 - back leg foot, front leg foot forward
+```
+
+Frame 2 (legs gathered):
+```python
+"............dddddddd....",  # 11 - legs together
+"............dddddddd....",  # 12 - legs together
+```
+
+Let me count chars for frame 1 row 11: "..........ddd.........ddd"
+. . . . . . . . . . d d d . . . . . . . . d d d
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 24 chars. Good.
+
+Frame 1 row 12: "..........ddd..........dd"
+. . . . . . . . . . d d d . . . . . . . . . . d d
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 24 chars. Good.
+
+Frame 2 row 11: "............dddddddd...."
+. . . . . . . . . . . . d d d d d d d d . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 24 chars. Good.
+
+OK let me finalize the COYOTE_RUN:
+
+```python
+COYOTE_RUN = (
+    (*_COYOTE_TOP,
+     "..........ddd.........ddd",  # 11 legs spread
+     "..........ddd..........dd"),  # 12 feet
+    
+    (*_COYOTE_TOP,
+     "............dddddddd....",  # 11 legs gathered
+     "............dddddddd...."),  # 12 feet
+)
+```
+
+Hmm wait, frame 1 has the front leg at cols 21-23 in row 11, and at cols 22-23 in row 12. That means the foot is at the right edge. Let me shift:
+
+Frame 1 row 11: "..........ddd.........ddd"
+Frame 1 row 12: "..........ddd.........ddd"
+
+Actually, let me just have both legs at the same position in both rows for simplicity:
+
+Frame 1 (loping):
+```python
+"..........ddd.........ddd",  # 11
+"..........ddd.........ddd",  # 12
+```
+
+Frame 2 (gathered):
+```python
+"............dddddddd....",  # 11
+"............dddddddd....",  # 12
+```
+
+This is simpler and still shows the loping motion. Let me go with this.
+
+Now for the crouched pose. The coyote crouches lower, with legs folded under the body:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "..............dd.d......",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    "...d..........gggegg....",  # 5 tail, head
+    "..ddd.........ggggggg...",  # 6 tail, muzzle
+    ".dddd........sssssssgg..",  # 7 tail, neck
+    "..bdd........sssccccss..",  # 8 tail, throat
+    "...bb........ssssscccss.",  # 9 tail end, body
+    "............sssssssssssss",  # 10 body
+    "...........ssssssssssssss",  # 11 hindquarters
+    "...........dddddddddddddd",  # 12 legs folded (a single row)
+    "........................",  # 13
+)
+```
+
+Hmm, the crouched pose has the head at row 5-6 (instead of row 4-5), so it's lower. The body is at rows 9-11 (instead of 9-10), so it's also lower. The legs are folded into a single row at row 12.
+
+Actually wait, I shifted everything down by 1 row. Let me check the proportions. The crouched coyote should be lower overall, with the head closer to the ground.
+
+Let me redesign:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "..............dd.d......",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    "................gggegg..",  # 5 head/eye (no tail here, tail is lower)
+    "...............ggggggg..",  # 6 muzzle
+    "...d.........sssssssgg..",  # 7 tail, neck
+    "..ddd........sssccccss..",  # 8 tail, throat
+    ".dddd........ssssscccss.",  # 9 tail, body
+    "..bdd........sssssssssss",  # 10 tail, body
+    "...bb........sssssssssssss",  # 11 tail end, hindquarters
+    "...........ddddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+```
+
+Hmm, this is getting complex. Let me simplify by keeping the same head/upper body layout but shifting it down and compressing the legs:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "..............dd.d......",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    "...d..........gggegg....",  # 5 tail, head
+    "..ddd.........ggggggg...",  # 6 tail, muzzle
+    ".dddd........sssssssgg..",  # 7 tail, neck
+    "..bdd........sssccccss..",  # 8 tail, throat
+    "...bb........ssssscccss.",  # 9 tail end, body
+    "............sssssssssssss",  # 10 body
+    "...........ssssssssssssss",  # 11 hindquarters
+    "...........ddddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+```
+
+This is essentially the same as the run pose but with the legs folded into a single row. The head/body are in the same position. That's not really a crouch - it's just a standing pose with folded legs.
+
+For a proper crouch, the head and body should be lower. Let me shift the head down by 1-2 rows:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "........................",  # 2
+    "..............dd.d......",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    ".............dddddd.....",  # 5 ears
+    "...d..........gggegg....",  # 6 tail, head
+    "..ddd.........ggggggg...",  # 7 tail, muzzle
+    ".dddd........sssssssgg..",  # 8 tail, neck
+    "..bdd........sssccccss..",  # 9 tail, throat
+    "...bb........ssssscccss.",  # 10 tail end, body
+    "............sssssssssssss",  # 11 body
+    "...........ddddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+```
+
+Now the head is at row 6 (instead of row 4), and the body is at rows 10-11 (instead of 9-10). The legs are folded at row 12. This looks more like a crouch.
+
+Let me verify the row count: 14 rows total. Good.
+
+Now for the bite pose. The coyote's jaws are open, showing teeth:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head
+    "..ddd.........ggggggg...",  # 5 tail, upper muzzle
+    ".dddd........sssscttt...",  # 6 tail, neck with teeth
+    "..bdd........sssccttt...",  # 7 tail, lower jaw with teeth
+    "...bb........ssssscccss.",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "...........dd.........dd.",  # 11 legs reaching forward
+    "............dd.......dd..",  # 12 feet
+    "........................",  # 13
+)
+```
+
+Row 6: ".dddd........sssscttt..."
+. d d d d . . . . . . . . s s s s c t t t . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+dddd at cols 1-4, ssss at cols 13-16, c at col 17, ttt at cols 18-20.
+
+Row 7: "..bdd........sssccttt..."
+. . b d d . . . . . . . . s s s c c t t t . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+bdd at cols 2-4, sss at cols 13-15, cc at cols 16-17, ttt at cols 18-20.
+
+So the teeth are at cols 18-20 in rows 6-7. The upper jaw has cream (c) at col 17 and teeth at cols 18-20. The lower jaw has cream (cc) at cols 16-17 and teeth at cols 18-20.
+
+This shows the open mouth with teeth visible. The head is pushed slightly forward (to the right) compared to the run pose.
+
+Actually, looking at the wolf bite, the head is pushed to the right edge of the canvas. Let me do the same for the coyote:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d...........gggegg...",  # 4 tail, head pushed right
+    "..ddd..........ggggggg..",  # 5 tail, upper muzzle
+    ".dddd.........sssscttt..",  # 6 tail, neck with teeth
+    "..bdd.........sssccttt..",  # 7 tail, lower jaw with teeth
+    "...bb.........ssssscccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "...........dd.........dd.",  # 11 legs reaching forward
+    "............dd.......dd..",  # 12 feet
+    "........................",  # 13
+)
+```
+
+Let me check row 4: "...d...........gggegg..."
+. . . d . . . . . . . . . g g g e g g . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+d at col 3, ggg at cols 14-16, e at col 17, gg at cols 18-19. Rightmost at col 19.
+
+Row 5: "..ddd..........ggggggg.."
+. . d d d . . . . . . . . g g g g g g g . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+ddd at cols 2-4, ggggggg at cols 14-20. Rightmost at col 20.
+
+Row 6: ".dddd.........sssscttt.."
+. d d d d . . . . . . . s s s s c t t t . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+dddd at cols 1-4, ssss at cols 12-15, c at col 16, ttt at cols 17-19. Rightmost at col 19.
+
+Row 7: "..bdd.........sssccttt.."
+. . b d d . . . . . . . . s s s c c t t t . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+bdd at cols 2-4, sss at cols 13-15, cc at cols 16-17, ttt at cols 18-20. Rightmost at col 20.
+
+OK the head is pushed right, with teeth visible. The rightmost filled pixel is at col 20 in rows 5 and 7. That leaves cols 21-23 as margin. Good.
+
+Now let me finalize the palette:
+
+```python
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (170, 130, 80, 255),  # sandy brown fur
+    "d": (100, 70, 40, 255),  # darker brown (ears, legs, tail shading)
+    "c": (235, 215, 175, 255),  # cream throat/belly
+    "e": (220, 150, 50, 255),  # amber eye
+    "b": (30, 22, 18, 255),  # black tail tip
+}
+```
+
+And the view class:
+
+```python
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_bite": SpriteSpec((COYOTE_BITE,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (12, 13)
+    POOF_COLOR = (200, 170, 120)
+```
+
+Let me double-check everything by reading through the plan and code once more.
+
+Plan:
+- Canvas 24x14 for every grid
+- Feet at row 12, ANCHOR (12, 13)
+- Palette: s sandy brown, d darker brown, c cream, e amber eye, b black tail tip
+- _COYOTE_TOP (rows 0-10) shared by run frames
+- COYOTE_RUN: 2 frames, legs spread then gathered
+- COYOTE_CROUCH: head/body shifted down, legs folded
+- COYOTE_BITE: head pushed right, jaws open with teeth
+
+Let me also verify the design reads as a coyote:
+- Larger ears than wolf ✓ (6 cols vs 5)
+- Narrow muzzle ✓ (7 cols, extending right)
+- Cream throat/belly ✓
+- Amber eye ✓ (e color)
+- Black-tipped bushy tail ✓ (d with b tip, hanging low)
+- Loping run ✓ (2 frames)
+- Crouched wind-up ✓
+- Snapping pose ✓ (jaws open with teeth)
+
+OK let me write the final code. Let me also double-check row widths.
+
+_COYOTE_TOP rows:
+- Row 0: "........................" - 24 chars ✓
+- Row 1: "..............dd.d......" - count: 14 dots + dd + 1 dot + d + 6 dots = 14+2+1+1+6 = 24 ✓
+- Row 2: ".............dddddd....." - count: 13 dots + 6 d + 5 dots = 13+6+5 = 24 ✓
+- Row 3: ".............dddddd....." - 24 ✓
+- Row 4: "...d..........gggegg...." - count: 3 dots + d + 10 dots + ggg + e + gg + 4 dots = 3+1+10+3+1+2+4 = 24 ✓
+- Row 5: "..ddd.........ggggggg..." - count: 2 dots + ddd + 9 dots + ggggggg + 3 dots = 2+3+9+7+3 = 24 ✓
+- Row 6: ".dddd........sssssssgg.." - count: 1 dot + dddd + 8 dots + sssssss + gg + 2 dots = 1+4+8+7+2+2 = 24 ✓
+- Row 7: "..bdd........sssccccss.." - count: 2 dots + bdd + 8 dots + sss + cccc + ss + 2 dots = 2+3+8+3+4+2+2 = 24 ✓
+- Row 8: "...bb........ssssscccss." - count: 3 dots + bb + 8 dots + sssss + ccc + ss + 1 dot = 3+2+8+5+3+2+1 = 24 ✓
+- Row 9: "............sssssssssssss" - count: 12 dots + 13 s = 12+13 = 25 ✗
+
+Oh, row 9 has 25 chars! Let me recount: "............sssssssssssss"
+. . . . . . . . . . . . s s s s s s s s s s s s
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 24 chars (12 dots + 12 s's). Wait, let me count again:
+............ = 12 chars
+ssssssssssss = 12 chars
+Total: 24 chars ✓
+
+OK I miscounted. Let me recount row 9:
+"............sssssssssssss"
+Position 1-12: dots (12)
+Position 13-24: s (12)
+Total: 24 ✓
+
+Row 10: "...........ssssssssssssss"
+. . . . . . . . . . . s s s s s s s s s s s s s s
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+11 dots + 13 s = 24 ✓
+
+Run frames row 11/12:
+Frame 1 row 11: "..........ddd.........ddd"
+. . . . . . . . . . d d d . . . . . . . . d d d
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+10 dots + ddd + 9 dots + ddd = 10+3+9+3 = 25 ✗
+
+Hmm, 25 chars. Let me fix: "..........ddd.........ddd"
+. . . . . . . . . . = 10
+d d d = 3
+. . . . . . . . . = 9
+d d d = 3
+Total = 25
+
+I need 24. Let me adjust: "..........ddd........ddd"
+10 dots + ddd + 8 dots + ddd = 10+3+8+3 = 24 ✓
+
+Frame 1 row 12: "..........ddd........ddd"
+Same as row 11. OK.
+
+Frame 2 row 11: "............dddddddd...."
+. . . . . . . . . . . . d d d d d d d d . . . .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+12 dots + 8 d + 4 dots = 12+8+4 = 24 ✓
+
+Frame 2 row 12: "............dddddddd...."
+Same. ✓
+
+Let me also check COYOTE_CROUCH:
+- Row 0-1: empty (24 dots)
+- Row 2: "..............dd.d......" - same as _COYOTE_TOP row 1
+- Row 3: ".............dddddd....." - same as row 2
+- Row 4: ".............dddddd....." - same as row 3
+- Row 5: "...d..........gggegg...." - same as row 4
+- Row 6: "..ddd.........ggggggg..." - same as row 5
+- Row 7: ".dddd........sssssssgg.." - same as row 6
+- Row 8: "..bdd........sssccccss.." - same as row 7
+- Row 9: "...bb........ssssscccss." - same as row 8
+- Row 10: "............sssssssssssss" - same as row 9
+- Row 11: "...........ssssssssssssss" - same as row 10
+- Row 12: "...........ddddddddddddd." - legs folded
+
+Row 12: "...........ddddddddddddd."
+. . . . . . . . . . . d d d d d d d d d d d d d .
+0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+11 dots + 13 d + 1 dot = 11+13+1 = 25 ✗
+
+Let me fix: "...........dddddddddddd."
+11 dots + 12 d + 1 dot = 11+12+1 = 24 ✓
+
+Or: "...........ddddddddddd..."
+11 dots + 11 d + 3 dots = 11+11+3 = 25 ✗
+
+Let me try: "..........dddddddddddd.."
+10 dots + 12 d + 2 dots = 10+12+2 = 24 ✓
+
+Or: "...........ddddddddddd..."
+11 dots + 11 d + ... hmm let me just count carefully.
+
+I want 24 chars. Let me have 13 d's:
+"...........dddddddddddddd" - 11 dots + 13 d = 24 ✓
+No trailing dot. OK.
+
+Actually wait, let me recount row 12 of the crouch:
+"...........ddddddddddddd."
+. . . . . . . . . . . = 11
+d d d d d d d d d d d d d = 13
+. = 1
+Total = 25
+
+Let me just have 12 d's:
+"...........dddddddddddd.."
+11 dots + 12 d + 2 dots = 24 ✓
+
+Or 13 d's with no trailing dot:
+"...........dddddddddddddd"
+11 dots + 13 d = 24 ✓
+
+Let me go with the second option (13 d's, no trailing dot). Actually, for visual symmetry, let me center the legs:
+
+"............dddddddddd..."  - 12 dots + 10 d + 3 dots = 25 ✗
+"............ddddddddd...."  - 12 dots + 9 d + 4 dots = 25 ✗
+"...........ddddddddddd..." - 11 dots + 11 d + 3 dots = 25 ✗
+
+Hmm, let me just count exactly:
+"...........dddddddddddd.." = 11+12+2 = 25? Let me count chars:
+. . . . . . . . . . . d d d d d d d d d d d d . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 11 dots, then 12 d's, then 2 dots? Let me count the d's:
+"dddddddddddd" = d d d d d d d d d d d d = 12
+
+And the dots at the end: ".." = 2
+
+Total: 11 + 12 + 2 = 25. Hmm.
+
+Let me try: "..........dddddddddddd.."
+. . . . . . . . . . = 10
+d d d d d d d d d d d d = 12
+. . = 2
+Total = 24 ✓
+
+OK that works. But 10 dots at the start means the legs start at col 10, which is shifted left from the body center (col 12). Let me adjust:
+
+"...........dddddddddddd." 
+. . . . . . . . . . . = 11
+d d d d d d d d d d d d = 12
+. = 1
+Total = 24 ✓
+
+Legs at cols 11-22. That's better centered.
+
+Actually, I realize I should just pick a number and move on. Let me use:
+"...........dddddddddddd."  - 24 chars, legs at cols 11-22
+
+For COYOTE_BITE:
+- Row 0-3: same as _COYOTE_TOP
+- Row 4: "...d...........gggegg..." - head pushed right
+- Row 5: "..ddd..........ggggggg.." - muzzle pushed right
+- Row 6: ".dddd.........sssscttt.." - neck with teeth
+- Row 7: "..bdd.........sssccttt.." - lower jaw with teeth
+- Row 8: "...bb.........ssssscccss" - body
+- Row 9: "............sssssssssssss" - body
+- Row 10: "...........ssssssssssssss" - hindquarters
+- Row 11: "...........dd.........dd." - legs reaching forward
+- Row 12: "............dd.......dd.." - feet
+- Row 13: empty
+
+Let me count row 4: "...d...........gggegg..."
+. . . d . . . . . . . . . g g g e g g . . . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+3 dots + d + 10 dots + gggegg + 4 dots = 3+1+10+6+4 = 24 ✓
+
+Row 5: "..ddd..........ggggggg.."
+2 dots + ddd + 10 dots + ggggggg + 2 dots = 2+3+10+7+2 = 24 ✓
+
+Row 6: ".dddd.........sssscttt.."
+1 dot + dddd + 9 dots + ssss + c + ttt + 2 dots = 1+4+9+4+1+3+2 = 24 ✓
+
+Row 7: "..bdd.........sssccttt.."
+2 dots + bdd + 9 dots + sss + cc + ttt + 2 dots = 2+3+9+3+2+3+2 = 24 ✓
+
+Row 8: "...bb.........ssssscccss"
+3 dots + bb + 9 dots + sssss + ccc + ss = 3+2+9+5+3+2 = 24 ✓
+
+Row 11: "...........dd.........dd."
+11 dots + dd + 9 dots + dd + 1 dot = 11+2+9+2+1 = 25 ✗
+
+Let me fix: "...........dd........dd."
+11 dots + dd + 8 dots + dd + 1 dot = 11+2+8+2+1 = 24 ✓
+
+Row 12: "............dd.......dd.."
+12 dots + dd + 7 dots + dd + 2 dots = 12+2+7+2+2 = 25 ✗
+
+Let me fix: "............dd......dd..."
+12 dots + dd + 6 dots + dd + 3 dots = 12+2+6+2+3 = 25 ✗
+
+Hmm. Let me try: "............dd.......dd.."
+12 + 2 + 7 + 2 + 2 = 25
+
+"............dd......dd..."
+12 + 2 + 6 + 2 + 3 = 25
+
+"...........dd.......dd..."
+11 + 2 + 7 + 2 + 3 = 25
+
+"............dd......dd..."
+12 + 2 + 6 + 2 + 3 = 25
+
+Hmm, I keep getting 25. Let me try:
+"...........dd........dd.." 
+11 + 2 + 8 + 2 + 2 = 25
+
+"............dd........dd."
+12 + 2 + 8 + 2 + 1 = 25
+
+"...........dd.........dd."
+11 + 2 + 9 + 2 + 1 = 25
+
+Wait, let me just count the actual string:
+"............dd.......dd.."
+. . . . . . . . . . . . d d . . . . . . . d d . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+That's 25 chars. I need to remove one.
+
+"............dd......dd..."
+12 + 2 + 6 + 2 + 3 = 25
+
+"............dd........dd"
+12 + 2 + 8 + 2 = 24 ✓
+
+Let me use: "............dd........dd"
+12 dots + dd + 8 dots + dd = 24 ✓
+
+Legs at cols 12-13 and 22-23.
+
+Or: "...........dd..........dd"
+11 dots + dd + 10 dots + dd = 24 ✓
+
+Legs at cols 11-12 and 23-24. But col 24 doesn't exist (canvas is 24 wide, cols 0-23). So that's invalid.
+
+Let me use: "...........dd..........d"
+11 dots + dd + 10 dots + d = 24 ✓
+
+But that makes the front leg only 1 pixel wide. Not great.
+
+Let me try: "...........dd........dd."
+11 dots + dd + 8 dots + dd + 1 dot = 11+2+8+2+1 = 24 ✓
+
+Legs at cols 11-12 and 21-22. Good.
+
+Row 12: "............dd......dd.."
+12 + 2 + 6 + 2 + 2 = 24? Let me count:
+"............dd......dd.."
+. . . . . . . . . . . . d d . . . . . . d d . .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 24 chars. ✓
+
+Wait, let me recount:
+. (1)
+. (2)
+. (3)
+. (4)
+. (5)
+. (6)
+. (7)
+. (8)
+. (9)
+. (10)
+. (11)
+. (12)
+d (13)
+d (14)
+. (15)
+. (16)
+. (17)
+. (18)
+. (19)
+. (20)
+d (21)
+d (22)
+. (23)
+. (24)
+
+OK that's 24. Legs at cols 12-13 and 20-21.
+
+Hmm but I wanted the legs to be reaching forward (to the right). The back leg at cols 12-13 and front leg at cols 20-21 - the front leg is further right than the back leg. That looks like a reaching pose.
+
+Actually, for a bite pose, the front legs should be reaching forward (to the right) and the back legs pushing off (to the left). So:
+- Back leg: cols 10-11 (pushing back-left)
+- Front leg: cols 20-21 (reaching forward-right)
+
+Let me redesign:
+
+Row 11: "..........dd.........dd."  - back leg at 10-11, front leg at 21-22
+. . . . . . . . . . d d . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+That's 23 chars. Need 24. Add a dot at the end:
+"..........dd.........dd.."  - 24 chars ✓
+
+Row 12: "...........dd........dd."  - back leg at 11-12, front leg at 22-23 (reaching forward)
+. . . . . . . . . . . d d . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+
+Wait that's 23. Let me add a dot at the start:
+"............dd........dd."  - 12 dots + dd + 8 dots + dd + 1 dot = 24
+. . . . . . . . . . . . d d . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+Legs at cols 12-13 and 22-23. Good.
+
+Hmm, but the back leg should be more to the left (pushing back). Let me adjust:
+
+Row 11: ".........dd..........dd."  - back leg at 9-10, front leg at 22-23
+. . . . . . . . . d d . . . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 24 chars. ✓
+
+Row 12: "..........dd.........dd."  - back leg at 10-11, front leg at 22-23
+. . . . . . . . . . d d . . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+That's 24 chars. ✓
+
+Hmm, but in row 11 the back leg is at cols 9-10 and in row 12 at cols 10-11. That means the back leg is angled (top further left, bottom further right). That's a bit odd for a pushing-off pose.
+
+Actually, for a lunge/bite pose, the back legs push off (extend back) and the front legs reach forward. So:
+- Back leg: extends back-left (top further left, bottom further left)
+- Front leg: extends forward-right (top further right, bottom further right)
+
+Let me redesign:
+
+Row 11: "..........dd.........dd."  - back leg at 10-11, front leg at 21-22
+Row 12: ".........dd..........dd."  - back leg at 9-10 (further left), front leg at 22-23 (further right)
+
+Wait, that's 25 chars for row 12:
+".........dd..........dd."
+. . . . . . . . . d d . . . . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+Hmm, let me count the string: ".........dd..........dd."
+9 dots + dd + 10 dots + dd + 1 dot = 9+2+10+2+1 = 24
+
+Wait, let me count the actual string character by character:
+".........dd..........dd."
+. . . . . . . . . d d . . . . . . . . . . d d .
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+
+OK that's 24. Let me re-examine:
+- Positions 1-9: . (9 dots)
+- Positions 10-11: d d
+- Positions 12-21: . (10 dots)
+- Positions 22-23: d d
+- Position 24: .
+
+So the back leg is at cols 9-10 (0-indexed), and the front leg is at cols 21-22. The trailing dot at col 23.
+
+And row 11: "..........dd.........dd."
+- Positions 1-10: . (10 dots)
+- Positions 11-12: d d
+- Positions 13-21: . (9 dots)
+- Positions 22-23: d d
+- Position 24: .
+
+Back leg at cols 10-11, front leg at cols 21-22.
+
+So in row 11, back leg at 10-11, front leg at 21-22.
+In row 12, back leg at 9-10, front leg at 21-22.
+
+The back leg shifts left by 1 from row 11 to row 12 (pushing back). The front leg stays at 21-22. That's a slight lunge but not very dramatic.
+
+Let me make it more dramatic:
+
+Row 11: "..........dd.........dd."  - back leg at 10-11, front leg at 21-22
+Row 12: ".........dd...........dd"  - back leg at 9-10, front leg at 22-23
+
+Row 12: ".........dd...........dd"
+9 dots + dd + 11 dots + dd = 9+2+11+2 = 24 ✓
+
+Back leg at cols 9-10 (further left), front leg at cols 22-23 (further right). That's a clear lunge.
+
+OK let me finalize:
+
+```python
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d...........gggegg...",  # 4 tail, head pushed right
+    "..ddd..........ggggggg..",  # 5 tail, upper muzzle
+    ".dddd.........sssscttt..",  # 6 tail, neck with teeth
+    "..bdd.........sssccttt..",  # 7 tail, lower jaw with teeth
+    "...bb.........ssssscccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "..........dd.........dd.",  # 11 legs at top
+    ".........dd...........dd",  # 12 feet (lunge)
+    "........................",  # 13
+)
+```
+
+Let me verify all row widths:
+- Row 0: 24 dots ✓
+- Row 1: 14 dots + dd + 1 dot + d + 6 dots = 14+2+1+1+6 = 24 ✓
+- Row 2: 13 dots + 6 d + 5 dots = 24 ✓
+- Row 3: same as row 2 ✓
+- Row 4: 3 dots + d + 10 dots + gggegg + 4 dots = 3+1+10+6+4 = 24 ✓
+- Row 5: 2 dots + ddd + 10 dots + ggggggg + 2 dots = 2+3+10+7+2 = 24 ✓
+- Row 6: 1 dot + dddd + 9 dots + ssss + c + ttt + 2 dots = 1+4+9+4+1+3+2 = 24 ✓
+- Row 7: 2 dots + bdd + 9 dots + sss + cc + ttt + 2 dots = 2+3+9+3+2+3+2 = 24 ✓
+- Row 8: 3 dots + bb + 9 dots + sssss + ccc + ss = 3+2+9+5+3+2 = 24 ✓
+- Row 9: 12 dots + 12 s = 24 ✓
+- Row 10: 11 dots + 13 s = 24 ✓
+- Row 11: 10 dots + dd + 9 dots + dd + 1 dot = 10+2+9+2+1 = 24 ✓
+- Row 12: 9 dots + dd + 11 dots + dd = 9+2+11+2 = 24 ✓
+- Row 13: 24 dots ✓
+
+All 24 chars. 
+
+Now let me also double-check the COYOTE_CROUCH row widths:
+- Row 0-1: 24 dots each ✓
+- Row 2: same as row 1 of _COYOTE_TOP (14 dots + dd + 1 dot + d + 6 dots = 24) ✓
+- Row 3: same as row 2 (13 dots + 6 d + 5 dots = 24) ✓
+- Row 4: same as row 3 ✓
+- Row 5: same as row 4 of _COYOTE_TOP (3 dots + d + 10 dots + gggegg + 4 dots = 24) ✓
+- Row 6: same as row 5 (2 dots + ddd + 9 dots + ggggggg + 3 dots = 24) ✓
+- Row 7: same as row 6 (1 dot + dddd + 8 dots + sssssss + gg + 2 dots = 24) ✓
+- Row 8: same as row 7 (2 dots + bdd + 8 dots + sss + cccc + ss + 2 dots = 24) ✓
+- Row 9: same as row 8 (3 dots + bb + 8 dots + sssss + ccc + ss + 1 dot = 24) ✓
+- Row 10: same as row 9 (12 dots + 12 s = 24) ✓
+- Row 11: same as row 10 (11 dots + 13 s = 24) ✓
+- Row 12: "...........dddddddddddd." - 11 dots + 12 d + 1 dot = 24 ✓
+- Row 13: 24 dots ✓
+
+All good.
+
+Now let me also verify the COYOTE_RUN:
+
+Frame 1:
+- Rows 0-10: _COYOTE_TOP (11 rows)
+- Row 11: "..........ddd........ddd" - 10 dots + ddd + 8 dots + ddd = 24 ✓
+- Row 12: "..........ddd........ddd" - same ✓
+
+Frame 2:
+- Rows 0-10: _COYOTE_TOP
+- Row 11: "............dddddddd...." - 12 dots + 8 d + 4 dots = 24 ✓
+- Row 12: "............dddddddd...." - same ✓
+
+All good.
+
+Let me also verify the colors are distinct enough against the dark blue-grey floor (#2e323e):
+- s = (170, 130, 80) - sandy brown, clearly different from blue-grey ✓
+- d = (100, 70, 40) - darker brown, still readable ✓
+- c = (235, 215, 175) - cream, very light, clearly different ✓
+- e = (220, 150, 50) - amber, warm color, clearly different ✓
+- b = (30, 22, 18) - black, very dark, might blend with floor but it's only on the tail tip
+
+Hmm, the black tail tip might blend with the dark floor. Let me check: floor is (46, 50, 62), tail tip is (30, 22, 18). The tail tip is slightly darker but still distinguishable. Should be OK.
+
+Actually, let me make the black a bit more distinct. Or use a very dark brown instead:
+
+```python
+"b": (50, 35, 25, 255),  # very dark brown for tail tip
+```
+
+Hmm, that's still pretty dark. Let me keep it as black since "black-tipped" is the description.
+
+Actually, looking at the floor color (46, 50, 62), it's a dark blue-grey. The black tail tip (30, 22, 18) is darker but has a warm tone (more red than blue). The outline algorithm will add a dark outline around the tail tip, making it more visible. So it should be fine.
+
+Let me finalize the code.
+
+One more thing: I should make sure the "wind-up" crouched pose looks like a wind-up. A wind-up typically means the body is coiled, ready to spring. So the legs should be folded under the body, the body should be lower, and the head should be slightly raised (looking forward).
+
+My COYOTE_CROUCH has:
+- Head at row 5-6 (same as run pose, not lowered)
+- Body at rows 9-11 (same as run pose, not lowered)
+- Legs folded into a single row at row 12
+
+Hmm, that's not really a wind-up. The body isn't lowered. Let me redesign to actually lower the body:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "........................",  # 2
+    "..............dd.d......",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    ".............dddddd.....",  # 5 ears
+    "...d..........gggegg....",  # 6 tail, head lowered
+    "..ddd.........ggggggg...",  # 7 tail, muzzle
+    ".dddd........sssssssgg..",  # 8 tail, neck
+    "..bdd........sssccccss..",  # 9 tail, throat
+    "...bb........ssssscccss.",  # 10 tail end, body
+    "............sssssssssssss",  # 11 body
+    "...........dddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+```
+
+Wait, this shifts everything down by 2 rows. The head is now at row 6 (instead of row 4), and the body is at rows 10-11 (instead of 9-10). The legs are folded at row 12.
+
+Let me verify:
+- Row 3: ears
+- Row 4-5: ears continue
+- Row 6: head/eye
+- Row 7: muzzle
+- Row 8: neck
+- Row 9: throat with cream
+- Row 10: body with cream belly
+- Row 11: body
+- Row 12: legs folded
+
+That's a proper crouch. The head is lower, the body is lower, and the legs are folded.
+
+But wait, the tail should also be lower in a crouch. Let me check: tail at rows 6-10 (instead of rows 4-8 in run pose). The tail is at the same position relative to the body, but the body has moved down. So the tail is also lower. Good.
+
+Actually, looking more carefully, the tail in the crouch starts at row 6 (col 3) and ends at row 10 (col 3-4). In the run pose, the tail starts at row 4 (col 3) and ends at row 8 (col 3-4). So the tail has moved down by 2 rows, same as the body. Good.
+
+Let me finalize:
+
+```python
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "........................",  # 2
+    "..............dd.d......",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    ".............dddddd.....",  # 5 ears
+    "...d..........gggegg....",  # 6 tail, head
+    "..ddd.........ggggggg...",  # 7 tail, muzzle
+    ".dddd........sssssssgg..",  # 8 tail, neck
+    "..bdd........sssccccss..",  # 9 tail, throat
+    "...bb........ssssscccss.",  # 10 tail end, body
+    "............sssssssssssss",  # 11 body
+    "...........dddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+```
+
+Hmm, row 12: "...........dddddddddddd." 
+11 dots + 12 d + 1 dot = 24 ✓
+
+OK let me write the final code now.
+
+Actually wait, I want to double-check the crouched pose looks like a wind-up. The key features of a wind-up:
+1. Body lowered (closer to ground) ✓
+2. Legs folded under body ✓
+3. Head slightly raised, looking forward (alert)
+4. Tail tucked or low
+
+In my design, the head is at the same height relative to the body (just both are lower). The legs are folded. The tail is hanging low. That should work as a wind-up pose.
+
+Let me also consider: should the crouch have the head slightly forward (looking ahead)? In my design, the head is at cols 14-19 (same as run pose). That's fine - the coyote is looking forward, ready to pounce.
+
+OK final code:
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (170, 130, 80, 255),  # sandy brown fur
+    "d": (100, 70, 40, 255),  # darker brown
+    "c": (235, 215, 175, 255),  # cream throat/belly
+    "e": (220, 150, 50, 255),  # amber eye
+    "b": (30, 22, 18, 255),  # black tail tip
+}
+
+_COYOTE_TOP: Grid = (
+    "........................",  # 0 top margin
+    "..............dd.d......",  # 1 ear tips
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d..........gggegg....",  # 4 tail, head/eye
+    "..ddd.........ggggggg...",  # 5 tail, muzzle
+    ".dddd........sssssssgg..",  # 6 tail, neck
+    "..bdd........sssccccss..",  # 7 tail, throat with cream
+    "...bb........ssssscccss.",  # 8 tail end, body with cream belly
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "..........ddd........ddd",  # 11 legs spread
+        "..........ddd........ddd",  # 12 feet
+    ),
+    (
+        *_COYOTE_TOP,
+        "............dddddddd....",  # 11 legs gathered
+        "............dddddddd....",  # 12 feet
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "........................",  # 0
+    "........................",  # 1
+    "........................",  # 2
+    "..............dd.d......",  # 3 ears
+    ".............dddddd.....",  # 4 ears
+    ".............dddddd.....",  # 5 ears
+    "...d..........gggegg....",  # 6 tail, head
+    "..ddd.........ggggggg...",  # 7 tail, muzzle
+    ".dddd........sssssssgg..",  # 8 tail, neck
+    "..bdd........sssccccss..",  # 9 tail, throat
+    "...bb........ssssscccss.",  # 10 tail end, body
+    "............sssssssssssss",  # 11 body
+    "...........dddddddddddd.",  # 12 legs folded
+    "........................",  # 13
+)
+
+COYOTE_BITE: Grid = (
+    "........................",  # 0
+    "..............dd.d......",  # 1 ears
+    ".............dddddd.....",  # 2 ears
+    ".............dddddd.....",  # 3 ears
+    "...d...........gggegg...",  # 4 tail, head pushed right
+    "..ddd..........ggggggg..",  # 5 tail, upper muzzle
+    ".dddd.........sssscttt..",  # 6 tail, neck with teeth
+    "..bdd.........sssccttt..",  # 7 tail, lower jaw with teeth
+    "...bb.........ssssscccss",  # 8 tail end, body
+    "............sssssssssssss",  # 9 body
+    "...........ssssssssssssss",  # 10 hindquarters
+    "..........dd.........dd.",  # 11 legs at top
+    ".........dd...........dd",  # 12 feet (lunge)
+    "........................",  # 13
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_bite": SpriteSpec((COYOTE_BITE,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (12, 13)
+    POOF_COLOR = (200, 170, 120)
+```
+
+Wait, I need to double-check the row widths for COYOTE_RUN frames.
+
+Frame 1, row 11: "..........ddd........ddd"
+10 dots + ddd + 8 dots + ddd = 10+3+8+3 = 24 ✓
+
+Frame 1, row 12: "..........ddd........ddd"
+Same as row 11. ✓
+
+Frame 2, row 11: "............dddddddd...."
+12 dots + 8 d + 4 dots = 12+8+4 = 24 ✓
+
+Frame 2, row 12: "............dddddddd...."
+Same. ✓
+
+Good.
+
+Now let me also verify COYOTE_BITE row 11 and 12:
+Row 11: "..........dd.........dd."
+10 dots + dd + 9 dots + dd + 1 dot = 10+2+9+2+1 = 24 ✓
+
+Row 12: ".........dd...........dd"
+9 dots + dd + 11 dots + dd = 9+2+11+2 = 24 ✓
+
+Good.
+
+Let me also verify COYOTE_CROUCH row 12:
+Row 12: "...........dddddddddddd."
+11 dots + 12 d + 1 dot = 11+12+1 = 24 ✓
+
+Good.
+
+One last thing: the ANCHOR. For the coyote, the feet are at row 12 in the run pose. The ANCHOR should be on the row just below the feet (row 13), centered between the feet.
+
+In the run pose, the feet are at:
+- Frame 1: back leg at cols 10-12, front leg at cols 21-23. Center between them: col 16-17.
+- Frame 2: legs gathered at cols 12-19. Center: col 15-16.
+
+Hmm, the center of the feet varies between frames. Let me pick a consistent center. For frame 1, the back foot is at col 10-12 and the front foot is at col 21-23. The midpoint is col 16. But the body center is at col 12 (hindquarters at col 11, body extending to col 23).
+
+Actually, ANCHOR is the point on the ground between the feet. For a side-view figure, this is typically the center of the figure horizontally. The coyote's body extends from col 1 (tail) to col 23 (muzzle tip).

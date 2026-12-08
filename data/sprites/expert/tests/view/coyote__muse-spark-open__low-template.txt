@@ -1,0 +1,117 @@
+model: meta-models/muse-spark-open
+kind: coyote
+effort: low/template
+finish: stop
+tokens: 1112 (171 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Canvas 22x14 for every body grid. Coyote about 18x11 inside it, feet on row 11, so ANCHOR (11, 12) centered between feet one row below.
+- Palette: b sandy-brown base, d darker brown shading on legs/back, l cream throat/belly highlight, e amber eye, k black tail tip/nose, t white teeth, n pink tongue optional.
+- Shared top `_COYOTE_TOP` rows 0-8 (pointed ears, narrow muzzle, amber eye, cream throat, sandy back, bushy tail hanging low) reused for run frames.
+- coyote_run 2 frames: lope with legs extended then gathered; only leg rows change.
+- coyote_crouch 1 frame: body lowered 2 rows, tail sag, legs folded.
+- coyote_snap 1 frame: head thrust forward with jaws open showing teeth/tongue, forelegs reaching.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "b": (173, 133, 79, 255),  # sandy brown
+    "d": (122, 86, 48, 255),  # darker brown
+    "l": (232, 220, 184, 255),  # cream throat/belly
+    "e": (224, 152, 42, 255),  # amber eye
+    "k": (28, 26, 24, 255),  # black tip/nose
+    "t": (245, 242, 232, 255),  # teeth
+    "n": (198, 110, 110, 255),  # tongue
+}
+
+_COYOTE_TOP: Grid = (
+    "......................",
+    ".............b.b......",
+    "............bbbbbb....",
+    "...k........bbbe bl...",
+    "....bb......bbbbbbb...",
+    ".....blllllbbbbbbb....",
+    ".....bbbbbbbbbbbbb....",
+    ".....dbbbbbbbbbbd.....",
+    "......dddddddddd.kk...",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        ".....dd......dd.......",
+        "....dd........dd......",
+        "...dd..........dd.....",
+        "......................",
+        "......................",
+    ),
+    (
+        *_COYOTE_TOP,
+        "......dd....dd........",
+        "......dd....dd........",
+        "......dd....dd........",
+        "......................",
+        "......................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "......................",
+    "......................",
+    "......................",
+    ".............b.b......",
+    "..k.........bbbbbb....",
+    "...bb.......bbbe bl...",
+    "....blllllbbbbbbbbb...",
+    "....bbbbbbbbbbbbbb....",
+    "....dbbbbbbbbbbdkk....",
+    ".....dddddddddd.......",
+    ".....ddd.....ddd......",
+    "......................",
+    "......................",
+    "......................",
+)
+
+COYOTE_SNAP: Grid = (
+    "......................",
+    ".............b.b......",
+    "............bbbbbb....",
+    "...k........bbbe bl...",
+    "....bb......bbbbbbbbk.",
+    ".....blllllbbbbbb t t.",
+    ".....bbbbbbbbbbbbb n .",
+    ".....dbbbbbbbbbbd t t.",
+    "......dddddddddd.kk...",
+    "....dd........dd.......",
+    "...dd..........dd......",
+    "......................",
+    "......................",
+    "......................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (11, 12)
+    POOF_COLOR = (173, 133, 79)
+```
+
+==================== REASONING ====================
+Need to produce wolf-like but coyote description: lean sandy-brown, cream throat/belly, large pointed ears, narrow muzzle, amber eyes, black-tipped bushy tail. Canvas similar to wolf 20x14? Need medium-sized, a little longer than hero is tall. Hero ~10x14, so length maybe ~16-18. Use canvas maybe 22x14? Follow earlier pattern. Provide Plan and code.
+
+Must follow output spec: MonsterView only, no projectile. Need 3 SPRITES entries: run, crouch, bite/snap. Probably name keys coyote_run, coyote_crouch, coyote_snap? Description says loping running, crouched wind-up, snapping pose. Use those names.
+
+Palette letters: g? but sandy brown etc. Need define.
+
+Provide grids.
+
+

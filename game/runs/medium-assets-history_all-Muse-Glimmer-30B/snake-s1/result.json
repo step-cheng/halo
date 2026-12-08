@@ -1,0 +1,34 @@
+{
+  "id": "snake",
+  "sample_index": 1,
+  "base_commit": "69707ea55aacbbb6a4ffba3718c38041179c4ddf",
+  "reward": 2.0,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 114,
+    "failed": [
+      "tests.test_invariants::test_invariants_hold_every_step[0-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[1-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[4-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[5-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[6-RandomBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[7-RandomBot]",
+      "tests.test_pixels::test_every_sprite_validates[fireball]",
+      "tests.test_pixels::test_built_surfaces_are_exactly_the_table",
+      "tests.test_smoke::test_app_runs_120_frames_headless"
+    ],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 25190,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

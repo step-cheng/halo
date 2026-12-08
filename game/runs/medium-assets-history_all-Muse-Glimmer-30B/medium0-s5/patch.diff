@@ -1,0 +1,212 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -274,6 +274,16 @@
+ )
+ 
+ 
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3),
++    hurt=BoxDef(14, 8, 0, -4),
++    behaviour=WOLF.behaviour,
++    attack=WolfAttackConfig(windup=0.25, lunge_distance=16.0),
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -314,8 +324,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cat.py b/src/dungeon/render/assets/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cat.py
+@@ -0,0 +1,146 @@
++"""Cat monster view: orange tabby with bite arc. Copy of WolfView template."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.ai.wolf import wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++CAT_PALETTE: dict[str, RGBA] = {
++    "o": (255, 165, 0, 255),   # orange fur
++    "d": (200, 120, 0, 255),   # darker stripes
++    "e": (80, 200, 80, 255),   # green eyes
++    "w": (255, 255, 255, 255), # white paws
++}
++
++CAT_BITE_ARC_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "p": (200, 214, 230, 255),
++}
++
++CAT_BITE_ARC = (
++    "p......",
++    "pp.....",
++    "ppp....",
++    ".www...",
++    "..www..",
++    "...ww..",
++    "...www.",
++    "....ww.",
++    "....ww.",
++    ".....ww",
++    ".....ww",
++    ".....ww",
++    ".....ww",
++    ".....ww",
++    ".....ww",
++    ".....ww",
++    "....ww.",
++    "....ww.",
++    "...www.",
++    "...ww..",
++    "..www..",
++    ".www...",
++    "ppp....",
++    "pp.....",
++    "p......",
++)
++
++CAT_RUN_FRAME_A = (
++    "................",
++    "........e.......",
++    ".......oo.......",
++    "......oo.oo.....",
++    ".....oo...oo....",
++    "...oooodooooo...",
++    "...oooooooooo...",
++    "....ooo..ooo....",
++    ".....oo..oo.....",
++    "......oo........",
++    "................",
++    "................",
++)
++
++CAT_RUN_FRAME_B = (
++    "................",
++    "........e.......",
++    ".......oo.......",
++    "......oo.oo.....",
++    ".....oo...oo....",
++    "...oooodooooo...",
++    "...oooooooooo...",
++    "....ooo..ooo....",
++    ".....oo..ww.....",
++    "......oo........",
++    "................",
++    "................",
++)
++
++CAT_RUN = (CAT_RUN_FRAME_A, CAT_RUN_FRAME_B)
++
++CAT_CROUCH = (
++    "................",
++    "................",
++    "................",
++    "........e.......",
++    ".......oo.......",
++    ".....ooo.ooo....",
++    "...oooodooooo...",
++    "...oooooooooo...",
++    "....ooo..ooo....",
++    "....ddd....ddd..",
++    "................",
++    "................",
++)
++
++CAT_POUNCE = (
++    "................",
++    "........e.......",
++    ".......oo.......",
++    "......oo.oo.....",
++    ".....oo...oo....",
++    "...oooodooooo...",
++    "...oooooooooo...",
++    "....ooo..ooo....",
++    "....ooo..ooo....",
++    "....ooo..ooo....",
++    "................",
++    "................",
++)
++
++
++class CatView(MonsterView):
++    SPRITES = {
++        "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++        "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++        "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++        "cat_bite_arc": SpriteSpec((CAT_BITE_ARC,), CAT_BITE_ARC_PALETTE, outline=False),
++    }
++    ANCHOR = (8, 12)
++    POOF_COLOR = (210, 170, 150)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "cat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "cat_pounce", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "cat_run", int(ctx.anim_time * 9 + m.id) % len(CAT_RUN)
++        return "cat_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 9)
++        arc = self.frames["cat_bite_arc"][0].normal
++        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.cat import CatView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "cat": CatView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

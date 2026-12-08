@@ -1,0 +1,258 @@
+model: moonshotai/Kimi-K3.1-Pro
+kind: coyote
+effort: low/template
+finish: stop
+tokens: 3633 (2642 reasoning)
+
+==================== ANSWER ====================
+Plan:
+- Every body grid shares a 20x14 canvas. The coyote is about 17 pixels long and 11 tall, with its feet ending on row 11; `ANCHOR` is `(10, 12)`.
+- Palette: `s` sandy-brown fur, `h` lighter fur along the back, `d` darker fur on the legs and tail, `c` cream throat and belly, `e` amber eye, `k` black tail tip, and `m` dark mouth interior.
+- `_COYOTE_TOP` holds the shared ears, narrow head, body, and low bushy tail for both running frames. Only the legs change: first extended fore and aft, then gathered beneath the body.
+- `coyote_run`, 2 frames: the loping leg cycle described above.
+- `coyote_crouch`, 1 frame: the head and body drop two rows, with short folded legs and the tail remaining low.
+- `coyote_snap`, 1 frame: the upper and lower jaws separate around a dark mouth opening, while the legs stretch into a forward lunge.
+
+```python
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (177, 138, 87, 255),   # sandy-brown fur
+    "h": (202, 169, 113, 255),  # lighter back
+    "d": (120, 91, 60, 255),    # darker legs and tail
+    "c": (229, 211, 165, 255),  # cream throat and belly
+    "e": (235, 177, 50, 255),   # amber eye
+    "k": (45, 43, 40, 255),     # black tail tip
+    "m": (74, 47, 40, 255),     # mouth interior
+}
+
+_COYOTE_TOP: Grid = (
+    "....................",
+    "............d..d....",
+    "...........ss..ss...",
+    "...........ssssss...",
+    "....d......sssses...",
+    ".....d.hhhhhhssssss.",
+    "...dddssssssssssss..",
+    "..kkk.sssssssccc....",
+    "..kk...ccccccc......",
+)
+
+COYOTE_RUN: tuple[Grid, ...] = (
+    (
+        *_COYOTE_TOP,
+        "......dd....dd......",
+        ".....dd......dd.....",
+        "....dd........dd....",
+        "....................",
+        "....................",
+    ),
+    (
+        *_COYOTE_TOP,
+        ".......dd..dd.......",
+        "......dd....dd......",
+        ".....dd......dd.....",
+        "....................",
+        "....................",
+    ),
+)
+
+COYOTE_CROUCH: Grid = (
+    "....................",
+    "....................",
+    "....................",
+    "............d..d....",
+    "...........ss..ss...",
+    "...........ssssss...",
+    "....d......sssses...",
+    ".....d.hhhhhhssssss.",
+    "...dddssssssssssss..",
+    "..kkk.sssssssccc....",
+    "..kk...ccccccc......",
+    ".....ddd...ddd......",
+    "....................",
+    "....................",
+)
+
+COYOTE_SNAP: Grid = (
+    "....................",
+    "............d..d....",
+    "...........ss..ss...",
+    "...........ssssss...",
+    "....d......sssses...",
+    ".....d.hhhhhhssssss.",
+    "...dddsssssssmmmm...",
+    "..kkk.ssssssscccccc.",
+    "..kk...ccccccc......",
+    ".....dd.....dd......",
+    "....dd.......dd.....",
+    "...dd.........dd....",
+    "....................",
+    "....................",
+)
+
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_run": SpriteSpec(COYOTE_RUN, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (10, 12)
+    POOF_COLOR = (177, 138, 87)
+```
+
+==================== REASONING ====================
+I'll respond with code only after Plan. Should design sprites carefully satisfying constraints. Should interpret "amberipped" typo likely "black-tipped bushy tail" and amber eyes. Coyote medium lean length >14 ~18. Canvas maybe 20x14 similar wolf but distinct lean, larger ears, narrow muzzle, cream throat belly, sandy brown, black tip hanging low. 2 run, crouch, snap. No effect/projectile. Perhaps use imports base and pixels, no future import (previous had but spec only imports names; comply). I'll plan sizes, palette, sharing, anchors. All grids equal. Outline true margin at least one pixel where outline. Must ensure bounds: 20x14 maybe feet row 11 anchor 12. Body rows 1-11. Coyote facing right. Tail left, head right. Lean body. Ears big pointed rows1 etc. Black tip tail hanging low at left. Cream throat/belly. Run frames differ legs. Crouch lower but within canvas feet same row 11, head lower. Snap jaws open no teeth asked? Jaws open can show maybe dark mouth and cream. Palette main base s, shade d, highlight h maybe lighter back. c cream, e amber, k black tail tip, m dark mouth optional. Main color 3 tones. Make sure to avoid black floor issue. Outline dark. All dimensions.
+
+Kimi will design robust pixel art.
+
+Canvas 20 wide,14 high. Figure run top row1, x2 to18, feet row11 x...? Anchor 10,12. Head facing right with ears at x12-15. body from x5 to12, muzzle to18. Tail hanging low left x2..5. Run top shared rows0..8, legs rows9..11. I'll draw anatomically.
+
+Rows:
+0 20 dots
+1 "............d...d..."? Ears: big pointed, tips dark. Want ears x12,15. Body. Use 'd' ear dark maybe 's' etc.
+Index help.
+
+I'll create explicit strings length 20.
+
+Could model similar previous wolf but lean:
+Row1 "............d..d...." count 12 dots +d at12 +2dots (13,14)+d15+4 dots =20.
+Row2 "...........ss..ss..." 11 dots + ss x11-12 +2dots x13-14 +ss x15-16 +3 dots =20. Large ears bases, okay.
+Row3 "...........ssssss..." 11+6+3=20.
+Row4 "..k........sssses..." -> head x11-16 with eye at15? sequence s s s s e s positions11-16. Tail k x2.
+Row5 "...kk.....ssssssss.." tail x3-4, body head x11..18? 3+2+5=10 then 8 chars x10..17 +2. Should narrow muzzle to x18 ideally.
+Row6 "....dd..hhhhhhssssss" 4 +2 +2 =8 then h6 x8-13 then s6 x14-19 touches boundary x19 no margin! Must keep x18 max. "....dd..hhhhhhsssss." 4+2+2+6+5+1=20, head muzzle x13..17.
+But back highlight should body x6..12, head separate. Row6 tail, back.
+Row7 ".....dssssssssscss.." maybe tail to body, throat cream near x14. Count 5+1+9? I'll plan.
+Rows need shape coherent, colors.
+
+Perhaps use pixel drawing coordinates systematically.
+
+Canvas width20.
+Ear/head:
+r1 x12 d, x15 d
+r2 x11-12 s, x15-16 s
+r3 x11-16 s
+r4 x11-14 s, x15 e, x16 s
+r5 x10-13 s head, x14-17 s muzzle? narrow muzzle single height. Could r5 x10-17 s.
+r6 x9-13 s and x14-17 s? back connects. cream throat r7 x13-14.
+Body:
+r5 tail x3-4 k and body? 
+r6 x4-5 d, x6-12 h highlight, x13-17 s
+r7 x5 d, x6-14 s, x15? cream throat
+r8 x6-13 c belly, x14 c throat; tail d at5?
+Tail hanging low:
+r4 x2 k
+r5 x3-4 k
+r6 x4-5 d
+r7 x5-6 d
+r8 x6 d connected underside. This looks tail droops from rump? Tail base should rump x5 at row6 then down left toward tip x2 row4? Actually tail held low behind, head right: tail extends left/down. Tip should x2 at r8, base x6 r6. So k at r7-8, d r5-6. Design:
+r5 x2d? Tail base r6 x5-6, r7 x3-5 d, r8 x2-4 k. Hanging low. Good.
+r5 x3 d maybe
+r6 x4-6 d
+r7 x3-5 d
+r8 x2-4 k. Separate from body maybe okay.
+
+Body r5 x7-12 h? Back. r6 x6-13 s. r7 x6-14 s/c. r8 x6-13 c. Legs below.
+
+Shared top:
+r0 empty
+r1 ears
+r2 ears
+r3 ears
+r4 tail? x3d plus head
+r5 x4d + back x6-12 h + head x13-17 s? Hmm body/head.
+r6 x3-5 d tail + body x6-13 s + muzzle x14-17 s
+r7 x2-4 k tail + body x6-12 s + throat x13-14 c
+r8 x2-3 k + belly x6-13 c
+Then legs 9-11. Body 8 tall. Lean.
+
+Should make all rows exact. Could use script mentally.
+
+r1 "............d..d...." yes 20.
+r2 "...........ss..ss..." yes.
+r3 "...........ssssss..." yes.
+r4 "....d......sssses..." =4 dots d at4 +6 dots x5-10 +6 chars x11-16 +3 dots. 4+1+6+6+3=20.
+r5 ".....d.hhhhhhssssss." =5 dots,d5,dot6,h six x7-12,s six x13-18,dot19. 5+1+1+6+6+1=20. muzzle x18 leaving one pixel at19 good.
+r6 "...dddssssssssssss.." =3 dots d3 x3-5 +s12 x6-17 +2 dots. total20.
+r7 "..kkk.sssssssccc...." =2+3+1+7+3+4=20. body s x6-12 c x13-15.
+r8 "..kk...ccccccc......" =2+2+3+7+6=20. c x8-14.
+Legs:
+r9 "......dd....dd......": 6+2+4+2+6=20. x6-7 and12-13
+r10 spread ".....dd......dd....." =5+2+6+2+5=20
+r11 "....dd........dd...." =4+2+8+2+4. Good run frame 1.
+frame2 legs angled loping:
+r9 ".......dd..dd......." =7+2+2+2+7=20
+r10 "......dd....dd......" 6+2+4+2+6
+r11 ".....dd......dd....." 5+2+6+2+5. Less dramatic. Could one extended front and rear. Fine.
+
+Crouch: rows0-2 empty. Head at3 etc body shifted2 rows. Feet row11, body belly row10, legs row11. Tail hanging low. Use same silhouette shift rows1-8 -> rows3-10. Then legs one row. Shared top spread? `_COYOTE_TOP` can spread for run only, crouch maybe transform no helper. Fine.
+r3 ears
+r4 ears
+r5 ears
+r6 head tail
+r7 body
+r8 body
+r9 throat
+r10 belly
+r11 legs ".....ddd...ddd....."? Count 5+3+3+3+6=20. Feet all same row. Crouch reaches similar height.
+Empty rows12-13.
+
+Snap pose: base body same but head jaws open. Keep ears r1-3, r4 head eye, upper jaw r5 x13-18 s, gap r6 head maybe x13 s and mouth m x14-17? Lower jaw r7 x13-18 s or cream, open visible. Narrow muzzle. Body rows same. I'll modify shared rows, can't share top entire. Could define full grid. Use m dark mouth. No teeth needed. Should jaws open obvious:
+r4 x11-16 head
+r5 back h x7-12 and head s x13-18 (upper jaw)
+r6 tail d x3-5, body s x6-12, head base s at13, mouth m x14-17, dot18-19. This creates mouth dark interior. r7 tail k x2-4, body s x6-12, lower jaw c x13-18 (six cream), one dot. Open jaw? dark mouth row gives.
+r8 belly same.
+Legs lunge:
+r9 x5-6 d and x12-13d
+r10 x4-5d and x14-15d
+r11 x3-4d and x16-17d. All margin.
+
+But "snapping pose with jaws open" good. Eye amber. Black tipped tail. Main shade three tones? d darker legs/tail, s sandy base, h lighter back. Cream c. e amber, k near black, m dark mouth. Palette comments.
+
+POOF_COLOR mid body e.g. (176,137,86) matching base. RGB s maybe (177,138,87). h (202,169,113), d (120,91,60). c (229,211,165), e (235,177,50), k (45,43,40), m (74,47,40). Good floor contrast.
+
+Public constants COYOTE_RUN, COYOTE_CROUCH, COYOTE_SNAP. Description asks running, crouched wind-up, snapping. Keys "coyote_run","coyote_crouch","coyote_snap". User calls previous wolf bite etc. Fine.
+
+Plan include canvas 20x14, body approx17x11, feet row11 anchor(10,12). palette. _COYOTE_TOP shared run frames. snap bespoke head same body/legs changes. no mirror necessary.
+
+No extra imports. Ensure strings equal. Crouch copy correct:
+(
+20 dots,
+20,
+20,
+r1,
+r2,
+r3,
+r4,
+r5,
+r6,
+r7,
+r8,
+r11 crouch,
+20,
+20
+)
+Yes 14 rows.
+
+Snap 14:
+r0
+r1
+r2
+r3
+r4
+r5
+custom r6 "...dddsssssssmmmm..." count 3+3+7+4+3=20. body s x6-12, m x13-16. But lower jaw starts x13. Head upper r5 x13-18. Mouth row x13-16. Open gap and lower jaw.
+r7 "..kkk.ssssssscccccc." =2+3+1+7+6+1=20. c x13-18.
+r8 same.
+legs.
+Potential tail separated by transparent dot at x5 on r7 while body x6. Outline fine.
+Top r6 body x6-17. Good.
+
+Running eye at r4. Big ears. Good.
+
+Anchor centered feet? Feet spans x4-15 across run frames average 9.5, x10. good.
+
+No attack effect as not asked. Now respond.

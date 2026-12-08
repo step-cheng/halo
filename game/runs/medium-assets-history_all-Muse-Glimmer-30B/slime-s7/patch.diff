@@ -1,0 +1,295 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -189,7 +189,18 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class SlimeAttackConfig:
++    cooldown_min: float = 2.0
++    cooldown_max: float = 4.0
++    bubble_speed: float = 40.0
++    bubble_damage: int = 1
++    bubble_radius: float = 4.0
++    bubble_lifetime: float = 10.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SlimeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +282,31 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++
++SLIME = MonsterConfig(
++    kind="slime",
++    hp=8,
++    speed=32.0,
++    body=BoxDef(14, 5, 0, -2.5),
++    hurt=BoxDef(14, 7, 0, -3.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "any",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=SlimeAttackConfig(),
++    intent_duration=(0.8, 2.0),
+ )
+ 
+ 
+@@ -314,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SLIME)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("slime", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bubble.py b/src/dungeon/render/assets/bubble.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bubble.py
+@@ -0,0 +1,32 @@
++"""Pink bubble projectile view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BUBBLE_PALETTE: dict[str, RGBA] = {
++    "p": (255, 140, 200, 255),
++    "w": (255, 240, 240, 200),
++}
++
++BUBBLE: Grid = (
++    "..p..",
++    ".ppp.",
++    "pwpwp",
++    ".ppp.",
++    "..p..",
++)
++
++class BubbleView(ProjectileView):
++    SPRITES = {"bubble": SpriteSpec((BUBBLE,), BUBBLE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 180, 220)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bubble import BubbleView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.slime import SlimeView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "slime": SlimeView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bubble": BubbleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/slime.py b/src/dungeon/render/assets/slime.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/slime.py
+@@ -0,0 +1,41 @@
++"""Pink slime monster view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SLIME_PALETTE: dict[str, RGBA] = {
++    "p": (255, 150, 200, 255),
++    "y": (255, 230, 120, 255),
++    "o": (255, 180, 100, 255),
++}
++
++SLIME_IDLE: Grid = (
++    "......p......",
++    ".....pyyp....",
++    "....poypp....",
++    "...pooypp....",
++    "ppppppppppppp",
++    ".ppppppppppp.",
++    "..ppppppppp..",
++    "...ppppppp...",
++    "....ppppp....",
++)
++
++class SlimeView(MonsterView):
++    SPRITES = {
++        "slime_idle": SpriteSpec((SLIME_IDLE,), SLIME_PALETTE, outline=True),
++    }
++    ANCHOR = (6, 8)
++    POOF_COLOR = (255, 180, 210)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # static idle; could bob with anim_time but keep simple
++        return "slime_idle", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.slime import SlimeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "slime": SlimeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/slime.py b/src/dungeon/sim/ai/slime.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/slime.py
+@@ -0,0 +1,91 @@
++"""Pink slime brain: random wander, fires pink bubbles in 8 directions."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SlimeAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def slime_attack_config(mcfg: MonsterConfig) -> SlimeAttackConfig:
++    if not isinstance(mcfg.attack, SlimeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SlimeAttackConfig")
++    return mcfg.attack
++
++
++class SlimeBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = slime_attack_config(mcfg)
++        monster.attack_cooldown = rng.uniform(a.cooldown_min, a.cooldown_max)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list,
++    ) -> None:
++        a = slime_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++
++        # movement
++        offset = state.hero.pos - monster.pos
++        update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        if monster.vel.length_sq() > 0.0:
++            monster.facing = monster.vel.normalized()
++
++        # attack: can move and attack simultaneously
++        monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++        if monster.attack_cooldown <= 0.0:
++            _fire_bubbles(state, monster, a)
++            monster.attack_cooldown = state.rng.uniform(a.cooldown_min, a.cooldown_max)
++
++        # keep attack phase in MOVE so it never telegraphs
++        monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list,
++    ) -> None:
++        pass
++
++
++def _fire_bubbles(state: GameState, monster: Monster, a: SlimeAttackConfig) -> None:
++    # 8 directions around the slime
++    for i in range(8):
++        angle = math.radians(i * 45)
++        dir_vec = Vec2.from_angle(angle)
++        # spawn a little outside the body to avoid immediate self-collision
++        spawn_offset = dir_vec * 8.0
++        pos = monster.pos + spawn_offset
++        vel = dir_vec * a.bubble_speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="bubble",
++                team=Team.MONSTER,
++                pos=pos,
++                vel=vel,
++                radius=a.bubble_radius,
++                damage=a.bubble_damage,
++                lifetime=a.bubble_lifetime,
++                origin=pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )

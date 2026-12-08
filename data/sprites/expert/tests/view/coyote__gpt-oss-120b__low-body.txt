@@ -1,0 +1,147 @@
+model: openai/gpt-oss-120b
+kind: coyote
+effort: low/body
+finish: stop
+tokens: 1408 (None reasoning)
+
+==================== ANSWER ====================
+**Plan:**
+- **Canvas & anchor** – Use a 18 × 14 canvas for every pose. The coyote’s body occupies roughly 15 × 12 pixels; its feet end on row 12, so the game places the monster at the centre of the feet on the next row: `ANCHOR = (9, 13)`.
+- **Palette letters**
+  - `s` – sandy‑brown base fur (main body)
+  - `c` – darker sand for shading on the back and legs
+  - `m` – cream for throat and belly
+  - `e` – amber eye
+  - `t` – black tip of the bushy tail
+  - `w` – white teeth (used only in the snapping pose)
+- **Shared rows / parts**
+  - `_COYOTE_TOP` (rows 0‑6) contains the head, ears, eye and the upper back; it is reused by all poses.
+  - The tail is drawn in the bottom rows and is the same in every pose; only the leg rows change.
+  - Running frames differ only in the two leg rows (front vs. back leg forward).
+  - The crouch pose drops the whole body two rows lower inside the same canvas and folds the legs into a single short row.
+  - The snap pose lifts the head a pixel rightward, opens the jaws and adds two white teeth.
+- **Sprites**
+  - `coyote_lop` – 2‑frame running animation.
+  - `coyote_crouch` – single crouched wind‑up pose.
+  - `coyote_snap` – single snapping pose with teeth.
+
+```python
+from __future__ import annotations
+
+from dungeon.render.assets.base import MonsterView
+from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+
+COYOTE_PALETTE: dict[str, RGBA] = {
+    "s": (180, 150, 110, 255),  # sandy brown fur
+    "c": (140, 110,  80, 255),  # darker shade
+    "m": (240, 225, 200, 255),  # cream throat/belly
+    "e": (240, 180,  80, 255),  # amber eye
+    "t": (  0,   0,   0, 255),  # black tail tip
+    "w": (250, 250, 250, 255),  # white teeth
+}
+
+# rows 0‑6 – head, ears, eye, upper back – shared by every pose
+_COYOTE_TOP: Grid = (
+    "..................",
+    "......s....s......",
+    ".....ss...ss......",
+    "......s.e.s.......",
+    "......sssss.......",
+    "......s.c.s.......",
+    "......s...s.......",
+)
+
+# legs rows – will be over‑laid onto the shared top for each pose
+# Running frame 0: front leg forward, back leg back
+_COYOTE_LEGS_RUN0: Grid = (
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "....c........c....",
+    "...c..........c...",
+    "..c............c..",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+)
+
+# Running frame 1: back leg forward, front leg back
+_COYOTE_LEGS_RUN1: Grid = (
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+    "..c............c..",
+    "...c..........c...",
+    "....c........c....",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+)
+
+# Crouch pose – body lowered two rows, legs folded into a short row
+_COYOTE_CROUCH: Grid = (
+    "..................",
+    "..................",
+    "..................",
+    "......s....s......",
+    ".....ss...ss......",
+    "......s.e.s.......",
+    "......sssss.......",
+    "......s.c.s.......",
+    "......s...s.......",
+    "......c....c......",
+    "......c....c......",
+    "..................",
+    "..................",
+    "..................",
+)
+
+# Snap pose – head shifted right, mouth open with two white teeth
+_COYOTE_SNAP: Grid = (
+    "..................",
+    "......s....s......",
+    ".....ss...ss......",
+    "......s.e.s..w....",
+    "......sssss.w.....",
+    "......s.c.s.......",
+    "......s...s.......",
+    "....c........c....",
+    "...c..........c...",
+    "..c............c..",
+    "..................",
+    "..................",
+    "..................",
+    "..................",
+)
+
+# Tail (black tip) is already part of the bottom rows of each grid;
+# the tip is drawn as `t` in the final row of the canvas.
+
+# Assemble full frames by concatenating the shared top with the appropriate leg rows
+COYOTE_LOP: tuple[Grid, ...] = (
+    tuple(_COYOTE_TOP + _COYOTE_LEGS_RUN0[7:]),  # frame 0
+    tuple(_COYOTE_TOP + _COYOTE_LEGS_RUN1[7:]),  # frame 1
+)
+
+class CoyoteView(MonsterView):
+    SPRITES = {
+        "coyote_lop": SpriteSpec(COYOTE_LOP, COYOTE_PALETTE, outline=True),
+        "coyote_crouch": SpriteSpec((COYOTE_CROUCH,), COYOTE_PALETTE, outline=True),
+        "coyote_snap": SpriteSpec((COYOTE_SNAP,), COYOTE_PALETTE, outline=True),
+    }
+    ANCHOR = (9, 13)               # centred under the feet, one row below them
+    POOF_COLOR = (170, 150, 120)   # mid‑tone of the sandy fur for death particles
+```
+
+==================== REASONING ====================
+We need provide plan and code. Provide canvas size maybe 18x14. Anchor accordingly. Provide palette letters. Provide grids. Provide view class. No projectile. Provide running frames with leg positions. Provide crouch and snap. Provide bite arc? Not requested. So just these.

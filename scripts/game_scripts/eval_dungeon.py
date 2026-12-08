@@ -4,6 +4,8 @@ Run inside the Halo image from the repo root. Every eval_env.py flag passes thro
 (``--training_config`` included); this wrapper adds:
   --prompts PATH...   .md files or folders of them, one example each (id = file name), in place
                       of --dataset
+  --tasks FILE        a JSONL of game/tasks rows (python -m tasks.generate), in place of --dataset:
+                      each episode is also graded by its task's verifier
   --patch_dir DIR     after the eval, write DIR/<id>-s<sample>/patch.diff and result.json for
                       every episode, for ``game/tools/sandbox.py try DIR/<id>-s<sample>``
   --request_timeout S seconds one model turn may take (default 600; eval_env.py has no flag for it and
@@ -72,16 +74,21 @@ def export_patches(trajectories: Path, patch_dir: Path) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--prompts", nargs="+")
+    parser.add_argument("--tasks", type=Path)
     parser.add_argument("--patch_dir", type=Path)
     parser.add_argument("--request_timeout", type=float, default=600.0)
     ours, rest = parser.parse_known_args()
     eval_contract.REQUEST_TIMEOUT_SECONDS = ours.request_timeout  # read when the rollout config is built
 
     with tempfile.TemporaryDirectory() as tmp:
+        if ours.prompts and ours.tasks:
+            raise SystemExit("pass --prompts or --tasks, not both")
         if ours.prompts:
             dataset = Path(tmp) / "prompts.jsonl"
             write_prompt_dataset(ours.prompts, dataset)
             rest += ["--dataset", str(dataset), "--split", "train"]
+        if ours.tasks:
+            rest += ["--dataset", str(ours.tasks.resolve()), "--split", "train", "--context_fields", "task"]
         if "--env_type" not in rest and "--training_config" not in rest:
             rest += ["--env_type", ENV_NAME]
         trajectories = None

@@ -15,15 +15,15 @@ def steps(seconds: float) -> int:
 
 def test_cooldown_enforced_while_held() -> None:
     world, state = empty_state()
-    events = run(world, state, FIRE, steps(0.5))
-    # shots at t = 0, 0.2, 0.4
-    assert count(events, ShotFired) == 3
+    events = run(world, state, FIRE, steps(2.5 * CFG.gun.fire_cooldown))
+    # shots at t = 0, 1 and 2 cooldowns
+    assert count(events, ShotFired) == min(3, CFG.gun.magazine)
 
 
 def test_magazine_empties_after_six_and_auto_reloads() -> None:
     world, state = empty_state()
-    events = run(world, state, FIRE, steps(6 * 0.2) + 1)
-    assert count(events, ShotFired) == 6
+    events = run(world, state, FIRE, steps(CFG.gun.magazine * CFG.gun.fire_cooldown) + 1)
+    assert count(events, ShotFired) == CFG.gun.magazine
     assert state.hero.gun.ammo == 0
     assert count(events, ReloadStarted) == 1  # 7th trigger pull started the reload
     assert state.hero.gun.reloading
@@ -31,7 +31,7 @@ def test_magazine_empties_after_six_and_auto_reloads() -> None:
 
 def test_reload_takes_configured_time() -> None:
     world, state = empty_state()
-    state.hero.gun.ammo = 2
+    state.hero.gun.ammo = CFG.gun.magazine - 1
     run(world, state, RELOAD, 1)
     n = steps(CFG.gun.reload_time)
     events = run(world, state, IDLE, n - 1)
@@ -43,11 +43,11 @@ def test_reload_takes_configured_time() -> None:
 
 def test_no_firing_during_reload() -> None:
     world, state = empty_state()
-    state.hero.gun.ammo = 3
+    state.hero.gun.ammo = CFG.gun.magazine - 1
     run(world, state, RELOAD, 1)
-    events = run(world, state, FIRE, steps(1.0))
+    events = run(world, state, FIRE, steps(CFG.gun.reload_time) - 2)
     assert count(events, ShotFired) == 0
-    assert state.hero.gun.ammo == 3
+    assert state.hero.gun.ammo == CFG.gun.magazine - 1
 
 
 def test_reload_ignored_when_full() -> None:

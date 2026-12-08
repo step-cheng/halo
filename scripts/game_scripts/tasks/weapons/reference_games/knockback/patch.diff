@@ -1,0 +1,12 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -156,7 +156,7 @@
+ @dataclass(frozen=True)
+ class HitReactionConfig:
+     flash_time: float = 0.08  # white flash on damage (renderer)
+-    knockback_speed: float = 60.0  # initial knockback impulse, px/s
++    knockback_speed: float = 240.0  # initial knockback impulse, px/s
+     knockback_time: float = 0.1  # impulse decays linearly to zero over this time
+ 
+ 

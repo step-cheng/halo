@@ -1,0 +1,72 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,7 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    bullet_bounces: int = 3  # wall bounces before a bullet is spent
+ 
+ 
+ PISTOL = GunConfig(
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -113,6 +113,13 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
++            if p.bounces_left > 0 and hit.t > 0.0:  # a shot fired from inside a wall's reach just dies
++                _reflect(p, contact, statics)
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                continue
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
+@@ -129,6 +136,21 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++
++def _reflect(p: Projectile, contact: Vec2, statics: tuple[AABB, ...]) -> None:
++    """Mirror ``p`` off the face of the static box it touches at ``contact`` and spend one bounce."""
++    for s in statics:
++        box = s.expanded(p.radius)
++        if not (box.x0 - 1e-3 <= contact.x <= box.x1 + 1e-3 and box.y0 - 1e-3 <= contact.y <= box.y1 + 1e-3):
++            continue
++        across = min(abs(contact.x - box.x0), abs(contact.x - box.x1))
++        along = min(abs(contact.y - box.y0), abs(contact.y - box.y1))
++        p.vel = Vec2(-p.vel.x, p.vel.y) if across <= along else Vec2(p.vel.x, -p.vel.y)
++        break
++    p.pos = contact + p.vel.normalized() * 0.01
++    p.bounces_left -= 1
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,7 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            bounces_left=g.bullet_bounces,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    bounces_left: int = 0  # wall hits this projectile reflects off before the next one destroys it
+ 
+ 
+ @dataclass(frozen=True, slots=True)

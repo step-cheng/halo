@@ -1,0 +1,12 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -124,7 +124,7 @@
+ PISTOL = GunConfig(
+     kind="pistol",
+     projectile="bullet",
+-    fire_cooldown=0.20,
++    fire_cooldown=0.1,
+     magazine=6,
+     reload_time=1.2,
+     bullet_speed=600.0,

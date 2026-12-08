@@ -1,0 +1,21 @@
+diff --git a/src/dungeon/render/assets/bullet.py b/src/dungeon/render/assets/bullet.py
+--- a/src/dungeon/render/assets/bullet.py
++++ b/src/dungeon/render/assets/bullet.py
+@@ -12,8 +12,8 @@
+     from dungeon.render.canvas import Canvas
+ 
+ BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
++    "y": (60, 230, 235, 255),
++    "w": (177, 245, 247, 255),
+ }
+ BULLET: Grid = (".y.", "ywy", ".y.")
+ 
+@@ -28,5 +28,5 @@
+         trail_len = min(3.0, p.pos.distance_to(p.origin))
+         for k in range(1, int(trail_len) + 1):
+             shade = 200 - k * 50
+-            canvas.set_at(p.pos - d * (k + 1), (shade, shade * 4 // 5, 40))
++            canvas.set_at(p.pos - d * (k + 1), (shade * 60 // 255, shade * 230 // 255, shade * 235 // 255))
+         super().draw(canvas, p, ctx)

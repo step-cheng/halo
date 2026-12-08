@@ -28,9 +28,9 @@ from scripts.game_scripts.dungeon_env import (
     DEFAULT_HINT,
     DUNGEON_SYSTEM_PROMPT,
     HINTS,
-    REPO_ROOT,
     DungeonSweEnvironment,
 )
+from scripts.game_scripts.game_workspace import REPO_ROOT
 
 SERVER_NAME = "dungeon"
 DEFAULT_PROTOCOL = "2025-06-18"

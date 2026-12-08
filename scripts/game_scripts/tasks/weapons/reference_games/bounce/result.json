@@ -1,0 +1,121 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-bounce-2c112eff2f",
+    "area": "weapons",
+    "family": "bounce",
+    "tier": "hard",
+    "split": "eval",
+    "template": "designer",
+    "params": {
+      "count": 3
+    },
+    "prompt": "Bullets should bounce off walls and pillars like light off a mirror, up to 3 times, keeping their speed. The next wall a bullet hits after that destroys it as it does now. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "bounces off the side walls",
+        "ok": true,
+        "expected": 3,
+        "got": 3
+      },
+      {
+        "name": "speed kept through bounces",
+        "ok": true,
+        "expected": 600.0,
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "destroyed by the wall after the last bounce",
+        "ok": true,
+        "expected": "vanishes with lifetime left",
+        "got": 4.1333
+      },
+      {
+        "name": "mirror bounce off the floor at an angle",
+        "ok": true,
+        "expected": "(vx, vy) -> (vx, -vy)",
+        "got": [
+          [
+            557.086,
+            222.834
+          ],
+          [
+            557.086,
+            -222.834
+          ]
+        ]
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "bounces off the side walls",
+        "ok": false,
+        "expected": 3,
+        "got": 0
+      },
+      {
+        "name": "speed kept through bounces",
+        "ok": false,
+        "expected": 600.0,
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "destroyed by the wall after the last bounce",
+        "ok": false,
+        "expected": "vanishes with lifetime left",
+        "got": 5.5833
+      },
+      {
+        "name": "mirror bounce off the floor at an angle",
+        "ok": false,
+        "expected": "(vx, vy) -> (vx, -vy)",
+        "got": [
+          [
+            557.086,
+            222.834
+          ]
+        ]
+      }
+    ],
+    "collateral": []
+  }
+}

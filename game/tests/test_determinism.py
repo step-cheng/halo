@@ -46,7 +46,7 @@ def test_replay_is_bit_identical() -> None:
         hash_b, log_b = _replay(seed, inputs)
         assert hash_a == hash_b
         assert log_a == log_b
-        assert len(log_a) > 50
+        assert len(log_a) > 20  # enough happened to compare; a stronger gun ends the room sooner
 
 
 def test_different_seeds_differ() -> None:

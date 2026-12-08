@@ -1,0 +1,67 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-bullet_colour-494772a305",
+    "area": "weapons",
+    "family": "bullet_colour",
+    "tier": "easy",
+    "split": "train",
+    "template": "named",
+    "params": {
+      "colour": "cyan"
+    },
+    "prompt": "Make the hero's bullets cyan instead of yellow, something like RGB (60, 230, 235). Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "bullet hue",
+        "ok": true,
+        "expected": 182,
+        "got": 181.71428571428572
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "bullet hue",
+        "ok": false,
+        "expected": 182,
+        "got": 49.63350785340314
+      }
+    ],
+    "collateral": []
+  }
+}

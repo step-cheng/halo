@@ -1,0 +1,100 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-shotgun-cf1d7a3b6a",
+    "area": "weapons",
+    "family": "shotgun",
+    "tier": "medium",
+    "split": "train",
+    "template": "designer",
+    "params": {
+      "pellets": 5,
+      "fan": 40
+    },
+    "prompt": "Turn the gun into a shotgun: each trigger pull fires 5 pellets fanned out evenly across 40\u00b0 centred on the aim (the outermost pellets 20\u00b0 either side). A trigger pull uses one round, and each pellet flies and hits like a bullet does now. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "pellets per trigger pull",
+        "ok": true,
+        "expected": 5,
+        "got": 5
+      },
+      {
+        "name": "pellet angles",
+        "ok": true,
+        "expected": [
+          -20.0,
+          -10.0,
+          0.0,
+          10.0,
+          20.0
+        ],
+        "got": [
+          -20.0,
+          -10.0,
+          0.0,
+          10.0,
+          20.0
+        ]
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "pellets per trigger pull",
+        "ok": false,
+        "expected": 5,
+        "got": 1
+      },
+      {
+        "name": "pellet angles",
+        "ok": false,
+        "expected": [
+          -20.0,
+          -10.0,
+          0.0,
+          10.0,
+          20.0
+        ],
+        "got": [
+          0.0
+        ]
+      }
+    ],
+    "collateral": []
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "base_commit": "3f08543f9222f6eaf977ba3d147e06883259c902",
+  "task": {
+    "id": "weapons-range-430793db92",
+    "area": "weapons",
+    "family": "range",
+    "tier": "easy",
+    "split": "train",
+    "template": "absolute",
+    "params": {
+      "factor": 0.75,
+      "distance": 450
+    },
+    "prompt": "The hero's bullets should disappear after flying 450 pixels. Keep their speed as it is. Leave everything else about the game as it is."
+  },
+  "grade": {
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "distance a bullet flies",
+        "ok": true,
+        "expected": 450,
+        "got": 449.0
+      }
+    ],
+    "collateral": []
+  },
+  "unchanged_game_grade": {
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "distance a bullet flies",
+        "ok": false,
+        "expected": 450,
+        "got": 599.0
+      }
+    ],
+    "collateral": []
+  }
+}

@@ -1,0 +1,54 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    burst_count: int = 3  # shots per trigger pull
++    burst_interval: float = 0.1  # seconds between shots in a burst
+ 
+ 
+ PISTOL = GunConfig(
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -41,13 +41,18 @@
+             events.append(ReloadFinished())
+ 
+     if inp.reload_pressed and gun.ammo < cfg.gun.magazine and not gun.reloading:
++        gun.burst_left = 0
+         _start_reload(hero, cfg, events)
+ 
+-    if not inp.fire or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
++    bursting = gun.burst_left > 0
++    if (not inp.fire and not bursting) or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
+         return
+     if gun.ammo <= 0:
++        gun.burst_left = 0
+         _start_reload(hero, cfg, events)
+         return
++    if not bursting:
++        gun.burst_left = cfg.gun.burst_count
+     _fire(state, cfg, events)
+ 
+ 
+@@ -81,5 +86,6 @@
+         )
+     )
+     hero.gun.ammo -= 1
+-    hero.gun.cooldown = g.fire_cooldown
++    hero.gun.burst_left -= 1
++    hero.gun.cooldown = g.burst_interval if hero.gun.burst_left > 0 else g.fire_cooldown
+     events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -54,6 +54,7 @@
+     ammo: int
+     cooldown: float = 0.0  # time until the next shot is allowed
+     reload_timer: float = 0.0  # time left in the current reload; 0 = not reloading
++    burst_left: int = 0  # shots still to fire in the current burst
+ 
+     @property
+     def reloading(self) -> bool:

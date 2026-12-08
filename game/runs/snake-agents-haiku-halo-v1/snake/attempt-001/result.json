@@ -1,0 +1,14 @@
+{
+  "base_commit": "17e28805557ebb91c801798154723ae030fb217f",
+  "grade": {
+    "status": "no_change"
+  },
+  "agent": {
+    "model": "haiku",
+    "exit_code": 0,
+    "status": "success",
+    "turns": 1,
+    "api_equivalent_usd": 0.00031015000000000003,
+    "seconds": 35.2
+  }
+}

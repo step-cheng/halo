@@ -1,0 +1,26 @@
+{
+  "base_commit": "17e28805557ebb91c801798154723ae030fb217f",
+  "grade": {
+    "status": "failed",
+    "passed": 118,
+    "failed": [
+      "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing0]",
+      "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing1]",
+      "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing2]",
+      "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing3]"
+    ],
+    "skipped": 1,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "agent": {
+    "model": "haiku",
+    "exit_code": 0,
+    "status": "success",
+    "turns": 44,
+    "api_equivalent_usd": 0.05600700000000001,
+    "seconds": 274.6
+  }
+}

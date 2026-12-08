@@ -14,7 +14,11 @@
 #   SANDBOX    where the model's commands run: landlock (default, kept inside the episode's folder) or local
 #   CARRY_REASONING  1 (default) sends each turn's reasoning back with the next request; 0 strips it, Halo's default
 #                    (vllm only: Claude Code keeps its own context)
-# Every prompt gets 4 samples: --num_samples for vllm, --attempts (one claude process per prompt file) for claude.
+#   REASONING_HISTORY  with CARRY_REASONING=1, which turns' reasoning goes back: last (default, the latest turn only)
+#                      or all (every turn's, as the Muse templates render a conversation); vllm only
+#   NUM_SAMPLES  samples per prompt (default 4): --num_samples for vllm, --attempts for claude
+#   TEMPERATURE, TOP_P  vllm sampling (default 1.0 and 0.95)
+#   RUN_SUFFIX  appended to the vllm output folder name (default -halo-v1; empty for none)
 # Then, on the laptop: python game/tools/sandbox.py try game/runs/<run>/<prompt>-s<N>   (plays it, then cleans up)
 PROMPT=${PROMPT:-easy/easy0}
 set -euo pipefail
@@ -30,6 +34,8 @@ kwargs=()
 [ -z "$effort" ] || kwargs+=("\"reasoning_effort\": \"$effort\"")
 [ -z "${SANDBOX:-}" ] || kwargs+=("\"sandbox_backend\": \"$SANDBOX\"")
 [ "${CARRY_REASONING:-1}" = 0 ] || kwargs+=("\"carry_reasoning\": true")
+[ -z "${REASONING_HISTORY:-}" ] || kwargs+=("\"reasoning_history\": \"$REASONING_HISTORY\"")
+num_samples=${NUM_SAMPLES:-4}
 env_kwargs="{$(IFS=,; echo "${kwargs[*]}")}"
 hint_flag=()
 [ -z "${HINT:-}" ] || hint_flag=(--hint "$HINT")
@@ -50,7 +56,7 @@ claude)
         (  # a subshell, so wait reports python's status (pipefail) and not sed's
             python scripts/game_scripts/dungeon_mcp.py run \
                 --prompt-file "$file" --out-dir "game/runs/${run}-$model-halo-v1/$id" \
-                --model "$model" --max-turns "$max_turns" "${hint_flag[@]}" --attempts 4 \
+                --model "$model" --max-turns "$max_turns" "${hint_flag[@]}" --attempts "$num_samples" \
                 2>&1 | sed "s|^|[$id] |"
         ) &
         pids+=($!)
@@ -69,8 +75,8 @@ vllm)
         --prompts "${prompts[@]}" \
         --base_url "$base_url" --model "$model" \
         --max_turns "$max_turns" --env_kwargs "$env_kwargs" \
-        --temperature 1.0 --top_p 0.95 --num_samples 4 --save_reasoning \
-        --patch_dir "game/runs/${run}-$(basename "$model")-halo-v1" "$@"
+        --temperature "${TEMPERATURE:-1.0}" --top_p "${TOP_P:-0.95}" --num_samples "$num_samples" --save_reasoning \
+        --patch_dir "game/runs/${run}-$(basename "$model")${RUN_SUFFIX-"-halo-v1"}" "$@"
     ;;
 *)
     echo "usage: $0 claude [model] | vllm <base_url> <model>" >&2

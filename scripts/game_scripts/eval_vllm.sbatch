@@ -1,9 +1,11 @@
 #!/bin/bash
 # One node, one model: vLLM (vllm image) in the background, then dungeon harness evals (Halo image) against it; the
 # server stops when the job ends. EVALS lists the evals: stages separated by ';' run one after another, the evals in a
-# stage (separated by ',') share the server at once, and each eval is PROMPT|RUN|MAX_TURNS|HINT (PROMPT may list
-# several files or folders under game/prompts, separated by spaces; HINT is agents, readme, guide or none, and left
-# empty takes the environment's default, agents).
+# stage (separated by ',') share the server at once, and each eval is PROMPT|RUN|MAX_TURNS|HINT[|HISTORY] (PROMPT may
+# list several files or folders under game/prompts, separated by spaces; HINT is agents, readme, guide or none, and
+# left empty takes the environment's default, agents; HISTORY is run_harness.sh's REASONING_HISTORY, last or all).
+# NUM_SAMPLES, TEMPERATURE, TOP_P and RUN_SUFFIX pass through to run_harness.sh when set. REPO runs another checkout's
+# code (a worktree); results still go to halo-private/game/runs and prompts come from halo-private/game/prompts.
 #   mkdir -p ~/halo-competition/logs
 #   MODEL=google/gemma-4-31B-it sbatch scripts/game_scripts/eval_vllm.sbatch          # easy, then snake
 #   MODEL=Qwen/Qwen3.8-27B EVALS="medium|medium-none|40|none, medium|medium-guide|40|guide" \
@@ -22,6 +24,8 @@
 set -uo pipefail
 
 ROOT=/nfshomes/scheng03/halo-competition
+MAIN=$ROOT/halo-private
+REPO=${REPO:-$MAIN}
 export MODEL=${MODEL:-meta-models/Muse-Glimmer-30B}
 EVALS=${EVALS:-easy|easy|20|none; snake|snake|40|none}
 MAX_WORKERS=${MAX_WORKERS:-24}            # concurrent episodes; each runs pytest on the job's CPUs
@@ -55,16 +59,27 @@ echo "vLLM up at $(date +%T)"
 # go) is writable. --contain gives the eval its own empty home, /tmp and /var/tmp inside $work instead of the real home
 # and the node's /tmp; --cleanenv keeps the submitting shell's variables (cache paths, tokens) out. datasets caches the
 # prompt file under HF_HOME.
-harness() {  # PROMPT RUN MAX_TURNS HINT
-    echo "=== $2: $1 (max_turns $3, hint ${4:-default}) from $(date +%T)"
+passthrough=()
+for name in NUM_SAMPLES TEMPERATURE TOP_P; do
+    [ -z "${!name:-}" ] || passthrough+=(--env "$name=${!name}")
+done
+[ -z "${RUN_SUFFIX+set}" ] || passthrough+=(--env "RUN_SUFFIX=$RUN_SUFFIX")
+# A worktree's .git points into the main checkout's .git, and its untracked prompts live only in the main checkout.
+repo_binds=()
+[ "$REPO" = "$MAIN" ] || repo_binds=(--bind "$MAIN/.git:$MAIN/.git:ro" --bind "$MAIN/game/prompts:/workspace/game/prompts:ro")
+
+harness() {  # PROMPT RUN MAX_TURNS HINT HISTORY
+    echo "=== $2: $1 (max_turns $3, hint ${4:-default}, reasoning history ${5:-default}) from $(date +%T)"
     local work
     work=$(mktemp -d "/tmp/halo-eval-$SLURM_JOB_ID-XXXXXX") || return 1
     apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
         --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env HF_HOME=/tmp/hf \
         --env PROMPT="$1" --env RUN="$2" --env MAX_TURNS="$3" --env HINT="$4" --env EFFORT="$EFFORT" \
-        --env SANDBOX="${SANDBOX:-}" --env CARRY_REASONING="${CARRY_REASONING:-}" \
-        --bind "$ROOT/halo-private:/workspace:ro" \
-        --bind "$ROOT/halo-private/game/runs:/workspace/game/runs" \
+        --env SANDBOX="${SANDBOX:-}" --env CARRY_REASONING="${CARRY_REASONING:-}" --env REASONING_HISTORY="$5" \
+        "${passthrough[@]}" \
+        --bind "$REPO:/workspace:ro" \
+        --bind "$MAIN/game/runs:/workspace/game/runs" \
+        "${repo_binds[@]}" \
         --pwd /workspace \
         /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
         bash scripts/game_scripts/run_harness.sh vllm "http://localhost:$PORT/v1" "$MODEL" --max_workers "$MAX_WORKERS" \
@@ -81,8 +96,8 @@ for stage in "${stages[@]}"; do
     pids=()
     IFS=',' read -ra evals <<<"$stage"
     for spec in "${evals[@]}"; do
-        IFS='|' read -r prompt run turns hint <<<"$(echo "$spec" | xargs)"
-        harness "$prompt" "$run" "$turns" "${hint:-}" &
+        IFS='|' read -r prompt run turns hint history <<<"$(echo "$spec" | xargs)"
+        harness "$prompt" "$run" "$turns" "${hint:-}" "${history:-}" &
         pids+=($!)
     done
     for pid in "${pids[@]}"; do wait "$pid" || status=1; done

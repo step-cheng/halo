@@ -1,0 +1,127 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -189,7 +189,12 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class BunnyAttackConfig:
++    """Bunnies never attack."""
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BunnyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +276,35 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(12, 12, 0, -6),
++    hurt=BoxDef(12, 14, 0, -7),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 100, jitter_deg=30),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                80.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 100),
++                ),
++            ),
++        )
++    ),
++    attack=BunnyAttackConfig(),
+ )
+ 
+ 
+@@ -314,8 +348,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bunny", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,58 @@
++"""Bunny brain: wanders, runs away when hero is within 80px, never attacks."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import BunnyAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import ZERO
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def bunny_attack_config(mcfg: MonsterConfig) -> BunnyAttackConfig:
++    if not isinstance(mcfg.attack, BunnyAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a BunnyAttackConfig")
++    return mcfg.attack
++
++
++class BunnyBrain:
++    """Stateless bunny logic: movement only, no attack phases."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        # Intent and steering are handled by the behaviour table which encodes
++        # RETREAT when close and WANDER when far.
++        update_intent(monster, mcfg, distance, state.rng, dt, cfg.sim.time_eps)
++        direction, factor = intent_velocity_dir(monster, offset.normalized() if offset.length_sq() > 0 else ZERO, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++        # Face movement direction if moving
++        if monster.vel.length_sq() > 1e-6:
++            monster.facing = monster.vel.normalized()
++        else:
++            # keep a neutral facing
++            monster.facing = ZERO
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Bunnies have no melee hitbox."""

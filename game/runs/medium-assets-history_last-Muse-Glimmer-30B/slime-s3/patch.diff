@@ -1,0 +1,183 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -189,7 +189,16 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SlimeAttackConfig:
++    bubble_speed: float = 80.0
++    bubble_damage: int = 1
++    bubble_lifetime: float = 10.0
++    bubble_radius: float = 3.0
++    cooldown: tuple[float, float] = (1.5, 2.5)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SlimeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +280,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SLIME = MonsterConfig(
++    kind="slime",
++    hp=8,
++    speed=40.0,
++    body=BoxDef(16, 6, 0, -3),
++    hurt=BoxDef(18, 8, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "any",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.0)),
++                ),
++            ),
++        )
++    ),
++    attack=SlimeAttackConfig(),
++    intent_duration=(0.6, 1.5),
+ )
+ 
+ 
+@@ -314,8 +346,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SLIME)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("slime", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.slime import SlimeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "slime": SlimeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/slime.py b/src/dungeon/sim/ai/slime.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/slime.py
+@@ -0,0 +1,93 @@
++"""Slime brain: wander randomly, shoot pink bubbles in 8 directions semi-frequently."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SlimeAttackConfig
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def slime_attack_config(mcfg: MonsterConfig) -> SlimeAttackConfig:
++    if not isinstance(mcfg.attack, SlimeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SlimeAttackConfig")
++    return mcfg.attack
++
++
++class SlimeBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = slime_attack_config(mcfg)
++        lo, hi = a.cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = slime_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        if distance > 0.0:
++            to_hero = offset.normalized()
++        else:
++            to_hero = Vec2(1.0, 0.0)
++
++        # movement via behaviour table
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # keep a facing roughly toward hero for visual
++        if to_hero.length_sq() > 0.0:
++            monster.facing = to_hero
++
++        # attack cooldown handling
++        monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++        if monster.attack_cooldown <= 0.0:
++            self._fire_bubbles(state, monster, a, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # no melee
++        return
++
++    def _fire_bubbles(self, state: GameState, monster: Monster, a: SlimeAttackConfig, events: list[Event]) -> None:
++        origin = monster.pos
++        for i in range(8):
++            angle = math.pi * i / 4.0
++            dir_vec = Vec2(math.cos(angle), math.sin(angle))
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind="bubble",
++                    team=Team.MONSTER,
++                    pos=origin,
++                    vel=dir_vec * a.bubble_speed,
++                    radius=a.bubble_radius,
++                    damage=a.bubble_damage,
++                    lifetime=a.bubble_lifetime,
++                    origin=origin,
++                    source_id=monster.id,
++                    source_kind=monster.kind,
++                )
++            )

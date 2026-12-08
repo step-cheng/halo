@@ -1,0 +1,28 @@
+{
+  "id": "medium1",
+  "sample_index": 4,
+  "base_commit": "69707ea55aacbbb6a4ffba3718c38041179c4ddf",
+  "reward": 1.850000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 116,
+    "failed": [
+      "tests.test_asset_views::test_every_configured_kind_has_a_view",
+      "tests.test_asset_views::test_every_projectile_fired_in_play_has_a_view",
+      "tests.test_smoke::test_app_runs_120_frames_headless"
+    ],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 25322,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

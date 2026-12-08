@@ -1,0 +1,29 @@
+{
+  "id": "snake",
+  "sample_index": 1,
+  "base_commit": "69707ea55aacbbb6a4ffba3718c38041179c4ddf",
+  "reward": 1.8500000000000012,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "passed": 119,
+    "failed": [
+      "tests.test_invariants::test_invariants_hold_every_step[1-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[2-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[3-SkilledBot]",
+      "tests.test_invariants::test_invariants_hold_every_step[5-RandomBot]"
+    ],
+    "skipped": 0,
+    "restored": [
+      "tests",
+      "tools"
+    ]
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 40,
+    "completion_tokens": 27854,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,175 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,21 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++CAT_ATTACK = WolfAttackConfig(
++    windup=0.25,
++    lunge_distance=16.0,
++)
++
++CAT = MonsterConfig(
++    kind="cat",
++    hp=2,
++    speed=110.0,
++    body=BoxDef(12, 6, 0, -3.0),
++    hurt=BoxDef(14, 9, 0, -4.5),
++    behaviour=WOLF.behaviour,
++    attack=CAT_ATTACK,
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -314,8 +329,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("cat", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cat.py b/src/dungeon/render/assets/cat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cat.py
+@@ -0,0 +1,104 @@
++"""Cat monster asset: orange tabby with 2-frame run, crouch wind-up and pounce."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++CAT_PALETTE = {
++    "o": (220, 120, 40, 255),  # orange fur
++    "d": (160, 80, 30, 255),  # darker stripes
++    "g": (100, 180, 80, 255),  # green eyes
++    "w": (245, 245, 240, 255),  # white paws/tail
++    "t": (245, 245, 240, 255),  # teeth
++}
++
++CAT_RUN_0: Grid = (
++    "..................",
++    ".......ooo........",
++    "......ooooo.......",
++    ".....ooogdoo......",
++    "....ooddddooo.....",
++    "....ooddddoooo....",
++    "....oooooooww.....",
++    ".....oooooww......",
++    "......ooooo.......",
++    ".......ooo........",
++    "........o.........",
++    "..................",
++    "..................",
++    "..................",
++)
++
++CAT_RUN_1: Grid = (
++    "..................",
++    ".......ooo........",
++    "......ooooo.......",
++    ".....ooogdoo......",
++    "....ooddddooo.....",
++    "....ooddddoooo....",
++    "....oooooowww.....",
++    ".....oooooww......",
++    "......ooooo.......",
++    ".......ooo........",
++    "........o.........",
++    "..................",
++    "..................",
++    "..................",
++)
++
++CAT_RUN = (CAT_RUN_0, CAT_RUN_1)
++
++CAT_CROUCH: Grid = (
++    "..................",
++    "..................",
++    "..................",
++    ".......ooo........",
++    "......ooooo.......",
++    ".....ooogdoo......",
++    "....ooddddooo.....",
++    "....ooddddoooo....",
++    "....oooooooww.....",
++    ".....oooooww......",
++    "......ooooo.......",
++    ".......ooo........",
++    "..................",
++    "..................",
++)
++
++CAT_POUNCE: Grid = (
++    "..................",
++    ".......ooo........",
++    "......ooooo.......",
++    ".....ooogdoo......",
++    "....ooddddooo.....",
++    "....ooddddoooo....",
++    "....oooooooww.....",
++    ".....oooooww......",
++    "......ooooott.....",
++    ".......ooo........",
++    "........o.........",
++    "..................",
++    "..................",
++    "..................",
++)
++
++
++class CatView(MonsterView):
++    SPRITES = {
++        "cat_run": SpriteSpec(CAT_RUN, CAT_PALETTE, outline=True),
++        "cat_crouch": SpriteSpec((CAT_CROUCH,), CAT_PALETTE, outline=True),
++        "cat_pounce": SpriteSpec((CAT_POUNCE,), CAT_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 11)
++    POOF_COLOR = (220, 150, 130)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "cat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "cat_pounce", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "cat_run", int(ctx.anim_time * 9 + m.id) % len(CAT_RUN)
++        return "cat_run", 1
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.cat import CatView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "cat": CatView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "cat": WolfBrain(),
+     }
+ )
+ 

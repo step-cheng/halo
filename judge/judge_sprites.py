@@ -1,12 +1,15 @@
-"""Pairwise VLM judging of sprite sets, checked against hand-rated examples.
+"""Pairwise VLM judging of sprite sets: the judges of the sprite RL reward, checked against hand ratings.
 
-Each sprite set (one monster's animations) becomes one image: the animations stacked top to
-bottom, each upscaled 14x with its frames side by side, separated by dark grey lines, over a
-checkerboard where pixels are transparent. A judge on OpenRouter, without thinking, picks the
-better of two sets of the same monster. Every pair of differently hand-rated examples of a kind
-is judged in both orders, and the verdicts are compared with the hand ratings.
+A sprite set (one monster's animations) becomes one PNG: animations stacked top to bottom with dark
+grey lines between them, frames side by side, 14x, over a transparency checkerboard. Two Decisions
+API judges on OpenRouter, ``REWARD_JUDGES``, each give P(A) and P(B) for which set better matches
+the requested look; the reward is their mean P(rollout wins). Per prompt the RL reward plans 24
+comparisons, each judged once in a random order: the 8 rollouts in a cycle (i vs i+1), and each
+against the same 2 references from the prompt's sprite bank, which every rollout then joins.
+Here, every pair of differently hand-rated examples of a kind is judged in both orders, and the
+verdicts are compared with the hand ratings. ``--chat`` judges through chat completions instead.
 
-Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py --judges <model>,<model>``.
+Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py``.
 """
 
 from __future__ import annotations
@@ -38,6 +41,8 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://openrouter.ai/api/v1"
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
+# chosen in calibration: 10/10 and 8/10 pairs in both orders, position shift -0.02 and +0.08
+REWARD_JUDGES = ("google/gemini-decision-1", "perplexity/pplx-decider-v1.2")
 EXAMPLES = HERE / "sprites/few-shot-examples"
 PROMPTS = REPO / "game/prompts"
 OUT = HERE / "calibration"
@@ -284,10 +289,14 @@ def _summary(results: list[dict], judges: list[str]) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--judges", default="", help="comma-separated OpenRouter model ids")
+    parser.add_argument("--judges", default=",".join(REWARD_JUDGES), help="comma-separated OpenRouter model ids")
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--render-only", action="store_true", help="write the sheets and send nothing")
-    parser.add_argument("--decisions", action="store_true", help="judge through the Decisions API, with probabilities")
+    parser.add_argument(
+        "--chat",
+        action="store_true",
+        help="judge through chat completions, thinking off, instead of the Decisions API",
+    )
     args = parser.parse_args()
 
     examples, looks = _load_examples(), _looks()
@@ -297,8 +306,6 @@ def main() -> None:
         (OUT / "sheets" / f"{folder}.png").write_bytes(data)
     if args.render_only:
         return
-    if not args.judges:
-        sys.exit("name the judges: --judges <model>,<model>")
     if "OPENROUTER_API_KEY" not in os.environ:
         sys.exit("OPENROUTER_API_KEY is not set: run `set -a; source .env; set +a` first")
 
@@ -308,9 +315,9 @@ def main() -> None:
     session = requests.Session()
     session.headers["Authorization"] = f"Bearer {os.environ['OPENROUTER_API_KEY']}"
     with ThreadPoolExecutor(args.concurrency) as pool:
-        judge = _decide if args.decisions else _compare
+        judge = _compare if args.chat else _decide
         results = list(pool.map(lambda job: judge(session, job[0], job[1], looks, sheets), jobs))
-    with (OUT / f"pairwise_{'decisions' if args.decisions else 'openrouter'}.jsonl").open("w") as f:
+    with (OUT / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
         for r in results:
             f.write(json.dumps(r) + "\n")
     _summary(results, judges)

@@ -1,0 +1,238 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -274,6 +274,50 @@
+ )
+ 
+ 
++BUNNY_ATTACK = WolfAttackConfig(
++    trigger_range=-1.0,
++    windup=0.0,
++    facing_lock=0.0,
++    lunge_time=0.0,
++    lunge_distance=0.0,
++    recover=0.0,
++    cooldown=999.0,
++    damage=0,
++    bite=BoxDef(0, 0),
++    bite_reach=0.0,
++    mouth_offset=(0.0, 0.0),
++)
++
++BUNNY = MonsterConfig(
++    kind="bunny",
++    hp=1,
++    speed=100.0,
++    body=BoxDef(12, 12, 0, -6),
++    hurt=BoxDef(14, 14, 0, -7),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                80.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 100, jitter_deg=30),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                80.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 100),
++                ),
++            ),
++        )
++    ),
++    attack=BUNNY_ATTACK,
++)
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -314,8 +358,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUNNY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("bunny", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bunny.py b/src/dungeon/render/assets/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bunny.py
+@@ -0,0 +1,65 @@
++"""Bunny asset: white side-view bunny with pink inside ears, about 12x12, 2-frame hopping animation."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import Monster
++
++BUNNY_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "p": (255, 180, 180, 255),
++    "e": (0, 0, 0, 255),
++}
++
++# Base grid 15x14
++BUNNY_BASE = (
++    "....ww...ww....",
++    "....wp...pw....",
++    "....wp...pw....",
++    "....wp...pw....",
++    "....ww...ww....",
++    "....wwwwwww....",
++    "....wwwewww....",
++    ".......p.......",
++    ".wwwwwwwwwww...",
++    ".wwwwwwwwwww...",
++    "...w.wwwww.w...",
++    ".....w..w......",
++    "....ww...ww....",
++    "...............",
++)
++
++BUNNY_HOP_0 = BUNNY_BASE
++
++BUNNY_HOP_1 = (
++    "...............",
++    "....wp...pw....",
++    "....wp...pw....",
++    "....wp...pw....",
++    "....ww...ww....",
++    "....wwwwwww....",
++    "....wwwewww....",
++    ".......p.......",
++    ".wwwwwwwwwww...",
++    ".wwwwwwwwwww...",
++    "...w.wwwww.w...",
++    ".....w..w......",
++    "....ww...ww....",
++    "...............",
++)
++
++BUNNY_FRAMES = (BUNNY_HOP_0, BUNNY_HOP_1)
++
++
++class BunnyView(MonsterView):
++    SPRITES = {
++        "bunny_hop": SpriteSpec(BUNNY_FRAMES, BUNNY_PALETTE, outline=True),
++    }
++    ANCHOR = (7, 12)
++    POOF_COLOR = (240, 240, 240)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # 2-frame hopping animation, always active.
++        index = int(ctx.anim_time * 8 + m.id) % len(BUNNY_FRAMES)
++        return "bunny_hop", index
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.bunny import BunnyView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "bunny": BunnyView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/bunny.py b/src/dungeon/sim/ai/bunny.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bunny.py
+@@ -0,0 +1,56 @@
++"""Bunny brain: wander randomly, retreat when hero is close, never attack."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import ZERO
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++class BunnyBrain:
++    """Stateless bunny logic; it never attacks."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++        monster.attack_phase = AttackPhase.MOVE
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++
++        # never attack: keep phase in MOVE
++        monster.attack_phase = AttackPhase.MOVE
++        monster.vel = ZERO  # attack state clears velocity; we always steer from intent
++
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # face movement direction
++        if monster.vel.length_sq() > 0.0:
++            monster.facing = monster.vel.normalized()
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # no melee hitbox, no projectile
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bunny import BunnyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bunny": BunnyBrain(),
+     }
+ )
+ 

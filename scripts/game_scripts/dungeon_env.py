@@ -136,7 +136,13 @@ def load_game(ref: str) -> tuple[dict[str, str], str]:
 
 
 def load_verifier(commit: str) -> dict[str, str]:
-    """The task verifier package (``game/tasks``, without its tests) at ``commit``, as text by path."""
+    """The task verifier package (``game/tasks``, without its tests) at ``commit``, as text by path; empty when the
+    commit has no ``game/tasks``, so free-form prompts (rows without a ``task``) still grade on the tests alone."""
+    has_tasks = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}:{GAME_PATH}/{TASKS_PATH}"], cwd=REPO_ROOT, capture_output=True
+    ).returncode == 0  # fmt: skip
+    if not has_tasks:
+        return {}
     archive = subprocess.run(
         ["git", "archive", "--format=tar", commit, f"{GAME_PATH}/{TASKS_PATH}"],
         cwd=REPO_ROOT, check=True, capture_output=True,
@@ -352,6 +358,8 @@ class DungeonSweEnvironment(SweEnvironment):
 
     def _run_verifier(self, session: SandboxSession, spec: dict[str, Any]) -> dict[str, Any]:
         """The task verifier's verdict on the workspace's game: ``passed``, ``failed`` or ``error``."""
+        if not self.verifier_files:
+            return {"status": "error", "error": f"no {GAME_PATH}/{TASKS_PATH} at {self.game_commit[:12]} to verify with"}
         for path, content in self.verifier_files.items():
             session.write_file(f"{VERIFIER_DIR}/{path}", content)
         session.write_file(f"{VERIFIER_DIR}/task.json", json.dumps(spec))

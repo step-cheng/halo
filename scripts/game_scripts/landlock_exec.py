@@ -1,5 +1,6 @@
 """Run a command under Landlock, the kernel's unprivileged access control: ``landlock_exec.py DIR -- bash main.sh``.
-It and its children read and run the system folders, read and write only DIR and /dev/shm, open no TCP connection
+It and its children read and run the system folders and each ``--read PATH`` given before ``--``
+(``landlock_exec.py DIR --read PATH -- ...``), read and write only DIR and /dev/shm, open no TCP connection
 (binding stays: pytest-rerunfailures binds 127.0.0.1) and signal no process outside their tree; UDP is not covered.
 The rules cannot be lifted once applied. Needs Landlock ABI 6 (Linux 6.12, or RHEL 9's backport).
 """
@@ -78,8 +79,8 @@ def _check(result: int, what: str) -> int:
     return result
 
 
-def confine(workdir: str) -> None:
-    """Apply the rules to this process, and so to whatever it runs next."""
+def confine(workdir: str, read: tuple[str, ...] = ()) -> None:
+    """Apply the rules to this process, and so to whatever it runs next; ``read`` are extra read-only folders."""
     abi = abi_version()
     if abi < REQUIRED_ABI:
         raise SystemExit(f"landlock_exec: this kernel's Landlock ABI is {abi}; these rules need {REQUIRED_ABI}")
@@ -99,7 +100,7 @@ def confine(workdir: str) -> None:
         finally:
             os.close(fd)
 
-    for path in SYSTEM:
+    for path in (*SYSTEM, *read):
         allow(path, READ)
     for path in DEVICES:
         allow(path, FS["read_file"] | FS["write_file"] | FS["ioctl_dev"])
@@ -111,12 +112,16 @@ def confine(workdir: str) -> None:
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) < 3 or argv[1] != "--":
+    if "--" not in argv:
         raise SystemExit(__doc__)
-    workdir, command = argv[0], argv[2:]
+    split = argv.index("--")
+    options, command = argv[:split], argv[split + 1 :]
+    if len(options) % 2 != 1 or not command or any(flag != "--read" for flag in options[1::2]):
+        raise SystemExit(__doc__)
+    workdir, read = options[0], tuple(os.path.realpath(path) for path in options[2::2])
     if not os.path.isdir(workdir):
         raise SystemExit(f"landlock_exec: {workdir!r} is not a folder")
-    confine(os.path.realpath(workdir))
+    confine(os.path.realpath(workdir), read)
     os.execvp(command[0], command)
 
 

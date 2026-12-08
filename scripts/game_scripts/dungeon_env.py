@@ -25,7 +25,7 @@ from halo.environments.registry import register_environment
 from halo.environments.sandbox.base import SandboxSession
 from halo.environments.sandbox.local import PYTHON_INTERPRETER, LocalSubprocessSandbox
 from halo.environments.tasks.coding.swe import SweEnvironment
-from scripts.game_scripts import landlock_exec
+from scripts.game_scripts import landlock_exec, pydeps
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,7 @@ PATCH_FILE = ".grade.diff"
 SMOKE_TEST = "tests/test_smoke.py"
 
 LANDLOCK_BACKEND = "landlock"
+LOCAL_BACKEND = "local"
 # The longest tool result an episode sees, in characters (Halo's default is 16,384).
 MAX_OBSERVATION_CHARS = 16384
 
@@ -69,8 +70,7 @@ DUNGEON_SYSTEM_PROMPT = (
     + """
 
 The workspace is a Python game: the package is in src/dungeon and its tests are in tests/.
-- Run the tests with: PYTHONPATH=src python -m pytest -q tests --ignore=tests/test_smoke.py
-  (the smoke test needs pygame, which is not installed here).
+- Run the tests with: PYTHONPATH=src python -m pytest -q tests
 - Code you run imports the package only with src on the path: `PYTHONPATH=src python ...` in bash,
   or `import sys; sys.path.insert(0, "src")` first in run_code."""
 )
@@ -209,9 +209,25 @@ def _task_spec(task: str | dict[str, Any] | None) -> dict[str, Any] | None:
     return json.loads(task) if isinstance(task, str) else task
 
 
-class LandlockSandbox(LocalSubprocessSandbox):
+class DungeonLocalSandbox(LocalSubprocessSandbox):
+    """Halo's local sandbox whose programs also import pygame-ce, from the wheels ``pydeps`` vendors: the Halo image
+    has none, and the game's smoke and drawing tests need it."""
+
+    def __init__(self, **kwargs: Any):
+        super().__init__(**kwargs)
+        self.pydeps = pydeps.ensure_pydeps()
+
+    def _child_env(self, workdir: str) -> dict[str, str]:
+        env = super()._child_env(workdir)
+        if self.pydeps:
+            env.update(PYTHONUSERBASE=self.pydeps, PYGAME_HIDE_SUPPORT_PROMPT="1")
+        return env
+
+
+class LandlockSandbox(DungeonLocalSandbox):
     """Halo's local sandbox with every program run through ``landlock_exec``, so it reaches only its own working
-    folder: not the repo, other episodes' folders, the network or the grader's process. Needs no root."""
+    folder: not the repo, other episodes' folders, the network or the grader's process; it reads pygame-ce's folder
+    too. Needs no root."""
 
     isolated = True
 
@@ -225,7 +241,8 @@ class LandlockSandbox(LocalSubprocessSandbox):
             )
 
     def _wrap_command(self, argv: list[str], workdir: str) -> list[str]:
-        return [PYTHON_INTERPRETER, "-I", "-S", landlock_exec.__file__, workdir, "--", *argv]
+        read = ["--read", self.pydeps] if self.pydeps else []
+        return [PYTHON_INTERPRETER, "-I", "-S", landlock_exec.__file__, workdir, *read, "--", *argv]
 
 
 class DungeonSweEnvironment(SweEnvironment):
@@ -246,8 +263,9 @@ class DungeonSweEnvironment(SweEnvironment):
     ):
         if hint not in HINTS:
             raise ValueError(f"hint must be one of {sorted(HINTS)}, got {hint!r}")
-        if sandbox_backend == LANDLOCK_BACKEND and "sandbox" not in kwargs:
-            kwargs["sandbox"] = LandlockSandbox(**(sandbox_options or {}))
+        sandboxes = {LANDLOCK_BACKEND: LandlockSandbox, LOCAL_BACKEND: DungeonLocalSandbox}
+        if sandbox_backend in sandboxes and "sandbox" not in kwargs:
+            kwargs["sandbox"] = sandboxes[sandbox_backend](**(sandbox_options or {}))
         else:
             kwargs.update(sandbox_backend=sandbox_backend, sandbox_options=sandbox_options)
         self.game_files, self.game_commit = load_game(game_ref)

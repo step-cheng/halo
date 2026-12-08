@@ -1,0 +1,34 @@
+[
+  {
+    "base_commit": "5f69a494219f576161d9779510d77868483234d4",
+    "grade": {
+      "status": "failed",
+      "passed": 113,
+      "failed": [
+        "tests.test_invariants::test_invariants_hold_every_step[0-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[0-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[1-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[1-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[2-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[4-RandomBot]",
+        "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing0]",
+        "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing1]",
+        "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing2]",
+        "tests.test_wolf::test_bite_arc_is_drawn_ahead_of_the_bite_along_any_facing[facing3]"
+      ],
+      "skipped": 1,
+      "restored": [
+        "tests",
+        "tools"
+      ]
+    },
+    "agent": {
+      "model": "sonnet",
+      "exit_code": 0,
+      "status": "success",
+      "turns": 36,
+      "api_equivalent_usd": 0.9970983000000002,
+      "seconds": 884.3
+    }
+  }
+]

@@ -37,8 +37,8 @@ GAME_DIR = Path(__file__).resolve().parents[1]
 GAME_NAME = GAME_DIR.name
 # Marks a folder as a workspace, so `remove` deletes nothing else.
 META = "sandbox.json"
-# Prompts, past runs (patches that solve the prompts) and task verifiers stay out of the copy.
-NOT_IN_WORKSPACE = ("prompts", "runs", "tasks")
+# Prompts and past runs (patches that solve the prompts) stay out of the copy.
+NOT_IN_WORKSPACE = ("prompts", "runs")
 
 
 def _git(cwd: Path, *args: str) -> str:

@@ -6,8 +6,8 @@ Run inside the Halo image from the repo root, on your Claude login (never an API
     python scripts/game_scripts/dungeon_mcp.py run --prompt-file game/prompts/snake.md \\
         --out-dir game/runs/snake-opus-halo-v1 --model opus --attempts 2 --max-turns 40
 
-``--task-file`` (a game/tasks spec or generated row, as JSON) in place of ``--prompt-file`` asks the task's
-prompt and adds its verifier to the grade.
+``--task-file`` (a task, or a row of ``python -m scripts.game_scripts.tasks.cli generate``, as JSON) in place of
+``--prompt-file`` asks the task's prompt and grades the attempt with the task grader.
 
 Each attempt writes patch.diff, result.json (grade, base_commit, Claude's turns) and
 transcript.jsonl under <out-dir>/attempt-NNN. Claude Code runs the loop, so its context handling
@@ -34,6 +34,7 @@ from scripts.game_scripts.dungeon_env import (
     DungeonSweEnvironment,
 )
 from scripts.game_scripts.game_workspace import REPO_ROOT
+from scripts.game_scripts.tasks.task import Task
 
 SERVER_NAME = "dungeon"
 DEFAULT_PROTOCOL = "2025-06-18"
@@ -211,8 +212,7 @@ def run(args: argparse.Namespace) -> None:
     out_dir = Path(args.out_dir)
     args.task = None
     if args.task_file:
-        row = json.loads(Path(args.task_file).read_text(encoding="utf-8"))
-        args.task = json.loads(row["task"]) if "task" in row else row
+        args.task = Task.from_json(Path(args.task_file).read_text(encoding="utf-8")).to_json()
         out_dir.mkdir(parents=True, exist_ok=True)
         args.prompt_file = str(out_dir / "prompt.md")
         Path(args.prompt_file).write_text(args.task["prompt"], encoding="utf-8")
@@ -251,7 +251,7 @@ def main() -> None:
             p.add_argument("--max-turns", type=int, default=40)
             p.add_argument("--hint", choices=sorted(HINTS), default=DEFAULT_HINT, help="as the environment's hint")
             p.add_argument("--system-prompt-file", help="default: the environment's, with --hint")
-            p.add_argument("--task-file", help="a game/tasks spec or row (JSON), in place of --prompt-file")
+            p.add_argument("--task-file", help="a task or generated task row (JSON), in place of --prompt-file")
             # Claude Code's installer puts it in ~/.local/bin, which the image's PATH lacks.
             search = os.pathsep.join((os.environ.get("PATH", ""), str(Path.home() / ".local/bin")))
             p.add_argument("--claude", default=shutil.which("claude", path=search))

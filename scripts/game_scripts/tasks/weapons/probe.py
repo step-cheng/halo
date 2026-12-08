@@ -2,8 +2,8 @@
 
 Every scene puts the hero at the left of the room's lower half and shoots right along y = 213, a row no pillar
 crosses, so shots meet only the targets a scene places and the right wall. Usage, from the workspace:
-``echo NONCE | python -I -B <this file> [section ...]``; no sections means all of them. The result line starts
-with NONCE, read before any game code is imported, so game code cannot forge it.
+``printf 'NONCE\n[]\n' | python -I -B <this file> [section ...]``; no sections means all of them. The result line
+starts with NONCE, read (by ``probe_boot``) before any game code is imported, so game code cannot forge it.
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-NONCE = sys.stdin.readline().strip()
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # probe_lib, beside this file
-sys.path.append("src")  # the game last, so a module it adds cannot shadow the standard library or probe_lib
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # probe_boot and probe_lib, beside this file
+from probe_boot import start as start_probe  # noqa: E402
+
+NONCE = start_probe()
 
 from dungeon.config import DEFAULT_CONFIG, BoxDef  # noqa: E402
 from dungeon.geometry import Vec2  # noqa: E402

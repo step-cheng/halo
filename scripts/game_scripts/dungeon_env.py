@@ -3,20 +3,19 @@
 Halo's ``swe`` tools and loop, plus: each episode's workspace starts as a copy of ``game/`` at ``game_ref``, and
 every command the agent and the grader run there is confined to it by Landlock; the grade restores the original
 ``tests/`` and ``tools/`` and runs pytest; the episode's diff is kept as ``dungeon_patch`` for ``sandbox.py``.
-A row whose context carries a ``task`` (a ``game/tasks`` spec, ``--context_fields task``) is also checked by that
-task's verifier, and passes only if both the tests and the verifier do.
+A row whose context carries a ``task`` (``python -m scripts.game_scripts.tasks.cli generate``, passed with
+``--context_fields task``) is graded by the task grader instead: the same restored tests, behind a tamper gate, then
+the task's checks on what the edited game measurably does. ``task_reward`` picks its reward: ``binary`` (1 when every
+check passes and nothing else changed) or ``partial`` (the grader's score in [0, 1]).
 """
 
-import io
-import json
+import dataclasses
 import logging
 import shlex
-import subprocess
-import tarfile
 from collections.abc import Sequence
 from typing import Any
 
-from halo.environments.episodes.episode_keys import CONTEXT_KEY, SOLVE_RATE_KEY
+from halo.environments.episodes.episode_keys import COMPLETED_KEY, CONTEXT_KEY, SOLVE_RATE_KEY
 from halo.environments.episodes.episode_scoring import EpisodeGrade
 from halo.environments.episodes.messages import Message, Trajectory
 from halo.environments.registry import register_environment
@@ -25,25 +24,23 @@ from halo.environments.sandbox.local import PYTHON_INTERPRETER, LocalSubprocessS
 from halo.environments.tasks.coding.swe import SweEnvironment
 from scripts.game_scripts import landlock_exec, pydeps
 from scripts.game_scripts.game_workspace import (
-    GAME_PATH,
     PROTECTED,
-    REPO_ROOT,
     TEST_COMMAND,
     junit_summary,
     load_game,
     unified_patch,
 )
+from scripts.game_scripts.tasks import areas  # noqa: F401 - registers the task families
+from scripts.game_scripts.tasks.grader import grade_session, measure_base
+from scripts.game_scripts.tasks.task import Task
 
 logger = logging.getLogger(__name__)
 
 ENV_NAME = "dungeon_swe"
-TASKS_PATH = "tasks"
 TASK_KEY = "task"
-# Written into the workspace only to grade, after the agent's patch is taken.
-VERIFIER_DIR = ".verifier"
-VERIFY_COMMAND = (
-    f"PYTHONPATH=src:{VERIFIER_DIR} python -m tasks.verify {VERIFIER_DIR}/task.json --out {VERIFIER_DIR}/verdict.json"
-)
+# How a task row's grade becomes the episode's reward: all or nothing, or the fraction of its checks passed (halved
+# for every unrequested change).
+TASK_REWARDS = ("binary", "partial")
 # What run_code and run_bash_command write at the workspace root, and caches: never part of a patch.
 # The sandbox sets TMPDIR to the workspace, so pytest's tmp_path folders land there too.
 RUNNER_FILES = ("main.py", "main.sh")
@@ -113,41 +110,13 @@ HINTS = {"none": "", "readme": README_HINT, "agents": AGENTS_HINT, "guide": MONS
 DEFAULT_HINT = "agents"
 
 
-def load_verifier(commit: str) -> dict[str, str]:
-    """The task verifier package (``game/tasks``, without its tests) at ``commit``, as text by path; empty when the
-    commit has no ``game/tasks``, so free-form prompts (rows without a ``task``) still grade on the tests alone."""
-    has_tasks = subprocess.run(
-        ["git", "cat-file", "-e", f"{commit}:{GAME_PATH}/{TASKS_PATH}"], cwd=REPO_ROOT, capture_output=True
-    ).returncode == 0  # fmt: skip
-    if not has_tasks:
-        return {}
-    archive = subprocess.run(
-        ["git", "archive", "--format=tar", commit, f"{GAME_PATH}/{TASKS_PATH}"],
-        cwd=REPO_ROOT, check=True, capture_output=True,
-    ).stdout  # fmt: skip
-    files = {}
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        for member in tar.getmembers():
-            path = member.name.removeprefix(GAME_PATH + "/")
-            if member.isfile() and path.endswith(".py") and not path.startswith(f"{TASKS_PATH}/tests/"):
-                files[path] = tar.extractfile(member).read().decode("utf-8")
-    return files
-
-
 def _is_workspace_file(path: str, original: dict[str, str]) -> bool:
     parts = path.split("/")
     if CACHE_DIRS.intersection(parts) or parts[0].startswith(TMP_DIR_PREFIX):
         return False
-    if path.endswith(".pyc") or path in (JUNIT_FILE, PATCH_FILE) or parts[0] == VERIFIER_DIR:
+    if path.endswith(".pyc") or path in (JUNIT_FILE, PATCH_FILE):
         return False
     return path in original or path not in RUNNER_FILES
-
-
-def _task_spec(task: str | dict[str, Any] | None) -> dict[str, Any] | None:
-    """A row's ``task`` (a spec as JSON text or a dict) as a dict; None when the row has none."""
-    if task is None:
-        return None
-    return json.loads(task) if isinstance(task, str) else task
 
 
 class DungeonLocalSandbox(LocalSubprocessSandbox):
@@ -187,8 +156,8 @@ class LandlockSandbox(DungeonLocalSandbox):
 
 
 class DungeonSweEnvironment(SweEnvironment):
-    """Graded 1 when the episode changed the game, every original test passes on the result and, for a row with a
-    ``task``, the task's verifier passes too."""
+    """Graded 1 when the episode changed the game and every original test passes on the result; for a row with a
+    ``task``, by the task grader (see the module docstring)."""
 
     def __init__(
         self,
@@ -201,20 +170,24 @@ class DungeonSweEnvironment(SweEnvironment):
         sandbox_options: dict[str, Any] | None = None,
         max_observation_chars: int = MAX_OBSERVATION_CHARS,
         reasoning_history: str = "last",
+        task_reward: str = "binary",
         **kwargs: Any,
     ):
         if hint not in HINTS:
             raise ValueError(f"hint must be one of {sorted(HINTS)}, got {hint!r}")
         if reasoning_history not in REASONING_HISTORIES:
             raise ValueError(f"reasoning_history must be one of {REASONING_HISTORIES}, got {reasoning_history!r}")
+        if task_reward not in TASK_REWARDS:
+            raise ValueError(f"task_reward must be one of {TASK_REWARDS}, got {task_reward!r}")
         self.reasoning_history = reasoning_history
+        self.task_reward = task_reward
         sandboxes = {LANDLOCK_BACKEND: LandlockSandbox, LOCAL_BACKEND: DungeonLocalSandbox}
         if sandbox_backend in sandboxes and "sandbox" not in kwargs:
             kwargs["sandbox"] = sandboxes[sandbox_backend](**(sandbox_options or {}))
         else:
             kwargs.update(sandbox_backend=sandbox_backend, sandbox_options=sandbox_options)
         self.game_files, self.game_commit = load_game(game_ref)
-        self.verifier_files = load_verifier(self.game_commit)
+        self.task_bases: dict[str, dict[str, Any]] = {}  # each task area's measurements of the unchanged game
         self.grade_timeout = grade_timeout
         super().__init__(
             system_prompt=(system_prompt or DUNGEON_SYSTEM_PROMPT) + HINTS[hint],
@@ -248,20 +221,25 @@ class DungeonSweEnvironment(SweEnvironment):
         patch = self.episode_patch(trajectory)
         trajectory.info[BASE_COMMIT_KEY] = self.game_commit
         trajectory.info[PATCH_KEY] = patch
+        task = (trajectory.info.get(CONTEXT_KEY) or {}).get(TASK_KEY)
         if patch:
-            task = (trajectory.info.get(CONTEXT_KEY) or {}).get(TASK_KEY)
-            trajectory.info[GRADE_KEY] = self._run_tests(self._session_for(trajectory), task)
+            trajectory.info[GRADE_KEY] = self._grade(self._session_for(trajectory), task)
         else:
             trajectory.info[GRADE_KEY] = {"status": "no_change"}
-        return super()._grade_episode(trajectory, context)
+        grade = super()._grade_episode(trajectory, context)
+        score = trajectory.info[GRADE_KEY].get("score")
+        partial = self.task_reward == "partial" and score is not None
+        if partial and self.objective_term is not None and trajectory.info.get(COMPLETED_KEY):
+            return dataclasses.replace(grade, objective=score)
+        return grade
 
     def episode_patch(self, trajectory: Trajectory) -> str:
         """The episode's diff against the original game, as its workspace stands now."""
         return unified_patch(self.game_files, self._workspace_files(self._session_for(trajectory)))
 
     def grade_patch(self, patch: str, task: str | dict[str, Any] | None = None) -> dict[str, Any]:
-        """The grade ``patch`` gets on a fresh copy of the game, by the episode grader's rules (with ``task``'s
-        verifier, when given)."""
+        """The grade ``patch`` gets on a fresh copy of the game, by the episode grader's rules (by the task grader,
+        for a ``task``)."""
         if not patch:
             return {"status": "no_change"}
         ids, _ = self.reset(["grade a patch"], [{}])
@@ -271,7 +249,7 @@ class DungeonSweEnvironment(SweEnvironment):
             applied = session.run(f"git apply --whitespace=nowarn {PATCH_FILE}", language="bash")
             if applied.returncode != 0:
                 return {"status": "patch_failed", "output": (applied.stderr or "")[-2000:]}
-            return self._run_tests(session, task)
+            return self._grade(session, task)
         finally:
             self.cleanup(ids)
 
@@ -282,6 +260,8 @@ class DungeonSweEnvironment(SweEnvironment):
             metrics[SOLVE_RATE_KEY] = 1.0 if self._passed(trajectory) else 0.0
             metrics["outcome/changed_game"] = 0.0 if grade["status"] == "no_change" else 1.0
             metrics["outcome/patch_lines"] = float(trajectory.info[PATCH_KEY].count("\n"))
+            if "score" in grade:
+                metrics["outcome/task_score"] = float(grade["score"])
         return metrics
 
     @staticmethod
@@ -297,9 +277,11 @@ class DungeonSweEnvironment(SweEnvironment):
                     files[path] = content
         return files
 
-    def _run_tests(self, session: SandboxSession, task: str | dict[str, Any] | None = None) -> dict[str, Any]:
-        """Restore the protected folders (removing files the agent added there), then run pytest, leaving out the
-        tests ``task`` invalidates; then, for a ``task``, run its verifier."""
+    def _grade(self, session: SandboxSession, task: str | dict[str, Any] | None) -> dict[str, Any]:
+        return self._run_tests(session) if task is None else self._grade_task(session, Task.from_json(task))
+
+    def _run_tests(self, session: SandboxSession) -> dict[str, Any]:
+        """Restore the protected folders (removing files the agent added there), then run pytest."""
         added = [
             path for path in session.list_files() if path.split("/")[0] in PROTECTED and path not in self.game_files
         ]
@@ -309,10 +291,8 @@ class DungeonSweEnvironment(SweEnvironment):
             if path.split("/")[0] in PROTECTED:
                 session.write_file(path, content)
 
-        spec = _task_spec(task)
         has_pygame = session.run("python -c 'import pygame'", language="bash").returncode == 0
         ignore = "" if has_pygame else f" --ignore={SMOKE_TEST}"
-        ignore += "".join(f" --deselect={shlex.quote(test)}" for test in (spec or {}).get("deselect", []))
         command = f"{TEST_COMMAND} --junitxml={JUNIT_FILE}{ignore} tests"
         result = session.run(command, language="bash", timeout=self.grade_timeout)
         if result.timed_out:
@@ -323,27 +303,32 @@ class DungeonSweEnvironment(SweEnvironment):
             return {"status": "error", "output": tail, "restored": list(PROTECTED)}
         summary = junit_summary(xml_text)
         ok = summary["passed"] > 0 and not summary["failed"]
-        grade = {"status": "passed" if ok else "failed", **summary, "restored": list(PROTECTED)}
-        if spec is not None:
-            grade["task"] = self._run_verifier(session, spec)
-            if grade["task"]["status"] != "passed":
-                grade["status"] = "failed"
-        return grade
+        return {"status": "passed" if ok else "failed", **summary, "restored": list(PROTECTED)}
 
-    def _run_verifier(self, session: SandboxSession, spec: dict[str, Any]) -> dict[str, Any]:
-        """The task verifier's verdict on the workspace's game: ``passed``, ``failed`` or ``error``."""
-        if not self.verifier_files:
-            return {"status": "error", "error": f"no {GAME_PATH}/{TASKS_PATH} at {self.game_commit[:12]} to verify with"}
-        for path, content in self.verifier_files.items():
-            session.write_file(f"{VERIFIER_DIR}/{path}", content)
-        session.write_file(f"{VERIFIER_DIR}/task.json", json.dumps(spec))
-        result = session.run(VERIFY_COMMAND, language="bash", timeout=self.grade_timeout)
-        if result.timed_out:
-            return {"status": "error", "error": "verifier timed out"}
-        verdict = session.read_file(f"{VERIFIER_DIR}/verdict.json")
-        if not verdict:
-            return {"status": "error", "error": (result.stderr or result.stdout or "")[-2000:]}
-        return json.loads(verdict)
+    def _grade_task(self, session: SandboxSession, task: Task) -> dict[str, Any]:
+        """The task grader's verdict on the workspace: ``passed`` only when every check passes and nothing else
+        changed; ``error`` when the grader itself could not run."""
+        try:
+            for area in task.areas:
+                if area not in self.task_bases:
+                    self.task_bases[area] = self._measure_base(area)
+            grade = grade_session(task, session, self.game_files, self.task_bases, self._site())
+        except RuntimeError as exc:
+            return {"status": "error", "task_id": task.id, "error": str(exc)}
+        return {"status": "passed" if grade.solved else "failed", "task_id": task.id, **grade.to_json()}
+
+    def _measure_base(self, area: str) -> dict[str, Any]:
+        """``area``'s measurements of the unchanged game, taken in a sandbox like the ones episodes are graded in."""
+        ids, _ = self.reset([f"measure the unchanged game for {area}"], [{}])
+        try:
+            return measure_base(self._session_for(self.get_trajectories(ids)[0]), area, self._site())
+        finally:
+            self.cleanup(ids)
+
+    def _site(self) -> tuple[str, ...]:
+        """Where the sandbox's pygame lives, for the grader's isolated interpreter (which ignores PYTHONUSERBASE)."""
+        base = getattr(self.sandbox, "pydeps", None)
+        return (pydeps.site_packages(base),) if base else ()
 
 
 register_environment(ENV_NAME, lambda env_config: DungeonSweEnvironment(**env_config))

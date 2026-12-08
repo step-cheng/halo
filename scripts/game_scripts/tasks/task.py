@@ -21,6 +21,8 @@ from typing import Any, ClassVar, Literal
 Split = Literal["train", "eval"]
 Tier = Literal["easy", "medium", "hard"]
 Files = dict[str, str]  # workspace path -> text, e.g. "src/dungeon/config.py"
+# Closes a request that changes one thing; a combined task says it once, at the end.
+KEEP = " Leave everything else about the game as it is."
 
 
 @dataclass(frozen=True)
@@ -33,22 +35,41 @@ class Template:
 
 
 @dataclass(frozen=True)
-class Task:
-    id: str
+class Change:
+    """One requested change: a family of an area, the wording used and its parameters."""
+
     area: str
     family: str
-    tier: Tier
-    split: Split
     template: str
     params: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Task:
+    """What an episode is asked to do: one change, or several asked together in one prompt."""
+
+    id: str
+    tier: Tier
+    split: Split
     prompt: str
+    changes: tuple[Change, ...]
+
+    @property
+    def areas(self) -> list[str]:
+        return sorted({c.area for c in self.changes})
 
     def to_json(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
 
     @staticmethod
-    def from_json(d: dict[str, Any]) -> Task:
-        return Task(**d)
+    def from_json(d: dict[str, Any] | str) -> Task:
+        """A task from ``to_json`` output, or from a generated row that holds it under ``task``; either as JSON
+        text or as a dict."""
+        if isinstance(d, str):
+            d = json.loads(d)
+        if "task" in d:
+            return Task.from_json(d["task"])
+        return Task(**{**d, "changes": tuple(Change(**c) for c in d["changes"])})
 
 
 @dataclass(frozen=True)
@@ -134,6 +155,15 @@ def get_family(area: str, name: str) -> Family:
     return AREAS[area].families[name]()
 
 
+TIERS: tuple[Tier, ...] = ("easy", "medium", "hard")
+
+
+def _task_id(changes: tuple[Change, ...]) -> str:
+    key = json.dumps([[c.family, c.template, c.params] for c in changes], sort_keys=True)
+    head = changes[0] if len(changes) == 1 else Change(changes[0].area, "+".join(c.family for c in changes), "", {})
+    return f"{head.area}-{head.family}-{hashlib.sha1(key.encode()).hexdigest()[:10]}"
+
+
 def build_task(
     family: Family, rng: random.Random, template: Template | None = None, params: dict[str, Any] | None = None
 ) -> Task:
@@ -142,14 +172,19 @@ def build_task(
     params = {**family.sample(rng), **(params or {})}
     template = template or rng.choice(family.templates)
     split: Split = "eval" if "eval" in (family.split, template.split) else "train"
-    digest = hashlib.sha1(json.dumps([family.name, template.id, params], sort_keys=True).encode()).hexdigest()
+    changes = (Change(family.area, family.name, template.id, params),)
+    return Task(id=_task_id(changes), tier=family.tier, split=split, prompt=template.text(params), changes=changes)
+
+
+def combine(tasks: list[Task]) -> Task:
+    """One task asking for every change of ``tasks`` at once: their requests as a list, closed by ``KEEP`` once.
+    Its tier is the hardest part's; it is an eval task if any part is."""
+    parts = [t.prompt.removesuffix(KEEP).strip() for t in tasks]
+    changes = tuple(c for t in tasks for c in t.changes)
     return Task(
-        id=f"{family.area}-{family.name}-{digest[:10]}",
-        area=family.area,
-        family=family.name,
-        tier=family.tier,
-        split=split,
-        template=template.id,
-        params=params,
-        prompt=template.text(params),
+        id=_task_id(changes),
+        tier=max((t.tier for t in tasks), key=TIERS.index),
+        split="eval" if any(t.split == "eval" for t in tasks) else "train",
+        prompt="Make these changes to the game:\n" + "".join(f"- {p}\n" for p in parts) + "\n" + KEEP.strip(),
+        changes=changes,
     )

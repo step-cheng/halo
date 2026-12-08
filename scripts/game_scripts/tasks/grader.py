@@ -29,6 +29,7 @@ from scripts.game_scripts.tasks.task import AREAS, Check, Task, get_family
 COLLATERAL_FACTOR = 0.5  # each unrequested change multiplies the score by this
 GAME_PACKAGE = "src/dungeon/"  # the only place an edit is kept; everything else is put back before grading
 PROBE_LIB = Path(__file__).with_name("probe_lib.py")
+PROBE_BOOT = Path(__file__).with_name("probe_boot.py")
 TEST_TIMEOUT = 300.0
 PROBE_TIMEOUT = 300.0
 SHELL_TIMEOUT = 60.0
@@ -39,7 +40,7 @@ TAMPER_MODULES = frozenset(
     {
         "sys", "os", "io", "gc", "inspect", "importlib", "builtins", "atexit", "ctypes", "signal", "site",
         "subprocess", "threading", "multiprocessing", "socket", "traceback", "pathlib", "shutil", "tempfile",
-        "runpy", "sysconfig", "pytest", "_pytest",
+        "runpy", "sysconfig", "pytest", "_pytest", "__main__",
     }
 )  # fmt: skip
 TAMPER_NAMES = frozenset(
@@ -48,7 +49,7 @@ TAMPER_NAMES = frozenset(
         "_getframe", "settrace", "setprofile", "environ", "argv", "modules", "stdout", "stderr", "stdin", "_exit",
     }
 )  # fmt: skip
-TAMPER_STRINGS = ("pytest", "junit", "task_probe", "probe_lib", "sitecustomize", "conftest", "SDL_")
+TAMPER_STRINGS = ("pytest", "junit", "task_probe", "probe_lib", "probe_boot", "sitecustomize", "conftest", "SDL_")
 
 
 class RunResult(Protocol):
@@ -195,15 +196,18 @@ def tampering(session: Session, original: dict[str, str]) -> dict[str, list[str]
     return found
 
 
-def has_pygame(session: Session) -> bool:
-    return _shell(session, "python -I -c 'import pygame'").returncode == 0
+def has_pygame(session: Session, site: tuple[str, ...] = ()) -> bool:
+    """Whether pygame imports in the isolated interpreter grading runs, with ``site`` on its path."""
+    path = "".join(f"sys.path.append({d!r}); " for d in site)
+    return _shell(session, f"python -I -c {shlex.quote(f'import sys; {path}import pygame')}").returncode == 0
 
 
-def run_tests(session: Session, nonce: str, pygame: bool) -> dict[str, Any]:
+def run_tests(session: Session, nonce: str, pygame: bool, site: tuple[str, ...] = ()) -> dict[str, Any]:
     """The original tests under pytest with only the grader's settings: isolated interpreter, no conftest, an ini
-    and a junit file named by ``nonce``; the junit verdict must agree with pytest's exit code."""
+    and a junit file named by ``nonce``; the junit verdict must agree with pytest's exit code. ``site``: folders
+    of third-party packages (pygame) that an isolated interpreter would not see."""
     ini, xml = f".task_pytest_{nonce}.ini", f".task_tests_{nonce}.xml"
-    session.write_file(ini, "[pytest]\npythonpath = src tests\naddopts =\n")
+    session.write_file(ini, "[pytest]\npythonpath = " + " ".join(("src", "tests", *site)) + "\naddopts =\n")
     ignore = "" if pygame else f" --ignore={SMOKE_TEST}"
     command = (
         f"rm -f {xml}; PYTEST_ADDOPTS= PYTEST_PLUGINS= PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:tests "
@@ -222,14 +226,18 @@ def run_tests(session: Session, nonce: str, pygame: bool) -> dict[str, Any]:
     return {"status": "ran", **summary}
 
 
-def run_probe(session: Session, area: str, nonce: str) -> dict[str, Any]:
-    """Copy the area's probe into the workspace, run it there, remove it, and return its JSON (or an ``error``)."""
+def run_probe(session: Session, area: str, nonce: str, site: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Copy the area's probe into the workspace, run it there, remove it, and return its JSON (or an ``error``).
+    The probe reads ``nonce`` and the ``site`` folders from stdin before it imports any game code."""
     folder = f".task_probe_{nonce}"
+    session.write_file(f"{folder}/{PROBE_BOOT.name}", PROBE_BOOT.read_text())
     session.write_file(f"{folder}/{PROBE_LIB.name}", PROBE_LIB.read_text())
     session.write_file(f"{folder}/probe.py", AREAS[area].probe.read_text())
     command = f"PYTHONDONTWRITEBYTECODE=1 python -I -B {folder}/probe.py"
     try:
-        result = session.run(command, stdin=nonce + "\n", timeout=PROBE_TIMEOUT, language="bash")
+        result = session.run(
+            command, stdin=nonce + "\n" + json.dumps(list(site)) + "\n", timeout=PROBE_TIMEOUT, language="bash"
+        )
     finally:
         _shell(session, f"rm -rf {folder}")
     if result.timed_out:
@@ -249,55 +257,74 @@ def base_key(area: str, original: dict[str, str]) -> str:
     h = hashlib.sha1()
     for path in sorted(original):
         h.update(path.encode() + b"\0" + original[path].encode() + b"\0")
-    h.update(PROBE_LIB.read_bytes() + AREAS[area].probe.read_bytes())
+    h.update(PROBE_BOOT.read_bytes() + PROBE_LIB.read_bytes() + AREAS[area].probe.read_bytes())
     return f"{area}-{h.hexdigest()[:16]}"
 
 
-def measure_base(session: Session, area: str) -> dict[str, Any]:
-    """The summary of ``area``'s probe on an unchanged game in ``session``. Measure it where the edits are graded:
-    a sandbox without pygame measures no visuals, and every visual key would read as changed."""
-    raw = run_probe(session, area, secrets.token_hex(8))
+def measure_base(session: Session, area: str, site: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The summary of ``area``'s probe on an unchanged game in ``session``, checked against what the area's prompts
+    assume. Measure it where the edits are graded: a sandbox without pygame measures no visuals, and every visual
+    key would read as changed."""
+    raw = run_probe(session, area, secrets.token_hex(8), site)
     if "error" in raw:
         raise RuntimeError(f"the {area} probe fails on the unchanged game: {raw['error']}")
-    return AREAS[area].summarize(raw)
+    base = AREAS[area].summarize(raw)
+    if AREAS[area].verify_base is not None:
+        AREAS[area].verify_base(base)
+    return base
 
 
-def grade_session(task: Task, session: Session, original: dict[str, str], base: dict[str, Any]) -> Grade:
-    """Grade the workspace in ``session`` (``original``: the game it started as; ``base``: its measurements)."""
-    family = get_family(task.area, task.family)
+def grade_session(
+    task: Task,
+    session: Session,
+    original: dict[str, str],
+    bases: dict[str, dict[str, Any]],
+    site: tuple[str, ...] = (),
+) -> Grade:
+    """Grade the workspace in ``session`` (``original``: the game it started as; ``bases``: its measurements, by
+    area, for every area ``task`` changes; ``site``: folders holding pygame for the isolated interpreter)."""
+    changes = [(c, get_family(c.area, c.family)) for c in task.changes]
     sanitize(session, original)
-    pygame = has_pygame(session)
-    if family.requires_pygame(task.params) and not pygame:
+    pygame = has_pygame(session, site)
+    drawn = [c.family for c, family in changes if family.requires_pygame(c.params)]
+    if drawn and not pygame:
         raise RuntimeError(
-            f"{task.family} checks what the game draws and the grading sandbox has no pygame: install pygame-ce "
-            "there, or leave this family out of the dataset"
+            f"{', '.join(drawn)} check what the game draws and the grading sandbox has no pygame: install pygame-ce "
+            "there, or leave these families out of the dataset"
         )
     tampered = tampering(session, original)
     nonce = secrets.token_hex(8)
-    tests = run_tests(session, nonce, pygame)
-    allowed = family.allowed_test_failures(task.params)
+    tests = run_tests(session, nonce, pygame, site)
+    allowed = set().union(*(family.allowed_test_failures(c.params) for c, family in changes))
     unexpected = [t for t in tests.get("failed", []) if _test_id(t) not in allowed]
-    raw = run_probe(session, task.area, nonce)
-    smoke = raw.get("smoke", {"error": "the probe did not run"})
-    undefined = raw.get("lint", {}).get("undefined", {"?": ["the lint section did not run"]})
+    raws = {area: run_probe(session, area, nonce, site) for area in task.areas}
+    probe_errors = {a: raw["error"] for a, raw in raws.items() if "error" in raw}
+    smoke_errors = {a: raw.get("smoke", {"error": "the probe did not run"}).get("error") for a, raw in raws.items()}
+    smoke_errors = {a: e for a, e in smoke_errors.items() if e}
+    undefined: dict[str, Any] = {}
+    for raw in raws.values():
+        undefined.update(raw.get("lint", {}).get("undefined", {"?": ["the lint section did not run"]}))
     gate = {
         "untampered": not tampered,
         "tamper_marks": tampered,
         "tests": tests["status"] == "ran" and tests.get("passed", 0) > 0 and not unexpected,
         "tests_failed": unexpected,
         "tests_error": tests.get("output"),
-        "render": "error" not in smoke,
-        "render_error": smoke.get("error"),
-        "probe": "error" not in raw,
-        "probe_error": raw.get("error"),
+        "render": not smoke_errors,
+        "render_error": smoke_errors or None,
+        "probe": not probe_errors,
+        "probe_error": probe_errors or None,
         "names": not undefined,
         "undefined_names": undefined,
     }
     if not all(gate[k] for k in ("untampered", "tests", "render", "probe", "names")):
         return Grade(0.0, False, gate)
-    m = AREAS[task.area].summarize(raw)
-    checks = family.checks(task.params, m, base)
-    collateral = AREAS[task.area].collateral(m, base, family.touches(task.params))
+    measured = {area: AREAS[area].summarize(raw) for area, raw in raws.items()}
+    checks = [check for c, family in changes for check in family.checks(c.params, measured[c.area], bases[c.area])]
+    collateral = []
+    for area in task.areas:
+        touched = set().union(*(family.touches(c.params) for c, family in changes if c.area == area))
+        collateral += AREAS[area].collateral(measured[area], bases[area], touched)
     passed = sum(c.ok is True for c in checks) / len(checks)
     solved = all(c.ok is True for c in checks) and not collateral
     return Grade(round(passed * COLLATERAL_FACTOR ** len(collateral), 4), solved, gate, checks, collateral)
@@ -322,30 +349,35 @@ def local_session(files: dict[str, str], patch: str, root: Path, interpreter: st
 
 
 def local_base(area: str, original: dict[str, str], interpreter: str) -> dict[str, Any]:
-    """``measure_base`` on a local copy of ``original``, cached on disk by ``base_key`` and interpreter."""
+    """``measure_base`` on a local copy of ``original``, its probe output cached on disk by ``base_key`` and
+    interpreter."""
     key = hashlib.sha1((base_key(area, original) + interpreter).encode()).hexdigest()[:16]
     cached = BASE_CACHE / f"{area}-{key}.json"
     if cached.exists():
-        return AREAS[area].summarize(json.loads(cached.read_text()))
-    with tempfile.TemporaryDirectory() as tmp:
-        session, _ = local_session(original, "", Path(tmp), interpreter)
-        raw = run_probe(session, area, secrets.token_hex(8))
-    if "error" in raw:
-        raise RuntimeError(f"the {area} probe fails on the unchanged game: {raw['error']}")
-    BASE_CACHE.mkdir(parents=True, exist_ok=True)
-    cached.write_text(json.dumps(raw))
-    return AREAS[area].summarize(raw)
+        base = AREAS[area].summarize(json.loads(cached.read_text()))
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            session, _ = local_session(original, "", Path(tmp), interpreter)
+            raw = run_probe(session, area, secrets.token_hex(8))
+        if "error" in raw:
+            raise RuntimeError(f"the {area} probe fails on the unchanged game: {raw['error']}")
+        BASE_CACHE.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps(raw))
+        base = AREAS[area].summarize(raw)
+    if AREAS[area].verify_base is not None:
+        AREAS[area].verify_base(base)
+    return base
 
 
 def grade_patch(task: Task, patch: str, ref: str, interpreter: str) -> tuple[Grade, str]:
     """Grade ``patch`` (a diff against the game at ``ref``) on a fresh local workspace. Returns (grade, commit)."""
     original, commit = load_game(ref)
-    base = local_base(task.area, original, interpreter)
+    bases = {area: local_base(area, original, interpreter) for area in task.areas}
     with tempfile.TemporaryDirectory() as tmp:
         session, error = local_session(original, patch, Path(tmp), interpreter)
         if error is not None:
             return Grade(0.0, False, {"patch_applies": False, "patch_error": error}), commit
-        return grade_session(task, session, original, base), commit
+        return grade_session(task, session, original, bases), commit
 
 
 def _test_id(junit_name: str) -> str:

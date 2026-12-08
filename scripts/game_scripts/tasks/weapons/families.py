@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from scripts.game_scripts.tasks.task import (
+    KEEP,
     Area,
     Check,
     Family,
@@ -70,7 +71,6 @@ GUN_SHOT_COUNTING_TESTS = (
 )
 # Asserts hits <= shots fired, which no weapon whose one shot can hit several monsters keeps.
 ONE_HIT_PER_SHOT_TEST = "tests/test_evaluation.py::test_run_episode_counts_damage_consistently"
-KEEP = " Leave everything else about the game as it is."
 
 
 ORDINALS = {2: "second", 3: "third"}
@@ -938,14 +938,20 @@ class Bounce(WeaponFamily):
         flips = m["bounces"]
         speeds = b.get("speeds") or []
         life = b.get("life_left_at_vanish")
-        kept = bool(flips) and bool(speeds) and all(abs(s - BASE["speed"]) <= 0.02 * BASE["speed"] for s in speeds)
+        launch = m["speed"]  # the gun's own speed, which another change asked at the same time may have moved
+        kept = (
+            bool(flips)
+            and bool(speeds)
+            and launch is not None
+            and all(abs(s - launch) <= 0.02 * launch for s in speeds)
+        )
         spent = flips == p["count"] and b.get("vanished_step") is not None and life is not None and life > 0.5
         turn = (m["raw"].get("bounce_angled") or {}).get("velocities") or []
         mirror = len(turn) == 2 and abs(turn[1][0] - turn[0][0]) <= 0.02 * abs(turn[0][0])
         mirror = mirror and abs(turn[1][1] + turn[0][1]) <= 0.02 * abs(turn[0][1])
         return [
             equal("bounces off the side walls", flips, p["count"]),
-            Check("speed kept through bounces", kept, BASE["speed"], speeds),
+            Check("speed kept through bounces", kept, launch, speeds),
             Check("destroyed by the wall after the last bounce", spent, "vanishes with lifetime left", life),
             Check("mirror bounce off the floor at an angle", mirror, "(vx, vy) -> (vx, -vy)", turn),
         ]

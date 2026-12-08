@@ -13,9 +13,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GAME_PATH = "game"
 # The grader restores these from the original before running the tests.
 PROTECTED = ("tests", "tools")
-# Prompts, past runs (patches that solve the prompts), task verifiers and the game's original build spec stay out of
-# the agent's copy.
-NOT_IN_WORKSPACE = ("prompts", "runs", "tasks", "dungeon_crawler_prompt.md")
+# Prompts, past runs (patches that solve the prompts) and the game's original build spec stay out of the agent's copy.
+NOT_IN_WORKSPACE = ("prompts", "runs", "dungeon_crawler_prompt.md")
 # The sandbox passes no PYTHONPATH; test_architecture's subprocess needs the package on it.
 TEST_COMMAND = "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider"
 WORKTREE = "worktree"  # a ref meaning the game/ folder as it is on disk, edits included

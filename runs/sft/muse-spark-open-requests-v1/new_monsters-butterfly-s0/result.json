@@ -1,0 +1,127 @@
+{
+  "id": "new_monsters-butterfly",
+  "sample_index": 0,
+  "base_commit": "f8bd1d55e482c48fe60ac064f90a40336e6b6af2",
+  "reward": 3.0499999999999967,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-butterfly",
+    "score": 0.9091,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'butterfly' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "butterfly",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "butterfly"
+        ],
+        "got": "butterfly"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "never attacks",
+        "ok": true,
+        "expected": null,
+        "got": {
+          "trigger": null,
+          "damage": null
+        }
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "slow",
+        "got": 35.00000000000057
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 12.0
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 35.00000000000057,
+          "retreat_near": 0.332515970206263,
+          "moving_fraction": 0.9942708333333333,
+          "directness": -0.07079164031239642,
+          "backoff_near": 0.5861111111111111
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": true,
+        "expected": "<= 1",
+        "got": 0.98828125
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 29,
+    "tool_calls": 61,
+    "completion_tokens": 25989,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

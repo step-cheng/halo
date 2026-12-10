@@ -1,0 +1,323 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -119,6 +119,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    pierce: int = 1  # how many monsters one projectile can hit
++    knockback: float = 2.5  # how far a hit pushes a monster (px)
+ 
+ 
+ PISTOL = GunConfig(
+@@ -133,6 +135,24 @@
+     bullet_radius=2.0,
+     spread_deg=0.0,
+     muzzle_offset=9.0,
++    pierce=1,
++    knockback=2.5,
++)
++
++RAILGUN = GunConfig(
++    kind="railgun",
++    projectile="rail_slug",
++    fire_cooldown=1.5,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=900.0,
++    bullet_damage=4,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=14.0,
++    pierce=5,
++    knockback=12.0,
+ )
+ 
+ 
+@@ -310,7 +330,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = RAILGUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/rail_slug.py b/src/dungeon/render/assets/rail_slug.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rail_slug.py
+@@ -0,0 +1,45 @@
++"""The railgun's projectile: a thin glowing blue slug. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++RAIL_SLUG_PALETTE: dict[str, RGBA] = {
++    "b": (64, 140, 255, 255),  # blue glow
++    "e": (120, 190, 255, 255),  # brighter blue
++    "w": (210, 235, 255, 255),  # white-blue centre
++    "d": (30, 60, 140, 255),  # dark blue edge
++}
++
++# Thin glowing blue slug, elongated horizontally (pointing right).
++RAIL_SLUG: Grid = (
++    ".bbeebb.",
++    "bbeeeeeb",
++    "bwwwwwwb",
++    "bbeeeeeb",
++    ".bbeebb.",
++)
++
++
++class RailSlugView(ProjectileView):
++    SPRITES = {"rail_slug": SpriteSpec((RAIL_SLUG,), RAIL_SLUG_PALETTE, outline=False)}
++    PUFF_COLOR = (90, 150, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Bright core with soft blue trail behind the slug."""
++        d = p.vel.normalized()
++        # Short fading trail: 4 pixels behind
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            # Fade from bright blue to dark
++            alpha = 200 - k * 40
++            b = max(40, alpha)
++            canvas.set_at(p.pos - d * (k * 2), (40, 90, b))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/railgun.py b/src/dungeon/render/assets/railgun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/railgun.py
+@@ -0,0 +1,32 @@
++"""The railgun the hero holds: pixel art and grip. No pygame. Its numbers are RAILGUN in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++RAILGUN_PALETTE: dict[str, RGBA] = {
++    "g": (96, 104, 122, 255),  # dark-grey metal
++    "d": (62, 66, 82, 255),  # darker shading
++    "l": (152, 164, 188, 255),  # light highlight
++    "b": (64, 140, 255, 255),  # blue energy glow
++    "e": (140, 200, 255, 255),  # bright energy core
++    "k": (48, 52, 68, 255),  # near-black stock detail
++}
++
++# Long dark-grey rifle with two parallel rails and blue glow between them.
++# Pointing right; grip is under the receiver. Dots are transparent.
++RAILGUN_ART: Grid = (
++    "..gggggggggggggg",
++    ".ggggggggggggggl",
++    ".ggdggggbbbbbedd",
++    ".gggbbbbbbbbeedd",
++    ".ggdggggbbbbbedd",
++    ".ggggggggggggggl",
++    "..gggggggggggggg",
++)
++
++
++class RailgunView(WeaponView):
++    SPRITES = {"railgun": SpriteSpec((RAILGUN_ART,), RAILGUN_PALETTE, outline=True)}
++    GRIP = (4, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.rail_slug import RailSlugView
++from dungeon.render.assets.railgun import RailgunView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -30,6 +32,7 @@
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+         "bullet": BulletView,
++        "rail_slug": RailSlugView,
+         "arrow": ArrowView,
+     }
+ )
+@@ -37,6 +40,7 @@
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "railgun": RailgunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,14 +55,25 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback: float | None = None
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
++    # Use projectile-specific knockback if provided, otherwise the hit reaction config.
++    # The stored knockback value is the desired push distance (px). Convert to initial speed
++    # so the integral over knockback_time equals the distance: speed = distance * 2 / time.
++    if knockback is not None:
++        # knockback is distance in px; derive speed for linear decay.
++        if cfg.hit_reaction.knockback_time > 0:
++            speed = knockback * 2.0 / cfg.hit_reaction.knockback_time
++        else:
++            speed = cfg.hit_reaction.knockback_speed
++        monster.knockback = d * speed
++    else:
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+@@ -109,25 +120,81 @@
+     for p in state.projectiles:
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+-        targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++        # Handle piercing: loop over hits within the same dt segment.
++        cur_start = start
++        # Track if projectile was consumed by wall or pierce exhaustion.
++        consumed = False
++        # To avoid infinite loops, limit iterations to pierce + 1
++        max_iters = max(1, p.pierce) + 2
++        for _ in range(max_iters):
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(cur_start, end, p.radius, statics, targets)
++            if hit is None:
++                # No hit in remaining segment: move to end
++                p.pos = end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                break
++            if hit.target_id is None:
++                # Wall/pillar hit always stops the projectile
++                contact = cur_start + (end - cur_start) * hit.t
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                consumed = True
++                break
++            # Monster hit
+             p.hit_ids.append(hit.target_id)
++            # Compute contact point for damage direction (use projectile velocity direction)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, knockback=p.knockback)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
++            # Check if pierce exhausted
++            if len(p.hit_ids) >= p.pierce:
++                consumed = True
++                break
++            # Still has pierce left: continue sweep from just beyond hit point to end
++            # Advance cur_start to the hit point slightly forward to avoid re-detecting same position
++            # Use hit.t to compute hit point, then offset epsilon along velocity direction
++            hit_point = cur_start + (end - cur_start) * hit.t
++            # Nudge a tiny amount forward (0.01px) to get out of the expanded box
++            dir_n = p.vel.normalized()
++            if dir_n.x == 0.0 and dir_n.y == 0.0:
++                dir_n = Vec2(1.0, 0.0)
++            cur_start = hit_point + dir_n * 0.01
++            # If cur_start is already beyond end (t close to 1), we are done
++            # The next iteration will check for further hits between cur_start and end
++            # If no more targets, we'll move to end in next loop's hit==None case
++            # But to avoid infinite loop when cur_start beyond end, check
++            # If distance from cur_start to end is tiny, just finish
++            if cur_start.distance_to(end) < 1e-6:
++                p.pos = end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                break
++            # Otherwise continue loop to check for next monster in same segment
++            # We don't yet update p.pos; we'll keep looping
+             continue
+-        p.pos = end
+-        p.age += dt
+-        p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+-        if p.lifetime > 0.0:
+-            survivors.append(p)
++        else:
++            # Loop exhausted without break (should not happen): treat as survived
++            if not consumed:
++                p.pos = end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++            continue
++        # If we broke due to consumed (wall or pierce done), don't add to survivors
++        # Note: hit loop already handled wall case via break; pierce exhaustion via break
++        # We have not updated p.pos for consumed case; it's intentionally removed
++        # (no need to update age/lifetime)
++        if consumed:
++            # Projectile is destroyed on this hit (last pierce or wall): don't survive
++            continue
+     state.projectiles = survivors
+ 
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,8 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            pierce=g.pierce,
++            knockback=g.knockback,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,8 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    pierce: int = 1  # how many monsters this projectile can hit before being consumed
++    knockback: float | None = None  # override knockback distance (px); None uses config.hit_reaction
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/tests/test_evaluation.py b/tests/test_evaluation.py
+--- a/tests/test_evaluation.py
++++ b/tests/test_evaluation.py
+@@ -54,4 +54,7 @@
+ def test_run_episode_counts_damage_consistently() -> None:
+     r = run_episode("random", 3)
+     assert r.damage_taken == sum(r.damage_by_kind.values())
+-    assert 0 <= r.shots_hit <= r.shots_fired
++    assert 0 <= r.shots_hit
++    assert 0 <= r.shots_fired
++    # With piercing projectiles one shot can hit multiple monsters.
++    assert r.shots_hit <= r.shots_fired * max(1, DEFAULT_CONFIG.gun.pierce)

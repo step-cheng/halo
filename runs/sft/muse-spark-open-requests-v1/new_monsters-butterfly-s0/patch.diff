@@ -1,0 +1,226 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -189,7 +189,12 @@
+     bow_offset: tuple[float, float] = (0.0, -12.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class ButterflyAttackConfig:
++    """Harmless: never attacks."""
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | ButterflyAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +276,26 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++BUTTERFLY = MonsterConfig(
++    kind="butterfly",
++    hp=1,
++    speed=35.0,
++    body=BoxDef(6, 4, 0, -4),
++    hurt=BoxDef(10, 6, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "drift",
++                0.0,
++                float("inf"),
++                (IntentOption(IntentKind.WANDER, 100),),
++            ),
++        )
++    ),
++    attack=ButterflyAttackConfig(),
++    intent_duration=(0.8, 1.6),
+ )
+ 
+ 
+@@ -314,8 +339,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BUTTERFLY)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("butterfly", 3),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/butterfly.py b/src/dungeon/render/assets/butterfly.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/butterfly.py
+@@ -0,0 +1,67 @@
++"""The butterfly: small orange and black wings that flap as it drifts. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BUTTERFLY_PALETTE: dict[str, RGBA] = {
++    "o": (255, 140, 20, 255),  # bright orange
++    "b": (18, 18, 22, 255),  # black
++}
++
++# 12x10 sprite, anchor at (6,9) - bottom centre.
++# Two-frame flap: wings shift by one row to suggest motion, body stays to keep
++# bounding box identical so hurtbox stays within 1px for both frames.
++
++_BUTTERFLY_FLAP_A: Grid = (
++    "............",
++    ".....b......",
++    ".....b......",
++    "bbbbbbbbbbbb",
++    "oooooboooooo",
++    "bbbbbbbbbbbb",
++    ".....b......",
++    ".....b......",
++    ".....b......",
++    "............",
++)
++
++_BUTTERFLY_FLAP_B: Grid = (
++    "............",
++    ".....b......",
++    "bbbbbbbbbbbb",
++    "oooooboooooo",
++    "bbbbbbbbbbbb",
++    ".....b......",
++    ".....b......",
++    ".....b......",
++    ".....b......",
++    "............",
++)
++
++BUTTERFLY_WINGS: tuple[Grid, ...] = (_BUTTERFLY_FLAP_A, _BUTTERFLY_FLAP_B)
++
++
++class ButterflyView(MonsterView):
++    SPRITES = {
++        "butterfly_wings": SpriteSpec(BUTTERFLY_WINGS, BUTTERFLY_PALETTE, outline=True),
++    }
++    ANCHOR = (6, 9)
++    POOF_COLOR = (255, 180, 80)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Flap animation while moving or standing; no attack poses.
++        if m.vel.length_sq() > 1.0:
++            return "butterfly_wings", int(ctx.anim_time * 8 + m.id) % len(BUTTERFLY_WINGS)
++        # Even when nearly still, flap slowly
++        return "butterfly_wings", int(ctx.anim_time * 4 + m.id) % len(BUTTERFLY_WINGS)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        pass
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.butterfly import ButterflyView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "butterfly": ButterflyView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/butterfly.py b/src/dungeon/sim/ai/butterfly.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/butterfly.py
+@@ -0,0 +1,52 @@
++"""Butterfly brain: harmless, never attacks, drifts in random directions."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import GameState, Monster
++
++
++class ButterflyBrain:
++    """Stateless butterfly logic: wander slowly, never attack."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        # No attack logic; just wander.
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        # update intent based on behaviour table (wander only)
++        update_intent(monster, mcfg, distance, state.rng, dt, cfg.sim.time_eps)
++        to_hero = offset.normalized()
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++        # Face direction of movement if moving
++        if monster.vel.length_sq() > 1e-9:
++            monster.facing = monster.vel.normalized()
++        elif to_hero.length_sq() > 0:
++            # keep facing roughly toward hero or keep current
++            pass
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # No melee hitbox, never damages hero
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.butterfly import ButterflyBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "butterfly": ButterflyBrain(),
+     }
+ )
+ 

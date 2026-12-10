@@ -24,7 +24,7 @@ def test_sampled_frequencies_match_weights(kind: str) -> None:
 
 def test_troll_bands() -> None:
     table = DEFAULT_CONFIG.monster("troll").behaviour
-    names = [table.bands[band_index(table, d)].name for d in (50, 119.9, 120, 219.9, 220, 999)]
+    names = [table.bands[band_index(table, d)].name for d in (75, 179.9, 180, 329.9, 330, 999)]
     assert names == ["close", "close", "preferred", "preferred", "far", "far"]
 
 

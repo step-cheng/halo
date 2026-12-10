@@ -29,9 +29,9 @@ from halo.environments.tasks.dungeon.weapons.grading import GUN_SHOT_COUNTING_TE
 BANDS: dict[str, dict[str, tuple[float, float]]] = {
     "ammo": {"low": (1, 3), "medium": (4, 6), "high": (7, INF)},
     "reload_time": {"fast": (0, 1.5), "medium": (1.5, 2.5), "slow": (2.5, INF)},
-    "projectile_speed": {"slow": (0, 200), "medium": (200, 300), "fast": (300, INF)},
-    # none: too small to see (under 3 px); small: 3 to 6 px; large: over 6 px
-    "knockback": {"none": (0, math.nextafter(3, 0)), "small": (3, 6), "large": (math.nextafter(6, INF), INF)},
+    "projectile_speed": {"slow": (0, 300), "medium": (300, 450), "fast": (450, INF)},
+    # none: too small to see (under 4.5 px); small: 4.5 to 9 px; large: over 9 px
+    "knockback": {"none": (0, math.nextafter(4.5, 0)), "small": (4.5, 9), "large": (math.nextafter(9, INF), INF)},
 }
 # How far a reading may sit outside its expected range and still pass: (absolute, relative). A band word of
 # EXACT_BANDS takes no slack: its edges are strict, and the push is read to float precision.
@@ -43,11 +43,11 @@ TOLERANCE: dict[str, tuple[float, float]] = {
     "damage": (0.01, 0),
     "projectile_speed": (0, 0.02),
     "range": (0, 0.02),  # plus one step of flight: the probe sees the projectile once per step
-    "knockback": (0.25, 0),
+    "knockback": (0.375, 0),
     "spread": (2.0, 0),
     "scatter": (0.5, 0),
     "burst_gap": (1.5 * TICK_S, 0),
-    "area_radius": (1.5, 0),
+    "area_radius": (2.25, 0),
     "area_damage": (0.01, 0),
     "dot_damage": (0.01, 0),
     "dot_interval": (1.5 * TICK_S, 0),
@@ -62,9 +62,9 @@ PISTOL = {
     "reload_time": 1.2,
     "time_between_shots": 0.2,
     "projectiles_per_shot": 1,
-    "projectile_speed": [600.0],
+    "projectile_speed": [900.0],
     "damage": 1.0,
-    "knockback": 2.5,
+    "knockback": 3.75,
     "pierce": 1,
     "ricochet": 0,
     "area_on_monster": None,
@@ -91,7 +91,7 @@ def verify_base(base: dict[str, Any]) -> None:
     gun, w = base.get("gun") or {}, base.get("weapon") or {}
     wrong = {k: gun.get(k) for k, v in (("kind", "pistol"), ("projectile", "bullet")) if gun.get(k) != v}
     wrong |= {k: w.get(k) for k, want in PISTOL.items() if not same(w.get(k), want)}
-    if not within(w.get("range"), 590, 610):
+    if not within(w.get("range"), 885, 915):
         wrong["range"] = w.get("range")
     if wrong:
         raise ValueError(f"the base game's gun moved from what weapon_design.md describes: {wrong}")

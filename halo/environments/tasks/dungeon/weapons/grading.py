@@ -34,7 +34,7 @@ from halo.environments.tasks.dungeon.weapons.measure import (
 )
 
 # The base game's gun, quoted by relative wordings ("twice as fast"); ``verify_base`` checks the game still has it.
-BASE = {"speed": 600.0, "damage": 1, "cooldown": 0.2, "magazine": 6, "reload_time": 1.2, "travel": 600.0}
+BASE = {"speed": 900.0, "damage": 1, "cooldown": 0.2, "magazine": 6, "reload_time": 1.2, "travel": 900.0}
 
 
 def verify_base(base: dict[str, Any]) -> None:
@@ -45,7 +45,7 @@ def verify_base(base: dict[str, Any]) -> None:
 
 
 AREA = register_area(Area("weapons", Path(__file__).with_name("probe.py"), summarize, collateral, verify_base)).name
-KNOCKBACK_SPEED = 60.0
+KNOCKBACK_SPEED = 90.0
 COLOURS = {
     "red": (235, 50, 50),
     "green": (70, 230, 90),
@@ -330,7 +330,7 @@ class Range(WeaponFamily):
 
     def checks(self, p, m, base):
         d = p["distance"]
-        return [close("distance a bullet flies", m["travel"], d, max(12.0, 0.03 * d))]
+        return [close("distance a bullet flies", m["travel"], d, max(18.0, 0.03 * d))]
 
     def touches(self, p):
         return {"travel", "lifetime"}
@@ -401,14 +401,14 @@ class Hitbox(WeaponFamily):
             "absolute",
             lambda p: (
                 f"Make the hero's bullets easier to land: they should hit anything within {p['radius']} px of "
-                "their centre (it's 2 px now). How they look can stay the same." + KEEP
+                "their centre (it's 3 px now). How they look can stay the same." + KEEP
             ),
         ),
         Template("terse", lambda p: f"Bullet collision radius -> {p['radius']} px.", "eval"),
     )
 
     def sample(self, rng):
-        return {"radius": rng.choice([4, 5, 6, 8])}
+        return {"radius": rng.choice([6, 8, 9, 12])}
 
     def checks(self, p, m, base):
         return [close("bullet hit radius", m["hit_radius"], p["radius"], 0.5)]
@@ -463,9 +463,9 @@ class BulletColour(WeaponFamily):
 
 # ============================================================================ medium
 ARCHETYPES: dict[str, dict[str, list[Any]]] = {
-    "sniper rifle": {"damage": [4, 5, 6], "speed": [1000, 1200, 1500], "magazine": [1, 2, 3], "reload": [1.5, 2.0]},
+    "sniper rifle": {"damage": [4, 5, 6], "speed": [1500, 1800, 2250], "magazine": [1, 2, 3], "reload": [1.5, 2.0]},
     "submachine gun": {"rate": [10, 12], "magazine": [20, 25, 30], "spread": [4, 6, 8], "reload": [1.5, 1.8]},
-    "hand cannon": {"damage": [3, 4], "speed": [250, 300, 350], "rate": [2, 3], "magazine": [3, 4]},
+    "hand cannon": {"damage": [3, 4], "speed": [375, 450, 525], "rate": [2, 3], "magazine": [3, 4]},
 }
 STAT_WORDS = {
     "damage": lambda v: f"each bullet deals {v} damage",
@@ -708,7 +708,7 @@ class BigBullets(WeaponFamily):
     )
 
     def sample(self, rng):
-        return {"radius": rng.choice([4, 5, 6, 8])}
+        return {"radius": rng.choice([6, 8, 9, 12])}
 
     def checks(self, p, m, base):
         r = p["radius"]
@@ -730,9 +730,9 @@ class BigBullets(WeaponFamily):
 
 
 # ============================================================================ hard: new mechanics
-# Where a 2 px bullet flying along y = 213 meets the probe's target troll, and the right wall.
-MONSTER_CONTACT = [189.0, 213.0]
-WALL_CONTACT = [302.0, 213.0]
+# Where a 3 px bullet flying along y = 209.5 meets the probe's target troll, and the right wall.
+MONSTER_CONTACT = [275.5, 209.5]
+WALL_CONTACT = [461.0, 209.5]
 
 
 def satellite_verdicts(sats: list[dict[str, Any]], centres: list[list[float]], radius: float) -> tuple[list, list]:
@@ -752,7 +752,7 @@ def satellite_verdicts(sats: list[dict[str, Any]], centres: list[list[float]], r
 @register_family
 class Explosive(WeaponFamily):
     name = "explosive"
-    showcase: ClassVar[dict[str, Any]] = {"radius": 50, "damage": 2, "flash": True}
+    showcase: ClassVar[dict[str, Any]] = {"radius": 75, "damage": 2, "flash": True}
     tier: ClassVar[Tier] = "hard"
 
     @staticmethod
@@ -787,7 +787,7 @@ class Explosive(WeaponFamily):
     )
 
     def sample(self, rng):
-        return {"radius": rng.choice([35, 40, 50, 60]), "damage": rng.choice([1, 2, 3]), "flash": rng.random() < 0.5}
+        return {"radius": rng.choice([52, 60, 75, 90]), "damage": rng.choice([1, 2, 3]), "flash": rng.random() < 0.5}
 
     def checks(self, p, m, base):
         r, d = p["radius"], p["damage"]
@@ -808,12 +808,12 @@ class Explosive(WeaponFamily):
             out.append(Check("wall-hit scene ran", None))
         if p["flash"]:
             ext, late = m["flash_extent"], m["flash_late"]
-            reach = ext is not None and 0.8 * r <= ext <= 1.25 * r + 4
+            reach = ext is not None and 0.8 * r <= ext <= 1.25 * r + 6
             out.append(
                 Check(
                     "flash reaches the blast radius, then fades",
-                    None if ext is None or late is None else reach and late <= 12,
-                    {"reach": f"{0.8 * r:g}..{1.25 * r + 4:g}", "pixels left after 1.2 s": "<= 12"},
+                    None if ext is None or late is None else reach and late <= 27,
+                    {"reach": f"{0.8 * r:g}..{1.25 * r + 6:g}", "pixels left after 1.2 s": "<= 27"},
                     {"reach": ext, "pixels left after 1.2 s": late},
                 )
             )

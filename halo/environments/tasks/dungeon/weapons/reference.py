@@ -40,7 +40,7 @@ def gun_stats(files: Files, stats: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- visuals
 def bullet_disc(files: Files) -> None:
-    """Draw hero bullets as discs of their hit radius instead of the fixed 3 px sprite."""
+    """Draw hero bullets as discs of their hit radius instead of the fixed 5 px sprite."""
     replace_once(
         files,
         BULLET,

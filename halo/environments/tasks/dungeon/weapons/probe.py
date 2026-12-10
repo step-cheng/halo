@@ -1,5 +1,5 @@
 """Weapons probe: runs inside a game workspace and prints raw measurements of the hero's gun as one JSON line. Every
-scene shoots right along y = 213, a row no pillar crosses. Usage, from the workspace:
+scene shoots right along y = 209.5, a row no pillar crosses. Usage, from the workspace:
 ``printf 'NONCE\\n[]\\n' | python -I -B <this file> [section ...]``; no sections means all of them. The result line
 starts with NONCE, read by ``probe_boot`` before any game code is imported, so game code cannot forge it."""
 
@@ -39,25 +39,27 @@ from probe_lib import (  # noqa: E402
     undefined_names,
 )
 
-HERO_POS = Vec2(40, 220)
-LANE_Y = 213.0  # the gun pivot's height for HERO_POS
-AIM = Vec2(300, LANE_Y)
+HERO_POS = Vec2(52, 220)
+LANE_Y = 209.5  # the gun pivot's height for HERO_POS
+AIM = Vec2(450, LANE_Y)
 FIRE = InputState(aim=AIM, fire=True)
 IDLE = InputState(aim=AIM)
 TARGET_HP = 1_000_000
-LANE_X = (100.0, 150.0, 200.0, 250.0)
-# Satellites: 2 px wolves in a column across the shot line, every 5 px from 10 to 85 px either side, so the
-# distance from a blast to each is exact whichever point of a monster a blast measures to.
-SATELLITE_OFFSETS = tuple(float(d) for d in range(10, 86, 5))
+LANE_X = (142.0, 217.0, 292.0, 367.0)
+# Satellites: 2 px wolves in a column across the shot line, every 7.5 px from 15 to 120 px either side (those that
+# would stand off the floor left out), so the distance from a blast to each is exact whichever point of a monster a
+# blast measures to.
+SATELLITE_OFFSETS = tuple(15.0 + 7.5 * i for i in range(15))
+FLOOR_Y = (16.0, 304.0)  # the floor's top and bottom edges
 POINT = BoxDef(2, 2)
-AOE_TARGET_X = 200.0
-AOE_SATELLITE_X = 189.0  # where a bullet meets the target's hurtbox
-WALL_SATELLITE_X = 296.0
+AOE_TARGET_X = 292.0
+AOE_SATELLITE_X = 275.5  # where a bullet meets the target's hurtbox
+WALL_SATELLITE_X = 455.0
 # Reach: 2 px wolves along the shot line, ever closer to it; the first one hit tells how far from its centre a
 # bullet hits.
-REACH_OFFSETS = tuple(float(d) for d in range(12, -1, -1))
-BOUNCE_AIM = Vec2(300, LANE_Y + 104)  # down and right: off the bottom wall, clear of the pillars
-SELF_BLAST_POS = Vec2(270, 220)  # the hero 32 px from where its shot meets the right wall
+REACH_OFFSETS = tuple(float(d) for d in range(18, -1, -1))
+BOUNCE_AIM = Vec2(450, LANE_Y + 104)  # down and right: off the bottom wall, clear of the pillars
+SELF_BLAST_POS = Vec2(416, 220)  # the hero 48 px from where its shot meets the right wall
 
 
 def aimed() -> Any:
@@ -249,7 +251,7 @@ def with_point_wolves(cfg: Any) -> Any:
 def lane() -> dict[str, Any]:
     cfg = frozen(aimed())
     world, state = empty_scene(cfg, HERO_POS)
-    starts = [Vec2(x, LANE_Y + 10) for x in LANE_X]
+    starts = [Vec2(x, LANE_Y + 15) for x in LANE_X]
     targets = place(state, cfg, starts)
     hurt_events: dict[int, int] = {}
     shot = shoot_and_watch(world, state, steps(1.0), hurt_events)
@@ -271,13 +273,14 @@ def shoot_and_watch(world: Any, state: Any, n: int, hurt_events: dict[int, int])
 
 
 def satellites(x: float) -> list[Vec2]:
-    return [Vec2(x, LANE_Y + d) for d in SATELLITE_OFFSETS] + [Vec2(x, LANE_Y - d) for d in SATELLITE_OFFSETS]
+    points = [Vec2(x, LANE_Y + d) for d in SATELLITE_OFFSETS] + [Vec2(x, LANE_Y - d) for d in SATELLITE_OFFSETS]
+    return [p for p in points if FLOOR_Y[0] + 1 < p.y < FLOOR_Y[1] - 1]
 
 
 def aoe_monster() -> dict[str, Any]:
     cfg = with_point_wolves(frozen(aimed()))
     world, state = empty_scene(cfg, HERO_POS)
-    target_start = Vec2(AOE_TARGET_X, LANE_Y + 10)
+    target_start = Vec2(AOE_TARGET_X, LANE_Y + 15)
     sat_starts = satellites(AOE_SATELLITE_X)
     target = place(state, cfg, [target_start])
     sats = place(state, cfg, sat_starts, "wolf")
@@ -309,7 +312,7 @@ def reach() -> dict[str, Any]:
     from a bullet's centre that it still hits. Returns that offset (None if none was hit)."""
     cfg = with_point_wolves(frozen(aimed()))
     world, state = empty_scene(cfg, HERO_POS)
-    starts = [Vec2(70.0 + 15.0 * i, LANE_Y - off) for i, off in enumerate(REACH_OFFSETS)]
+    starts = [Vec2(97.0 + 18.0 * i, LANE_Y - off) for i, off in enumerate(REACH_OFFSETS)]
     targets = place(state, cfg, starts, "wolf")
     shoot_and_watch(world, state, steps(1.0), {})
     damaged = [off for off, t in zip(REACH_OFFSETS, hits(state, targets, starts), strict=True) if t["damage"] > 0]
@@ -326,7 +329,7 @@ def bullet_visual() -> dict[str, Any]:
     for i in range(steps(2.0)):
         world.step(state, FIRE if i == 0 else IDLE)
         ps = hero_projectiles(state)
-        if ps and ps[0].pos.x >= 150:
+        if ps and ps[0].pos.x >= 225:
             bullet = ps[0]
             break
     if bullet is None:
@@ -335,7 +338,7 @@ def bullet_visual() -> dict[str, Any]:
     state.projectiles = [p for p in state.projectiles if p not in hero_projectiles(state)]
     without = draw(renderer, state)
     cx, cy = round(bullet.pos.x), round(bullet.pos.y)
-    pts = diff_points(with_bullet, without, (cx - 40, cy - 40, cx + 41, cy + 41))
+    pts = diff_points(with_bullet, without, (cx - 60, cy - 60, cx + 61, cy + 61))
     if not pts:
         return {"pixels": 0, "pos": [cx, cy]}
     ys = [y for _, y in pts]
@@ -386,8 +389,8 @@ def wall_flash() -> dict[str, Any]:
         cx, cy = round(impact.x), round(impact.y)
         pts = [
             (x, y)
-            for x, y in diff_points(frame, reference, (cx - 110, cy - 110, cx + 111, cy + 111))
-            if not any(abs(x - tx) <= 16 and abs(y - ty) <= 16 for tx, ty in torches)
+            for x, y in diff_points(frame, reference, (cx - 165, cy - 165, cx + 166, cy + 166))
+            if not any(abs(x - tx) <= 24 and abs(y - ty) <= 24 for tx, ty in torches)
         ]
         dists = sorted(math.hypot(x - impact.x, y - impact.y) for x, y in pts)
         frames.append(

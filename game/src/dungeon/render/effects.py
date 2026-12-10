@@ -75,13 +75,13 @@ class Effects:
                 self.hurt_flash = f.hurt_flash_time
             elif isinstance(e, MonsterHurt):
                 self.monster_flash[e.monster_id] = f.monster_flash_time
-                self._burst(e.pos + Vec2(0, -6), 3, (255, 236, 150), 50.0, 0.15)
+                self._burst(e.pos + Vec2(0, -9), 3, (255, 236, 150), 75.0, 0.15)
             elif isinstance(e, MonsterDied):
                 self.monster_flash.pop(e.monster_id, None)
                 color = self.death_colors[e.kind]
-                self._burst(e.pos + Vec2(0, -6), f.poof_particles, color, 60.0, 0.45)
+                self._burst(e.pos + Vec2(0, -9), f.poof_particles, color, 90.0, 0.45)
             elif isinstance(e, ProjectileHitWall):
-                self._burst(e.pos, f.puff_particles, self.wall_hit_colors[e.kind], 35.0, 0.2)
+                self._burst(e.pos, f.puff_particles, self.wall_hit_colors[e.kind], 52.5, 0.2)
 
     def update(self, dt: float) -> None:
         """Advance effects by one render frame of ``dt`` seconds."""
@@ -125,4 +125,4 @@ class Effects:
             angle = self.rng.uniform(0, 2 * math.pi)
             v = Vec2.from_angle(angle) * (speed * self.rng.uniform(0.4, 1.0))
             ttl = life * self.rng.uniform(0.6, 1.0)
-            self.particles.append(Particle(pos, v, ttl, ttl, color, self.rng.choice((1, 1, 2))))
+            self.particles.append(Particle(pos, v, ttl, ttl, color, self.rng.choice((2, 2, 3))))

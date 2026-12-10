@@ -46,9 +46,9 @@ RULES: dict[str, Rule] = {
     "troll.arrow_damage": Rule(),
     # Movement statistics: about 4.5 standard deviations of their seed-to-seed noise, so a correct change that draws
     # its random numbers differently still passes.
-    "wolf.pause_fraction": Rule(abs=0.045),
+    "wolf.pause_fraction": Rule(abs=0.036),
     "wolf.directness": Rule(abs=0.12),
-    "troll.mean_distance": Rule(abs=22.0),
+    "troll.mean_distance": Rule(abs=33.0),
     "troll.backoff_by_distance": Rule(abs=0.1),
 }
 MOVEMENT = {

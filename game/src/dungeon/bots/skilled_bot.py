@@ -20,12 +20,12 @@ class ArrowThreat:
 class SkilledBot(BasicBot):
     """See the module docstring. All perception is from the GameState alone."""
 
-    DANGER_RADIUS = 12.0  # arrow closest-approach distance that counts as a hit
+    DANGER_RADIUS = 18.0  # arrow closest-approach distance that counts as a hit
     LOOKAHEAD = 1.2  # only react to arrows arriving within this many seconds
     ROLL_ARROW_TIME = 0.15  # roll if an arrow will hit sooner than this
     WOLF_ROLL_TIME = 0.2  # roll when a winding-up wolf is this close to lunging
-    WOLF_ROLL_RANGE = 48.0
-    COVER_RANGE = 110.0  # only run to cover that is this close
+    WOLF_ROLL_RANGE = 72.0
+    COVER_RANGE = 165.0  # only run to cover that is this close
 
     # ----------------------------------------------------------------- hooks
     def choose_target(self, state: GameState) -> Monster | None:
@@ -38,7 +38,7 @@ class SkilledBot(BasicBot):
         ]
         if recovering:
             return nearest(state, recovering)
-        close_wolves = [m for m in shootable if m.kind == "wolf" and m.pos.distance_to(hero) < 120]
+        close_wolves = [m for m in shootable if m.kind == "wolf" and m.pos.distance_to(hero) < 180]
         if close_wolves:
             return nearest(state, close_wolves)
         if shootable:
@@ -99,7 +99,7 @@ class SkilledBot(BasicBot):
             perp = p.vel.normalized().perp()
             side = miss.dot(perp)
             if abs(side) < 1e-6:
-                side = wall_repulsion(state, 60.0).dot(perp) or 1.0
+                side = wall_repulsion(state, 90.0).dot(perp) or 1.0
             dodge = perp if side > 0 else -perp
             if best is None or t < best.time_to_hit:
                 best = ArrowThreat(t, dodge)
@@ -112,7 +112,7 @@ class SkilledBot(BasicBot):
             for m in state.monsters
             if m.kind == "wolf"
             and m.attack_phase is AttackPhase.WINDUP
-            and m.pos.distance_to(hero) < 60
+            and m.pos.distance_to(hero) < 90
         ]
         return nearest(state, winding)
 
@@ -132,7 +132,7 @@ class SkilledBot(BasicBot):
     def _cover_point(self, state: GameState) -> Vec2 | None:
         """A spot behind a pillar from a drawing troll, if one is close and no wolf is near."""
         hero = state.hero.pos
-        if any(m.kind == "wolf" and m.pos.distance_to(hero) < 120 for m in state.monsters):
+        if any(m.kind == "wolf" and m.pos.distance_to(hero) < 180 for m in state.monsters):
             return None
         drawing = [
             m
@@ -149,7 +149,7 @@ class SkilledBot(BasicBot):
         for pillar in state.room.pillars:
             c = pillar.center
             away = (c - troll.pos).normalized()
-            spot = c + away * (pillar.w / 2 + 14.0)
+            spot = c + away * (pillar.w / 2 + 21.0)
             d = spot.distance_to(hero)
             if d < self.COVER_RANGE and (best is None or d < best.distance_to(hero)):
                 best = spot

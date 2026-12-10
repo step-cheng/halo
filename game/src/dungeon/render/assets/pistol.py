@@ -12,13 +12,15 @@ PISTOL_PALETTE: dict[str, RGBA] = {
 }
 
 PISTOL_ART: Grid = (  # pointing right
-    "lllllllll",
-    "gggggggdd",
-    "ggd......",
-    "gd.......",
+    "lllllllllllll.",
+    "ggggggggggggdd",
+    "gggggggggggg..",
+    "gggd.d........",
+    "ggd...........",
+    "gd............",
 )
 
 
 class PistolView(WeaponView):
     SPRITES = {"pistol": SpriteSpec((PISTOL_ART,), PISTOL_PALETTE, outline=True)}
-    GRIP = (1, 2)
+    GRIP = (1, 4)

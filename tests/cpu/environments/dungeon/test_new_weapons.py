@@ -24,18 +24,18 @@ SHOTGUN: dict[str, Any] = {
     "burst": {"count": 1, "gap": None},
     "projectiles_per_shot": 5,
     "volley_offsets_deg": [-20.0, -10.0, 0.0, 10.0, 20.0],
-    "projectile_speed": [250.0] * 5,
+    "projectile_speed": [375.0] * 5,
     "projectile_kinds": ["pellet"],
     "radius_by_kind": {"pellet": 2.0},
     "kept_kind": "pellet",
     "scatter": 0.0,
     "aim_centre": 0.0,
     "range": 249.0,
-    "range_slack": 250.0 / 60,
+    "range_slack": 375.0 / 60,
     "hit_radius": 2.0,
     "projectile_art": {"pellet": {"width": 4.0, "height": 4.0}},
     "pierce": 1,
-    "knockback": 7.5,
+    "knockback": 11.25,
     "ricochet": 0,
     "area_on_monster": {"radius": 30.0, "damage": 2.0},
     "area_on_wall": {"radius": 30.0, "damage": 2.0},
@@ -101,9 +101,9 @@ def test_the_pistol_is_not_a_new_weapon() -> None:
         ("projectiles_per_shot", 3, "projectiles_per_shot"),
         ("volley_offsets_deg", [-40.0, -20.0, 0.0, 20.0, 40.0], "spread"),
         ("damage", 1.0, "damage"),
-        ("projectile_speed", [600.0] * 5, "projectile_speed"),
+        ("projectile_speed", [900.0] * 5, "projectile_speed"),
         ("range", 400.0, "range"),
-        ("knockback", 2.5, "knockback"),
+        ("knockback", 3.75, "knockback"),
         ("pierce", 2, "pierce"),
         ("ricochet", 1, "ricochet"),
         ("burst", {"count": 3, "gap": 0.1}, "burst"),
@@ -140,8 +140,8 @@ def test_unchecked_attributes_are_free() -> None:
 def test_bands_follow_the_design_doc() -> None:
     assert expected_range("ammo", "medium") == (4, 6)
     lo, hi = expected_range("knockback", "large")
-    assert lo > 6 and lo == pytest.approx(6) and hi == math.inf  # an open band takes anything above it
-    assert expected_range("projectile_speed", "slow") == (0, pytest.approx(204.0))
+    assert lo > 9 and lo == pytest.approx(9) and hi == math.inf  # an open band takes anything above it
+    assert expected_range("projectile_speed", "slow") == (0, pytest.approx(306.0))
     with pytest.raises(ValueError):
         expected_range("ammo", "enormous")
 
@@ -199,10 +199,10 @@ def test_it_guards_the_monsters_and_the_hero() -> None:
 
 
 def test_verify_base_wants_the_pistol() -> None:
-    base = {"gun": {"kind": "pistol", "projectile": "bullet"}, "weapon": {**PISTOL, "range": 599.0}}
+    base = {"gun": {"kind": "pistol", "projectile": "bullet"}, "weapon": {**PISTOL, "range": 899.0}}
     verify_base(base)
     with pytest.raises(ValueError):
-        verify_base({**base, "weapon": {**PISTOL, "range": 599.0, "ammo": 8}})
+        verify_base({**base, "weapon": {**PISTOL, "range": 899.0, "ammo": 8}})
 
 
 @pytest.mark.parametrize(
@@ -210,8 +210,8 @@ def test_verify_base_wants_the_pistol() -> None:
     [
         ("reload_time", "medium", 2.0, 2.0, 1.2),  # "a 2 second reload" or "a medium reload"
         ("ammo", "low", 2, 2, 6),
-        ("projectile_speed", "medium", 250, [250.0] * 5, [600.0] * 5),
-        ("knockback", "large", 7.5, 7.5, 2.5),
+        ("projectile_speed", "medium", 375, [375.0] * 5, [900.0] * 5),
+        ("knockback", "large", 11.25, 11.25, 3.75),
     ],
 )
 def test_a_prompt_may_give_a_word_or_a_number(attr: str, word: str, number: float, reading: Any, wrong: Any) -> None:
@@ -223,10 +223,18 @@ def test_a_prompt_may_give_a_word_or_a_number(attr: str, word: str, number: floa
 
 @pytest.mark.parametrize(
     ("push", "word"),
-    [(0.0, "none"), (2.5, "none"), (2.999, "none"), (3.0, "small"), (6.0, "small"), (6.001, "large"), (12.0, "large")],
+    [
+        (0.0, "none"),
+        (3.75, "none"),
+        (4.499, "none"),
+        (4.5, "small"),
+        (9.0, "small"),
+        (9.001, "large"),
+        (18.0, "large"),
+    ],
 )
 def test_knockback_words_have_strict_edges(push: float, word: str) -> None:
-    """The pistol's 2.5 px push is "none": under 3 px is too small to see."""
+    """The pistol's 3.75 px push is "none": under 4.5 px is too small to see."""
     for band in ("none", "small", "large"):
         result = checks({"attributes": {"knockback": band}, "norms": ()}, measured({**SHOTGUN, "knockback": push}))
         assert result["knockback"] is (band == word), (push, band)

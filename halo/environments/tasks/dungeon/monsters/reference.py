@@ -55,7 +55,7 @@ def bite_size(files: Files, width: float, height: float) -> None:
     replace_once(
         files,
         CONFIG,
-        "    bite: BoxDef = BoxDef(10, 8)  # size of the bite hitbox\n",
+        "    bite: BoxDef = BoxDef(15, 12)  # size of the bite hitbox\n",
         f"    bite: BoxDef = BoxDef({width!r}, {height!r})  # size of the bite hitbox\n",
     )
 
@@ -92,8 +92,8 @@ def wolf_direct(files: Files) -> None:
 
 def troll_range(files: Files, shift: float) -> None:
     """Every distance band edge of the troll moved by ``shift`` pixels."""
-    near, far = 120.0 + shift, 220.0 + shift
-    for name, lo, hi in (("close", "0.0", "120.0"), ("preferred", "120.0", "220.0"), ("far", "220.0", 'float("inf")')):
+    near, far = 180.0 + shift, 330.0 + shift
+    for name, lo, hi in (("close", "0.0", "180.0"), ("preferred", "180.0", "330.0"), ("far", "330.0", 'float("inf")')):
         new_lo = {"close": "0.0", "preferred": repr(near), "far": repr(far)}[name]
         new_hi = {"close": repr(near), "preferred": repr(far), "far": 'float("inf")'}[name]
         _in_block(

@@ -25,96 +25,101 @@ TROLL_PALETTE: dict[str, RGBA] = {
     "b": (138, 92, 44, 255),  # bow wood
     "s": (214, 208, 190, 255),  # bow string
     "a": (160, 160, 168, 255),  # arrow head
+    "t": (232, 226, 200, 255),  # tusk
 }
 
 _TROLL_HEAD: Grid = (
-    "........................",
-    "........................",
-    "..........gggg..........",
-    ".........gggggg.........",
-    "........gglggegg........",
-    "........gggggggg........",
-    ".........gddddg.........",
-    "..........gggg..........",
+    "....................................",
+    "....................................",
+    "....................................",
+    "..............gggggg................",
+    "............gggggggggg..............",
+    "...........gglggggggggg.............",
+    "..........gglgggggggggg.............",
+    "..........ggdddgggdddgg.............",
+    "..........ggegdgggdgegg.............",
+    "..........ggggggddggggg.............",
+    "..........gtgggggggggtg.............",
+    "...........gtdddddddtg..............",
+    "............gggggggggg..............",
 )
 
 _TROLL_BODY: Grid = (
-    ".......lllllllll........",
-    "......gggggggggggg......",
-    ".....gggggggggggggg.....",
-    ".....gggggggggggggg.....",
-    "....ggg.ggggggggg.gg....",
-    "....gg..ggggggggg..gg...",
-    "....gg..ggggggggg..gg...",
-    "....dd..ccccccccc..dd...",
-    ".........ccccccc........",
+    ".........llllllllllllllll...........",
+    "........gggggggggggggggggg..........",
+    ".......ggggggdddggdddgggggg.........",
+    "......gggggggggggggggggggggg........",
+    "......gggg.gggllllllggg.gggg........",
+    "......gggg.gggllldllggg.gggg........",
+    ".....dggg..gggggggggggg..gggd.......",
+    ".....dggg..gggggggggggg..gggd.......",
+    ".....dggg..gggggggggggg..gggd.......",
+    ".....dddd..cccccccccccc..dddd.......",
+    ".....dddd...cccccccccc...dddd.......",
+    "............cccccccccc..............",
 )
 
 _TROLL_ARMS_UP: Grid = (
-    ".......lllllllll........",
-    "......gggggggggggggggg..",
-    ".....gggggggggggggggg...",
-    ".....gggggggggggggg.....",
-    "....ggg.ggggggggg.......",
-    "....gg..ggggggggg.......",
-    "....gg..ggggggggg.......",
-    "....dd..ccccccccc.......",
-    ".........ccccccc........",
+    ".........llllllllllllllll...........",
+    "........ggggggggggggggggggggggggg...",
+    ".......ggggggdddggdddgggggggggggg...",
+    "......gggggggggggggggggggggg........",
+    "......gggg.gggllllllggg.............",
+    "......gggg.gggllldllggg.............",
+    ".....dggg..gggggggggggg.............",
+    ".....dggg..gggggggggggg.............",
+    ".....dggg..gggggggggggg.............",
+    ".....dddd..cccccccccccc.............",
+    ".....dddd...cccccccccc..............",
+    "............cccccccccc..............",
 )
 
 _TROLL_LEGS_A: Grid = (
-    "........ggg...ggg.......",
-    "........ggg...ggg.......",
-    ".......ggg.....ggg......",
-    ".......dd.......dd......",
-    "........................",
-    "........................",
-    "........................",
+    "...........ggggg..ggggg.............",
+    "...........gggg....gggg.............",
+    "..........gggg......gggg............",
+    "..........gggg......gggg............",
+    ".........dddd........dddd...........",
+    ".........dddd........dddd...........",
+    *("." * 36,) * 5,
 )
 
 _TROLL_LEGS_B: Grid = (
-    ".........ggg.ggg........",
-    ".........ggg.ggg........",
-    ".........ggg.ggg........",
-    ".........dd...dd........",
-    "........................",
-    "........................",
-    "........................",
+    "...........ggggg..ggggg.............",
+    "............gggg..gggg..............",
+    "............gggg..gggg..............",
+    "............gggg..gggg..............",
+    "...........ddddd..ddddd.............",
+    "...........ddddd..ddddd.............",
+    *("." * 36,) * 5,
 )
 
-
-_BOW: Grid = (  # upright, string on the left
-    "b.",
-    "sb",
-    "sb",
-    "sb",
-    "sb",
-    "sb",
-    "sb",
-    "sb",
-    "sb",
-    "b.",
-)
+_BOW: Grid = ("b..", "sb.", *("s.b",) * 11, "sb.", "b..")  # upright, string on the left
 
 _BOW_DRAWN: Grid = (  # string pulled back, arrow nocked
-    "....b..",
-    "...s.b.",
-    "..s..b.",
-    ".s...b.",
-    "cccccca",
-    ".s...b.",
-    "..s..b.",
-    "...s.b.",
-    "....sb.",
-    "....b..",
+    ".......b..",
+    "......sb..",
+    ".....s..b.",
+    "....s...b.",
+    "...s....b.",
+    "..s.....b.",
+    ".s......b.",
+    "ccccccccca",
+    ".s......b.",
+    "..s.....b.",
+    "...s....b.",
+    "....s...b.",
+    ".....s..b.",
+    "......sb..",
+    ".......b..",
 )
 
 TROLL_WALK: tuple[Grid, ...] = (  # bow held low at the side
-    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_A), _BOW, 20, 10),
-    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_B), _BOW, 20, 10),
+    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_A), _BOW, 29, 14),
+    overlay((*_TROLL_HEAD, *_TROLL_BODY, *_TROLL_LEGS_B), _BOW, 29, 14),
 )
-TROLL_BOW_RAISED: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW, 21, 4)
-TROLL_BOW_DRAWN: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW_DRAWN, 17, 4)
+TROLL_BOW_RAISED: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW, 32, 8)
+TROLL_BOW_DRAWN: Grid = overlay((*_TROLL_HEAD, *_TROLL_ARMS_UP, *_TROLL_LEGS_A), _BOW_DRAWN, 25, 8)
 
 
 class TrollView(MonsterView):
@@ -123,7 +128,7 @@ class TrollView(MonsterView):
         "troll_raised": SpriteSpec((TROLL_BOW_RAISED,), TROLL_PALETTE, outline=True),
         "troll_drawn": SpriteSpec((TROLL_BOW_DRAWN,), TROLL_PALETTE, outline=True),
     }
-    ANCHOR = (12, 21)
+    ANCHOR = (18, 31)
     POOF_COLOR = (150, 190, 130)
 
     def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:

@@ -291,7 +291,7 @@ def render_smoke(cfg: GameConfig = DEFAULT_CONFIG, frames: int = 600) -> dict[st
             ms = app.state.monsters
             inp = InputState(
                 move=Vec2(rng.uniform(-1, 1), rng.uniform(-1, 1)),
-                aim=ms[i % len(ms)].pos if ms else Vec2(160, 0),
+                aim=ms[i % len(ms)].pos if ms else Vec2(240, 0),
                 fire=i % 40 < 30,
                 roll_pressed=i % 90 == 0,
                 reload_pressed=i % 170 == 0,

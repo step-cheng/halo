@@ -10,21 +10,23 @@ TORCH_PALETTE: dict[str, RGBA] = {
     "r": (200, 90, 30, 255),
     "b": (90, 60, 40, 255),
 }
+_TORCH_BRACKET: Grid = ("..bbbb..", ".bbbbbb.", "...bb...", "...bb...", "...bb...")
 TORCH: tuple[Grid, ...] = (
-    ("..y..", ".yoy.", ".ooo.", "..r..", ".bbb.", "..b..", "..b.."),
-    (".y...", ".yo..", ".oor.", "..r..", ".bbb.", "..b..", "..b.."),
-    ("...y.", "..oy.", ".roo.", "..r..", ".bbb.", "..b..", "..b.."),
+    ("...y....", "...yy...", "..yoy...", "..oooy..", "..ooor..", "...rr...", *_TORCH_BRACKET),
+    ("..y.....", "..yy....", ".yoy....", ".oooy...", "..oorr..", "...rr...", *_TORCH_BRACKET),
+    ("....y...", "...yy...", "...yoy..", "..yooo..", "..rooo..", "...rr...", *_TORCH_BRACKET),
 )
 
 CROSSHAIR_PALETTE: dict[str, RGBA] = {"w": (240, 240, 240, 255), "k": (20, 20, 24, 255)}
+_CROSSHAIR_ARM: Grid = ("....kwk....",) * 3
 CROSSHAIR: Grid = (
-    "..kwk..",
-    "..kwk..",
-    "kk...kk",
-    "ww...ww",
-    "kk...kk",
-    "..kwk..",
-    "..kwk..",
+    *_CROSSHAIR_ARM,
+    "...........",
+    "kkk.....kkk",
+    "www.....www",
+    "kkk.....kkk",
+    "...........",
+    *_CROSSHAIR_ARM,
 )
 
 SPRITES = {

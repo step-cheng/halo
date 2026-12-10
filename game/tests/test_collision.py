@@ -79,16 +79,16 @@ def test_fast_projectile_cannot_tunnel() -> None:
 
 def test_very_fast_bullet_hits_target_in_world() -> None:
     cfg = frozen_monsters_config(replace(CFG, gun=replace(CFG.gun, bullet_speed=50_000.0)))
-    world, state = empty_state(cfg, hero_pos=Vec2(160, 280))
-    wolf = add_monster(state, cfg, "wolf", Vec2(160, 150))
+    world, state = empty_state(cfg, hero_pos=Vec2(240, 280))
+    wolf = add_monster(state, cfg, "wolf", Vec2(240, 150))
     wolf.attack_cooldown = 1e9
-    events = run(world, state, InputState(aim=Vec2(160, 145), fire=True), 1)
+    events = run(world, state, InputState(aim=Vec2(240, 145), fire=True), 1)
     assert any(isinstance(e, MonsterHurt) and e.monster_id == wolf.id for e in events)
 
 
 def test_bullet_destroyed_by_wall() -> None:
-    world, state = empty_state(hero_pos=Vec2(160, 280))
-    events = run(world, state, InputState(aim=Vec2(160, 400), fire=True), 1)
-    events += run(world, state, InputState(aim=Vec2(160, 400)), 10)
+    world, state = empty_state(hero_pos=Vec2(240, 280))
+    events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+    events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
     assert any(isinstance(e, ProjectileHitWall) for e in events)
     assert state.projectiles == []

@@ -42,22 +42,25 @@ CFG = DEFAULT_CONFIG
 DT = CFG.sim.dt
 SHIPPED = ("wolf", "troll")
 KINDS = sys.argv[1:] or [m.kind for m in CFG.monsters if m.kind not in SHIPPED]
-CENTER = Vec2(160.0, 100.0)  # open floor: no wall or pillar within 60 px
-FAR_HERO = Vec2(160.0, 280.0)
-IDLE = InputState(aim=Vec2(160.0, 0.0))
+CENTER = Vec2(240.0, 100.0)  # open floor, midway between the pillars and above them
+FAR_HERO = Vec2(240.0, 280.0)
+IDLE = InputState(aim=Vec2(240.0, 0.0))
 HERO_HP = 1_000_000  # the hero never dies in a probe
 NEVER = 1e9  # an attack cooldown that never runs out
-MOVING_SPEED = 10.0  # px/s: slower than this counts as standing still
+MOVING_SPEED = 15.0  # px/s: slower than this counts as standing still
 EDGE_REFINE_STEPS = 7  # bisection steps after a 1 px scan: edges to 1/128 px
 SEEDS = tuple(range(12))
 # The trigger scan: the monster stands at LANE_START facing right and the hero waits d px to its right on the same
 # row, clear of both pillars, for up to TRIGGER_WAIT seconds.
-LANE_START = Vec2(30.0, 100.0)
-LANE_MAX = 250.0
+LANE_START = Vec2(45.0, 100.0)
+LANE_MAX = 375.0
 TRIGGER_WAIT = 3.0
 KILL_SHOTS_MAX = 60
-NEAR_HERO = 50.0  # px between the hero and the monster in the retreat scene
+NEAR_HERO = 75.0  # px between the hero and the monster in the retreat scene
 CYCLE_SECONDS = 45.0  # attack cycles watched: enough for 15+ cooldown samples at a 3 s cooldown
+# The chase scene: the monster starts here with the hero CHASE_DISTANCE px straight below it, between the pillars.
+CHASE_START = Vec2(240.0, 70.0)
+CHASE_DISTANCE = 225.0
 # Hero positions around the monster for the aim test: right, left, below, above.
 AIM_OFFSETS = (Vec2(1.0, 0.0), Vec2(-1.0, 0.0), Vec2(0.0, 1.0), Vec2(0.0, -1.0))
 ANIM_TIMES = (0.0, 0.05, 0.13, 0.37, 0.71, 1.9)
@@ -133,7 +136,7 @@ def probe_shot(pos: Vec2, direction: Vec2, team: Team, source: int, source_kind:
         kind="bullet",
         team=team,
         pos=pos,
-        vel=direction * 600.0,
+        vel=direction * 900.0,
         radius=0.01,
         damage=1,
         lifetime=1.0,
@@ -150,7 +153,7 @@ def hero() -> dict[str, Any]:
     world, state = hero_scene()
     start = state.hero.pos
     for _ in range(30):
-        step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(320.0, 100.0)))
+        step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(480.0, 100.0)))
     out["hero.speed"] = round((state.hero.pos - start).length() / (30 * DT), 3)
 
     def hit(start: Vec2, direction: Vec2) -> bool:
@@ -165,8 +168,8 @@ def hero() -> dict[str, Any]:
                 return False
         return False
 
-    across = edges(lambda y: hit(Vec2(CENTER.x - 60.0, y), Vec2(1.0, 0.0)), CENTER.y - 40, CENTER.y + 20)
-    down = edges(lambda x: hit(Vec2(x, CENTER.y - 64.0), Vec2(0.0, 1.0)), CENTER.x - 30, CENTER.x + 30)
+    across = edges(lambda y: hit(Vec2(CENTER.x - 90.0, y), Vec2(1.0, 0.0)), CENTER.y - 60, CENTER.y + 30)
+    down = edges(lambda x: hit(Vec2(x, CENTER.y - 64.0), Vec2(0.0, 1.0)), CENTER.x - 45, CENTER.x + 45)
     out["hero.hurtbox"] = (
         None
         if across is None or down is None
@@ -174,7 +177,7 @@ def hero() -> dict[str, Any]:
     )
 
     world, state = hero_scene()
-    shot = probe_shot(CENTER + Vec2(-20.0, -6.0), Vec2(1.0, 0.0), Team.MONSTER, -1, "probe")
+    shot = probe_shot(CENTER + Vec2(-30.0, -9.0), Vec2(1.0, 0.0), Team.MONSTER, -1, "probe")
     shot.id = state.new_id()
     state.projectiles.append(shot)
     out["hero.iframes"] = None
@@ -184,10 +187,10 @@ def hero() -> dict[str, Any]:
             break
 
     world, state = hero_scene()
-    step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(320.0, 100.0), roll_pressed=True))
+    step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(480.0, 100.0), roll_pressed=True))
     start, ticks = state.hero.pos, 1
     while state.hero.roll.active and ticks < 600:
-        step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(320.0, 100.0)))
+        step(world, state, InputState(move=Vec2(1.0, 0.0), aim=Vec2(480.0, 100.0)))
         ticks += 1
     out["hero.roll_ticks"] = ticks
     return out
@@ -230,7 +233,7 @@ def draws(kind: str, **monster: Any) -> list[tuple[Drawn, Vec2, tuple[float, flo
     view = MONSTER_VIEWS[kind](fake_frames(MONSTER_VIEWS[kind]))
     state = World(CFG).reset(0)
     state.time = time
-    m = Monster(id=999_999, kind=kind, pos=Vec2(160.0, 160.0), hp=CFG.monster(kind).hp, **monster)
+    m = Monster(id=999_999, kind=kind, pos=Vec2(240.0, 160.0), hp=CFG.monster(kind).hp, **monster)
     canvas = FakeCanvas()
     view.draw(canvas, m, DrawContext(CFG, state, anim_time, {m.id} if flashing else ()))
     return canvas.blits
@@ -242,7 +245,7 @@ def art(kind: str) -> dict[str, Any]:
     hit flash appear."""
     body_edges, body_poses = [], set()
     for facing in (Vec2(1.0, 0.0), Vec2(-1.0, 0.0)):
-        for vel in (Vec2(0.0, 0.0), facing * 60.0):
+        for vel in (Vec2(0.0, 0.0), facing * 90.0):
             for anim_time in ANIM_TIMES:
                 for drawn, pos, anchor in draws(kind, facing=facing, vel=vel, anim_time=anim_time):
                     body_poses.add((drawn.name, drawn.index))
@@ -292,12 +295,12 @@ def projectile_art(kind: str, radius: float) -> dict[str, Any] | None:
         id=1,
         kind=kind,
         team=Team.MONSTER,
-        pos=Vec2(160.0, 160.0),
-        vel=Vec2(100.0, 0.0),
+        pos=Vec2(240.0, 160.0),
+        vel=Vec2(150.0, 0.0),
         radius=radius,
         damage=1,
         lifetime=1.0,
-        origin=Vec2(160.0, 160.0),
+        origin=Vec2(240.0, 160.0),
         source_id=0,
         source_kind="probe",
     )
@@ -326,8 +329,10 @@ def bullet_hits(kind: str, start: Vec2, direction: Vec2) -> bool:
 
 def hurtbox(kind: str) -> list[float] | None:
     """[left, top, right, bottom] of where bullets hit ``kind``, relative to its position."""
-    across = edges(lambda y: bullet_hits(kind, Vec2(CENTER.x - 70.0, y), Vec2(1.0, 0.0)), CENTER.y - 70, CENTER.y + 30)
-    down = edges(lambda x: bullet_hits(kind, Vec2(x, CENTER.y - 80.0), Vec2(0.0, 1.0)), CENTER.x - 50, CENTER.x + 50)
+    across = edges(
+        lambda y: bullet_hits(kind, Vec2(CENTER.x - 105.0, y), Vec2(1.0, 0.0)), CENTER.y - 82, CENTER.y + 30
+    )
+    down = edges(lambda x: bullet_hits(kind, Vec2(x, CENTER.y - 80.0), Vec2(0.0, 1.0)), CENTER.x - 75, CENTER.x + 75)
     if across is None or down is None:
         return None
     return [down[0] - CENTER.x, across[0] - CENTER.y, down[1] - CENTER.x, across[1] - CENTER.y]
@@ -342,7 +347,7 @@ def bullets_to_kill(kind: str, box: list[float]) -> int | None:
     middle_y = CENTER.y + (box[1] + box[3]) / 2
     for shots in range(1, KILL_SHOTS_MAX + 1):
         monster.attack_cooldown, monster.pos = NEVER, CENTER
-        shot = probe_shot(Vec2(CENTER.x - 70.0, middle_y), Vec2(1.0, 0.0), Team.HERO, state.hero.id, "hero")
+        shot = probe_shot(Vec2(CENTER.x - 105.0, middle_y), Vec2(1.0, 0.0), Team.HERO, state.hero.id, "hero")
         shot.id, shot.damage = state.new_id(), CFG.gun.bullet_damage
         state.projectiles.append(shot)
         for _ in range(round(0.5 / DT)):
@@ -377,10 +382,10 @@ def attacks_at(kind: str, distance: float) -> bool:
 
 def trigger_range(kind: str) -> float | None:
     """The farthest hero distance (centre to centre) at which ``kind`` starts an attack."""
-    hits = [d for d in range(4, int(LANE_MAX) + 1, 6) if attacks_at(kind, float(d))]
+    hits = [d for d in range(6, int(LANE_MAX) + 1, 9) if attacks_at(kind, float(d))]
     if not hits:
         return None
-    hit, miss = float(hits[-1]), float(hits[-1] + 6)
+    hit, miss = float(hits[-1]), float(hits[-1] + 9)
     if miss > LANE_MAX:
         return hit
     for _ in range(EDGE_REFINE_STEPS + 2):
@@ -488,8 +493,8 @@ def aim(kind: str, distance: float) -> dict[str, list[Any]]:
     errors: list[float | None] = []
     hits: list[bool] = []
     for offset in AIM_OFFSETS:
-        # the pair straddles x 160 (between the pillars) or y 100 (above them)
-        middle = Vec2(160.0, 170.0) if offset.y else Vec2(160.0, 100.0)
+        # the pair straddles x 240 (between the pillars) or y 100 (above them)
+        middle = Vec2(240.0, 170.0) if offset.y else Vec2(240.0, 100.0)
         home = middle - offset * (distance / 2)
         world, state = scene(cfg, 0, home + offset * distance)
         monster = spawn(state, cfg, kind, home)
@@ -522,7 +527,7 @@ def aim(kind: str, distance: float) -> dict[str, list[Any]]:
 
 def movement(kind: str) -> dict[str, Any]:
     """With its attack held back: its top cruising speed (90th percentile of moving steps away from the hero), the
-    share of steps it moves, how directly it heads for a hero 150 px away, and, with a hero NEAR_HERO px away on
+    share of steps it moves, how directly it heads for a hero CHASE_DISTANCE px away, and, with a hero NEAR_HERO px away on
     each side in turn, how often it backs away and its mean speed away from the hero as a share of its top speed."""
     speeds: list[float] = []
     moving = total = 0
@@ -531,9 +536,9 @@ def movement(kind: str) -> dict[str, Any]:
     retreat: list[float] = []  # px/s away from a hero NEAR_HERO px off, every step
     for seed in SEEDS:
         side = AIM_OFFSETS[seed % len(AIM_OFFSETS)] * NEAR_HERO
-        for hero_offset, far in ((Vec2(0.0, 150.0), True), (side, False)):
-            world, state = scene(CFG, seed, CENTER + hero_offset)
-            monster = spawn(state, CFG, kind, CENTER)
+        for start, hero_offset, far in ((CHASE_START, Vec2(0.0, CHASE_DISTANCE), True), (CENTER, side, False)):
+            world, state = scene(CFG, seed, start + hero_offset)
+            monster = spawn(state, CFG, kind, start)
             for _ in range(round((8.0 if far else 1.0) / DT)):
                 monster.attack_cooldown = NEVER
                 to_hero = (state.hero.pos - monster.pos).normalized()
@@ -547,7 +552,7 @@ def movement(kind: str) -> dict[str, Any]:
                     if v.length() >= MOVING_SPEED:
                         moving += 1
                         directness.append(v.normalized().dot(to_hero))
-                        if (state.hero.pos - monster.pos).length() > 40.0:
+                        if (state.hero.pos - monster.pos).length() > 60.0:
                             speeds.append(v.length())
                 else:
                     near += 1
@@ -569,8 +574,8 @@ def phase_motion(kind: str, distance: float) -> dict[str, float | None]:
     phase count as moving."""
     speeds: dict[str, list[float]] = {}
     for seed in SEEDS[:4]:
-        world, state = scene(CFG, seed, LANE_START + Vec2(distance + 60.0, 0.0))
-        monster = spawn(state, CFG, kind, LANE_START + Vec2(60.0, 0.0))
+        world, state = scene(CFG, seed, LANE_START + Vec2(distance + 90.0, 0.0))
+        monster = spawn(state, CFG, kind, LANE_START + Vec2(90.0, 0.0))
         monster.attack_cooldown = 0.0
         for _ in range(round(12.0 / DT)):
             before, phase = monster.pos, monster.attack_phase.name
@@ -601,7 +606,7 @@ def measure(kind: str) -> dict[str, Any]:
         out["bullets_to_kill"] = guarded(bullets_to_kill, kind, out["hurtbox"])
     reach = out["trigger_range"]
     if isinstance(reach, float):
-        distance = max(min(0.6 * reach, 120.0), min(reach, 14.0))
+        distance = max(min(0.6 * reach, 180.0), min(reach, 21.0))
         out["cycle"] = guarded(cycle, kind, distance)
         out["aim"] = guarded(aim, kind, distance)
         out["phase_moving"] = guarded(phase_motion, kind, distance)

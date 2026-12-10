@@ -35,7 +35,7 @@ SPIDER: dict[str, Any] = {
         "cooldown_s": [2.0333, 2.9833],
         "shots_per_attack": [1, 1],
         "shot_kinds": ["web"],
-        "shot_speed": [150.0],
+        "shot_speed": [225.0],
         "shot_radius": [3.0],
         "radius_by_kind": {"web": 3.0},
         "shot_lifetime": [3.0],
@@ -94,7 +94,7 @@ def test_no_new_monster_or_two_fail_alone() -> None:
     [
         (("bullets_to_kill",), 6, "health"),
         (("cycle", "phase_ticks", "WINDUP"), [60, 60], "windup"),
-        (("cycle", "shot_speed"), [220.0], "projectile_speed"),
+        (("cycle", "shot_speed"), [330.0], "projectile_speed"),
         (("cycle", "cooldown_s"), [1.0, 2.9], "cooldown"),
         (("movement", "retreat_near"), 0.0, "retreats_when_hero_near"),
         (("movement", "directness"), 0.6, "chases_hero"),
@@ -159,6 +159,24 @@ def test_a_rise_at_the_start_of_the_wind_up_is_not_moving_while_winding_up() -> 
     assert checks(SPEC, measured(spider))["moves_while_winding_up"] is True
 
 
+@pytest.mark.parametrize(("want", "ok"), [(False, True), (True, False)])
+def test_an_attack_with_no_active_phase_does_not_move_while_attacking(want: bool, ok: bool) -> None:
+    # The spider, like the troll, fires straight from its wind-up back to MOVE: the probe never sees ACTIVE.
+    spec = copy.deepcopy(SPEC)
+    spec["attributes"]["moves_while_attacking"] = want
+    assert "ACTIVE" not in SPIDER["phase_moving"]
+    assert checks(spec, measured(copy.deepcopy(SPIDER)))["moves_while_attacking"] is ok
+
+
+def test_a_missing_phase_is_unmeasured_when_it_was_never_seen_attacking() -> None:
+    spider = copy.deepcopy(SPIDER)
+    spider["cycle"].update(attacks=0, damage=[], shot_damage=[], shot_kinds=[])
+    spec = copy.deepcopy(SPEC)
+    spec["attributes"] = {"moves_while_attacking": False}
+    spec["norms"] = []
+    assert checks(spec, measured(spider))["moves_while_attacking"] is None
+
+
 @pytest.mark.parametrize(
     ("offsets", "kind", "gaps"),
     [
@@ -187,7 +205,7 @@ def test_a_spread_in_degrees_is_the_angle_between_neighbouring_shots() -> None:
 
 
 def test_any_change_to_hero_room_or_spawns_fails_the_task() -> None:
-    base = {"hero.hp": 6, "hero.speed": 120.0, "spawns.shipped": [{"troll": 3, "wolf": 3}]}
+    base = {"hero.hp": 6, "hero.speed": 180.0, "spawns.shipped": [{"troll": 3, "wolf": 3}]}
     moved = {**base, "spawns.shipped": [{"troll": 3, "wolf": 2}]}
     assert [c.name for c in collateral(moved, base, set())] == ["unchanged: spawns.shipped"]
     assert get_area("new_monsters").collateral_gates
@@ -200,8 +218,8 @@ def test_verify_base_rejects_a_game_that_already_has_a_new_monster() -> None:
         "new": {"kinds": []},
         "spawns.shipped": [{"troll": 3, "wolf": 3}],
         "hero.hp": 6,
-        "hero.speed": 120.0,
-        "hero.hurtbox": [-4.0, -14.0, 4.0, -2.0],
+        "hero.speed": 180.0,
+        "hero.hurtbox": [-6.0, -21.0, 6.0, -2.0],
     }
     verify_base(base)
     with pytest.raises(ValueError):

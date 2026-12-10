@@ -1,4 +1,4 @@
-"""BasicBot: shoots the nearest monster, keeps 100-180 px from wolves, strafes."""
+"""BasicBot: shoots the nearest monster, keeps 150-270 px from wolves, strafes."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from dungeon.sim.state import GameState, Monster
 class BasicBot:
     """A competent-but-simple player. SkilledBot extends its hooks."""
 
-    WOLF_MIN = 100.0  # back off from wolves closer than this
-    WOLF_MAX = 180.0  # close in when every monster is farther than this
-    WALL_MARGIN = 28.0
+    WOLF_MIN = 150.0  # back off from wolves closer than this
+    WOLF_MAX = 270.0  # close in when every monster is farther than this
+    WALL_MARGIN = 42.0
 
     def __init__(self, config: GameConfig = DEFAULT_CONFIG, seed: int = 0) -> None:
         self.cfg = config

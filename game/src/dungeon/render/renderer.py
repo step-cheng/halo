@@ -37,8 +37,8 @@ class Renderer:
 
     def __init__(self, config: GameConfig, visual_seed: int = 0) -> None:
         self.cfg = config
-        size = config.display.logical_size
-        self.surface = pygame.Surface((size, size))
+        size = config.surface_size
+        self.surface = pygame.Surface(size)
         self.canvas = Canvas(self.surface)
         self.monster_views = {k: v(build_sprites(v.SPRITES)) for k, v in MONSTER_VIEWS.items()}
         self.projectile_views = {
@@ -60,8 +60,8 @@ class Renderer:
         self.background = room.build_background(config, self.room)
         self.glow = room.build_glow()
         self.vignette = room.build_vignette(size)
-        self.font = pygame.font.Font(None, 16)
-        self.big_font = pygame.font.Font(None, 36)
+        self.font = pygame.font.Font(None, 24)
+        self.big_font = pygame.font.Font(None, 54)
         self.anim_time = 0.0
         self.debug = False
 
@@ -116,8 +116,8 @@ class Renderer:
         """Muzzle flash and particles."""
         fx = self.effects
         if fx.muzzle_frames > 0:
-            self.canvas.circle((255, 230, 120), fx.muzzle_pos, 3)
-            self.canvas.circle((255, 255, 240), fx.muzzle_pos, 1)
+            self.canvas.circle((255, 230, 120), fx.muzzle_pos, 4)
+            self.canvas.circle((255, 255, 240), fx.muzzle_pos, 2)
         for p in fx.particles:
             fade = p.life / p.max_life
             r, g, b = (round(ch * (0.4 + 0.6 * fade)) for ch in p.color)

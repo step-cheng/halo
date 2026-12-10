@@ -26,17 +26,17 @@ PILLAR_TOP_EDGE: Color = (126, 130, 144)
 PILLAR_FRONT: Color = (58, 60, 72)
 GLOW: Color = (120, 74, 26)
 
-PILLAR_HEIGHT = 12  # how far the pillar's top face is drawn above its footprint
+PILLAR_HEIGHT = 18  # how far the pillar's top face is drawn above its footprint
 
 
 def build_background(cfg: GameConfig, room: Room) -> pygame.Surface:
     """Floor tiles, brick walls, wall edges and soft shadows, drawn once."""
-    size = cfg.display.logical_size
+    width, height = cfg.surface_size
     t = cfg.display.tile
-    bg = pygame.Surface((size, size))
+    bg = pygame.Surface((width, height))
     floor = room.floor
-    for ty in range(cfg.room.tiles):
-        for tx in range(cfg.room.tiles):
+    for ty in range(cfg.room.tiles[1]):
+        for tx in range(cfg.room.tiles[0]):
             rect = pygame.Rect(tx * t, ty * t, t, t)
             if floor.contains_point(Vec2(rect.centerx, rect.centery)):
                 _draw_floor_tile(bg, rect, tx, ty)
@@ -47,20 +47,20 @@ def build_background(cfg: GameConfig, room: Room) -> pygame.Surface:
     pygame.draw.line(bg, WALL_EDGE, (f.left, f.top - 1), (f.right - 1, f.top - 1))
     pygame.draw.line(bg, WALL_EDGE, (f.left - 1, f.top), (f.left - 1, f.bottom - 1))
     pygame.draw.line(bg, WALL_EDGE, (f.right, f.top), (f.right, f.bottom - 1))
-    pygame.draw.line(bg, WALL_EDGE, (0, 0), (size - 1, 0))
-    shadow = pygame.Surface((f.width, 6), pygame.SRCALPHA)
-    for i in range(6):
-        pygame.draw.line(shadow, (0, 0, 0, 120 - i * 20), (0, i), (f.width, i))
+    pygame.draw.line(bg, WALL_EDGE, (0, 0), (width - 1, 0))
+    shadow = pygame.Surface((f.width, 9), pygame.SRCALPHA)
+    for i in range(9):
+        pygame.draw.line(shadow, (0, 0, 0, 120 - i * 13), (0, i), (f.width, i))
     bg.blit(shadow, f.topleft)
     for pillar in room.pillars:
         r = aabb_rect(pillar)
-        drop = pygame.Surface((r.width + 4, 8), pygame.SRCALPHA)
+        drop = pygame.Surface((r.width + 6, 12), pygame.SRCALPHA)
         drop.fill((0, 0, 0, 110))
-        bg.blit(drop, (r.left + 2, r.bottom - 3))
+        bg.blit(drop, (r.left + 3, r.bottom - 4))
     return bg
 
 
-def build_glow(radius: int = 48) -> pygame.Surface:
+def build_glow(radius: int = 72) -> pygame.Surface:
     """A radial torch glow, added onto the scene."""
     surf = pygame.Surface((radius * 2, radius * 2))
     for r in range(radius, 0, -1):
@@ -69,14 +69,15 @@ def build_glow(radius: int = 48) -> pygame.Surface:
     return surf
 
 
-def build_vignette(size: int) -> pygame.Surface:
+def build_vignette(size: tuple[int, int]) -> pygame.Surface:
     """Darkened screen corners."""
-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
-    c = size / 2
+    width, height = size
+    surf = pygame.Surface(size, pygame.SRCALPHA)
+    cx, cy = width / 2, height / 2
     step = 4
-    for y in range(0, size, step):
-        for x in range(0, size, step):
-            d = math.hypot(x + step / 2 - c, y + step / 2 - c) / (c * 1.41)
+    for y in range(0, height, step):
+        for x in range(0, width, step):
+            d = math.hypot((x + step / 2 - cx) / cx, (y + step / 2 - cy) / cy) / 1.41
             alpha = round(min(1.0, max(0.0, (d - 0.45) / 0.55)) ** 1.5 * 200)
             surf.fill((0, 0, 8, alpha), pygame.Rect(x, y, step, step))
     return surf
@@ -95,7 +96,7 @@ def draw_torches(
     s = canvas.surface
     for i, (x, y) in enumerate(torches):
         frame = frames[int(anim_time * 9 + i * 1.7) % len(frames)].normal
-        s.blit(frame, (round(x) - 2 + ox, round(y) - 4 + oy))
+        s.blit(frame, (round(x) - 3 + ox, round(y) - 6 + oy))
         scale = 1.0 + rng.uniform(-0.06, 0.06)
         g = glow
         if scale != 1.0:
@@ -117,9 +118,9 @@ def draw_pillar(canvas: Canvas, pillar: AABB) -> None:
     pygame.draw.line(s, PILLAR_TOP_EDGE, top.topleft, (top.left, top.bottom - 1))
     for k in range(1, 3):  # flagstone seams on top
         y = top.top + k * top.height // 3
-        pygame.draw.line(s, PILLAR_FRONT, (top.left + 2, y), (top.right - 3, y))
+        pygame.draw.line(s, PILLAR_FRONT, (top.left + 3, y), (top.right - 4, y))
     pygame.draw.rect(s, PILLAR_FRONT, front)
-    for y in range(front.top + 4, front.bottom, 4):
+    for y in range(front.top + 6, front.bottom, 6):
         pygame.draw.line(s, BRICK_LINE, (front.left, y), (front.right - 1, y))
     pygame.draw.rect(
         s, (16, 16, 22), pygame.Rect(top.left, top.top, r.width, top.height + PILLAR_HEIGHT), 1

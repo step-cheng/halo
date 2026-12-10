@@ -47,9 +47,8 @@ class App:
 
     # ---------------------------------------------------------------- set-up
     def _open_window(self) -> pygame.Surface:
-        side = self.cfg.display.logical_size * self.scale
         pygame.display.set_caption(self.cfg.display.title)
-        return pygame.display.set_mode((side, side))
+        return pygame.display.set_mode(self._scaled_size())
 
     def _next_seed(self) -> int:
         if self.fixed_seed is not None:
@@ -153,14 +152,19 @@ class App:
         return self.window_to_logical(mx, my)
 
     def window_to_logical(self, wx: float, wy: float) -> Vec2:
-        """Undo the letterbox offset and the whole-number scale."""
+        """Undo the letterbox offset and the scale."""
         ox, oy, _ = self._viewport()
         return Vec2((wx - ox) / self.scale, (wy - oy) / self.scale)
 
-    def _viewport(self) -> tuple[int, int, int]:
-        side = self.cfg.display.logical_size * self.scale
+    def _scaled_size(self) -> tuple[int, int]:
+        """The logical surface's size in window pixels at the current scale."""
+        w, h = self.cfg.surface_size
+        return round(w * self.scale), round(h * self.scale)
+
+    def _viewport(self) -> tuple[int, int, tuple[int, int]]:
+        size = self._scaled_size()
         ww, wh = self.window.get_size()
-        return (ww - side) // 2, (wh - side) // 2, side
+        return (ww - size[0]) // 2, (wh - size[1]) // 2, size
 
     # ---------------------------------------------------------------- render
     def _render(self) -> None:
@@ -194,16 +198,16 @@ class App:
         elif self.screen is Screen.GAME_OVER:
             r.draw_overlay("GAME OVER", [f"Survived {self.state.time:.1f} s", "", "Enter to retry"])
         r.draw_crosshair(self.mouse_logical())
-        ox, oy, side = self._viewport()
+        ox, oy, size = self._viewport()
         self.window.fill((0, 0, 0))
-        self.window.blit(pygame.transform.scale(r.surface, (side, side)), (ox, oy))
+        self.window.blit(pygame.transform.scale(r.surface, size), (ox, oy))
 
 
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point: ``python -m dungeon [--seed N] [--scale S]``."""
     parser = argparse.ArgumentParser(description="Top-down bullet-hell dungeon crawler")
     parser.add_argument("--seed", type=int, default=None, help="fix the game seed")
-    parser.add_argument("--scale", type=int, default=None, help="whole-number window scale")
+    parser.add_argument("--scale", type=float, default=None, help="window pixels per logical pixel")
     args = parser.parse_args(argv)
     cfg = DEFAULT_CONFIG
     if args.scale is not None:

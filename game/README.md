@@ -25,7 +25,7 @@ a fresh virtual environment if classic pygame is installed globally.
 ```bash
 python -m dungeon                 # random seed each game
 python -m dungeon --seed 42       # every game uses seed 42
-python -m dungeon --scale 3       # start with a 3x window
+python -m dungeon --scale 1.5     # start with a 1.5x window (any float)
 ```
 
 | Input | Action |
@@ -38,7 +38,7 @@ python -m dungeon --scale 3       # start with a 3x window
 | Esc | pause / resume |
 | Enter | start / restart (Title, Victory, Game Over) |
 | H | toggle debug boxes |
-| F | toggle window scale (2x / 3x) |
+| F | toggle window scale (2x / 1.5x) |
 
 **Reading the room:** monsters pulse **red** only while winding up an attack, which is
 your cue to roll or step aside. A wolf crouches before it lunges, then stands still for
@@ -92,21 +92,21 @@ deterministic.
 
 | bot | win | loss | timeout | clear mean / median | dmg taken | shots | accuracy | dmg to hero by monster |
 |---|---|---|---|---|---|---|---|---|
-| random | 96% | 4% | 0% | 24.8 s / 23.6 s | 2.5 | 59.5 | 60% | troll 1.56, wolf 0.96 |
-| basic | 100% | 0% | 0% | 18.0 s / 18.1 s | 0.9 | 50.6 | 71% | troll 0.88, wolf 0.04 |
-| skilled | 100% | 0% | 0% | 17.4 s / 16.8 s | 0.0 | 47.8 | 75% | troll 0.02, wolf 0.02 |
+| random | 78% | 22% | 0% | 26.2 s / 25.4 s | 3.7 | 61.3 | 55% | troll 2.01, wolf 1.73 |
+| basic | 100% | 0% | 0% | 18.1 s / 18.4 s | 1.2 | 50.6 | 71% | troll 1.08, wolf 0.11 |
+| skilled | 100% | 0% | 0% | 18.2 s / 18.3 s | 0.1 | 49.9 | 72% | troll 0.08, wolf 0.04 |
 
-`--bot skilled --episodes 200 --workers 8`: 100% wins, mean clear 17.4 s, 0.0 damage.
+`--bot skilled --episodes 200 --workers 8`: 100% wins, mean clear 18.4 s, 0.1 damage.
 
 **Sanity check (SkilledBot vs RandomBot).** With the default numbers, SkilledBot
-(100%) wins only slightly more often than RandomBot (96%), although it takes far less
-damage (0.0 vs 2.5 HP). As the spec asks, I investigated before touching any numbers:
+(100%) wins more often than RandomBot (78%), and it takes far less damage (0.1 vs
+3.7 HP). As the spec asks, I investigated before touching any numbers:
 
 - *The monsters work.* A hero who stands still dies in about 8 s (wolves landed 48
   bites from 76 lunges over 10 seeds). A hero who wanders randomly without shooting
   dies in 11–44 s.
 - *Why RandomBot wins anyway:* the spec has every bot aim at a monster's hurtbox
-  centre, so even RandomBot has perfect aim. Bullets are fast (600 px/s) and a wolf
+  centre, so even RandomBot has perfect aim. Bullets are fast (900 px/s) and a wolf
   dies to 4 hits in under a second, so most wolves die before they reach the hero,
   and 6 HP absorbs the rest.
 - *The bots are ordered correctly once there is less HP slack* (hero HP overridden,
@@ -114,9 +114,9 @@ damage (0.0 vs 2.5 HP). As the spec asks, I investigated before touching any num
 
   | hero HP | random | basic | skilled |
   |---|---|---|---|
-  | 1 | 7% | 40% | 96% |
-  | 2 | 28% | 72% | 100% |
-  | 3 | 50% | 96% | 100% |
+  | 1 | 4% | 29% | 89% |
+  | 2 | 16% | 62% | 99% |
+  | 3 | 27% | 92% | 100% |
 
 I kept the spec's numbers as the default. If the game should be harder, the levers are
 in `config.py` and can be tried with `--set` first.
@@ -203,8 +203,8 @@ Each tunable lives in `config.py`.
 - **Wolf behaviour table** has one band for all distances: while in trigger range but on
   cooldown, the wolf keeps using the table. Trigger distance is measured between entity
   positions (feet centres). The bite box is centred `bite_reach` px along the facing from
-  a mouth point 5 px above the feet.
-- **Troll bow position** is a fixed offset (0, −12) from the feet, independent of facing.
+  a mouth point 7.5 px above the feet.
+- **Troll bow position** is a fixed offset (0, −18) from the feet, independent of facing.
   Line of sight runs from there to the hero's hurtbox centre.
 - **Wall sliding** turns the desired direction into the full-speed wall tangent (rather
   than the shortened projection) so retreating trolls don't stall. A head-on tie picks the
@@ -235,15 +235,16 @@ Each tunable lives in `config.py`.
 - **HP pips are gold, not red.** Red is reserved for telegraphs and the hurt edge flash.
 - **The red telegraph pulse** uses simulation time (read-only) at 10 Hz. The troll shows
   the raised-bow frame for the first half of its draw and the drawn frame for the second.
-- **The window** is exactly `320 × scale`. Mouse mapping still subtracts a computed
-  letterbox offset, so a resizable or fullscreen window would work.
+- **The window** is the 480 × 320 logical surface times `scale` (2 by default, 1.5 after
+  F; any float works). Mouse mapping still subtracts a computed letterbox offset, so a
+  resizable or fullscreen window would work.
 
 **Bots and evaluation**
 - **Bots** take `(config, seed)` and own their RNG. They read only `GameState` and the
   static config.
 - **SkilledBot** predicts each arrow's closest approach to its hurtbox and sidesteps
   perpendicular to the arrow's path. It rolls when an arrow is <0.15 s away or a
-  winding-up wolf within 48 px is ≤0.2 s from lunging. Targets are prioritised: a
+  winding-up wolf within 72 px is ≤0.2 s from lunging. Targets are prioritised: a
   recovering wolf, then nearby wolves, then anything with a clear shot. It leads moving
   targets, and when a troll is drawing on it (and no wolf is near) it moves behind the
   nearest pillar.

@@ -16,13 +16,13 @@ class SpawnError(RuntimeError):
 def build_room(cfg: GameConfig) -> Room:
     """Walls around the border plus the configured pillars."""
     t = cfg.display.tile
-    size = cfg.room.tiles * t
-    floor = AABB(t, t, size - t, size - t)
+    w, h = cfg.surface_size
+    floor = AABB(t, t, w - t, h - t)
     walls = (
-        AABB(0, 0, size, t),
-        AABB(0, size - t, size, size),
-        AABB(0, t, t, size - t),
-        AABB(size - t, t, size, size - t),
+        AABB(0, 0, w, t),
+        AABB(0, h - t, w, h),
+        AABB(0, t, t, h - t),
+        AABB(w - t, t, w, h - t),
     )
     p = cfg.room.pillar_size * t
     pillars = tuple(

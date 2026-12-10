@@ -1,6 +1,6 @@
 """New-weapons probe: runs inside a game workspace and prints, as one JSON line, how the hero's weapon fires, what it
 fires and what a hit does. Range is measured first and every other scene is placed within it; the hero shoots right
-along y = 213. Usage: ``printf 'NONCE\\n[]\\n' | python -I -B <this file>``."""
+along y = 209.5. Usage: ``printf 'NONCE\\n[]\\n' | python -I -B <this file>``."""
 
 from __future__ import annotations
 
@@ -43,27 +43,28 @@ from probe_lib import (  # noqa: E402
 
 CFG = DEFAULT_CONFIG
 HERO_Y = 220.0
-LANE_Y = 213.0  # the gun pivot's height for a hero at HERO_Y
-LEFT_X = 40.0
-AIM = Vec2(300.0, LANE_Y)
+LANE_Y = 209.5  # the gun pivot's height for a hero at HERO_Y
+LEFT_X = 52.0
+AIM = Vec2(450.0, LANE_Y)
 FIRE = InputState(aim=AIM, fire=True)
 IDLE = InputState(aim=AIM)
 TARGET_HP = 1_000_000
 POINT = BoxDef(2, 2)
-SLAB = BoxDef(4, 40)  # a thin, tall target: a shot that strays a little still meets it
-FLOOR = (16.0, 304.0)  # the floor's left and right edges (x), and its top and bottom (y)
+SLAB = BoxDef(6, 60)  # a thin, tall target: a shot that strays a little still meets it
+FLOOR_X = (16.0, 464.0)  # the floor's left and right edges
+FLOOR_Y = (16.0, 304.0)  # the floor's top and bottom edges
 CYCLE_SECONDS = 40.0  # long enough to empty a large magazine at a slow rate and reload it
 STREAM_SECONDS = 8.0
 TAP_SECONDS = 2.0
 FLIGHT_SECONDS = 10.0  # a projectile still flying after this has no range limit
-REACH_MAX = 40  # px off the shot line a point target is looked for
+REACH_MAX = 60  # px off the shot line a point target is looked for
 EDGE_REFINE_STEPS = 6
 PIERCE_TARGETS = 10
-TARGET_MIN = 45.0  # px from the gun pivot to the nearest target: a fast shot is seen flying before it arrives
-SATELLITE_STEP = 3.0
-SATELLITE_OFFSETS = tuple(float(d) for d in range(12, 121, 3))
+TARGET_MIN = 67.5  # px from the gun pivot to the nearest target: a fast shot is seen flying before it arrives
+SATELLITE_STEP = 4.5
+SATELLITE_OFFSETS = tuple(18.0 + SATELLITE_STEP * i for i in range(37))
 DOT_SECONDS = 12.0
-CORRIDOR_WALL = 8.0
+CORRIDOR_WALL = 12.0
 MAX_BOUNCES = 30
 
 
@@ -94,7 +95,7 @@ def place(state: GameState, cfg: GameConfig, points: list[Vec2], kind: str) -> l
 
 
 def pivot(hero_x: float) -> Vec2:
-    hx, hy = getattr(getattr(CFG, "hero", None), "hand_offset", (0.0, -7.0))
+    hx, hy = getattr(getattr(CFG, "hero", None), "hand_offset", (0.0, -10.5))
     return Vec2(hero_x + hx, HERO_Y + hy)
 
 
@@ -193,7 +194,7 @@ class Solo:
         self.world, self.state = world, state
         hand = pivot(state.hero.pos.x)
         a = math.radians(turn)
-        aim = hand + Vec2(math.cos(a), math.sin(a)) * 200.0
+        aim = hand + Vec2(math.cos(a), math.sin(a)) * 300.0
         self.fire, self.idle = InputState(aim=aim, fire=True), InputState(aim=aim)
         self.hand = hand
         self.kept: Any = None
@@ -203,7 +204,7 @@ class Solo:
 
     def from_gun(self, p: Any) -> bool:
         o = getattr(p, "origin", None)
-        return o is not None and o.distance_to(self.hand) <= 3.0
+        return o is not None and o.distance_to(self.hand) <= 4.5
 
     def step(self) -> list[Any]:
         events = self.world.step(self.state, self.fire if self.step_index == 0 else self.idle)
@@ -261,7 +262,7 @@ def hits_at(offset: float, distance: float, turn: float) -> bool:
 
 def hit_radius(reach: float, turn: float) -> float | None:
     """How far from its centre a projectile hits: the furthest offset a 2 px target is still hit at, less 1 px."""
-    distance = max(TARGET_MIN, min(60.0, 0.5 * reach))
+    distance = max(TARGET_MIN, min(90.0, 0.5 * reach))
     if not hits_at(0.0, distance, turn):
         return None
     hit = 0.0
@@ -283,17 +284,17 @@ def projectile_art(kind: str, radius: float) -> dict[str, Any] | None:
         return None
     view = view_cls(fake_frames(view_cls))
     state = World(CFG).reset(0)
-    centre = Vec2(160.0, 160.0)
+    centre = Vec2(240.0, 160.0)
     p = Projectile(
         id=1,
         kind=kind,
         team=Team.HERO,
         pos=centre,
-        vel=Vec2(100.0, 0.0),
+        vel=Vec2(150.0, 0.0),
         radius=radius,
         damage=1,
         lifetime=1.0,
-        origin=centre - Vec2(20.0, 0.0),
+        origin=centre - Vec2(30.0, 0.0),
         source_id=0,
         source_kind="hero",
     )
@@ -309,7 +310,7 @@ def pierce(reach: float, turn: float) -> dict[str, Any]:
     cfg = targets_as(frozen(aimed()), SLAB)
     world, state = scene(cfg)
     start = pivot(LEFT_X).x + TARGET_MIN
-    gap = max(6.0, min(15.0, (0.8 * reach - TARGET_MIN) / PIERCE_TARGETS))
+    gap = max(9.0, min(22.5, (0.8 * reach - TARGET_MIN) / PIERCE_TARGETS))
     targets = place(state, cfg, [Vec2(start + i * gap, LANE_Y + SLAB.h / 2) for i in range(PIERCE_TARGETS)], "wolf")
     hit: set[int] = set()
     flew_through = 0
@@ -338,8 +339,8 @@ def knockback(reach: float, turn: float) -> dict[str, Any]:
     and before any second hit."""
     cfg = frozen(aimed())
     world, state = scene(cfg)
-    x = pivot(LEFT_X).x + max(TARGET_MIN, min(60.0, 0.4 * reach)) + 9.0
-    (target,) = place(state, cfg, [Vec2(x, LANE_Y + 10.0)], "troll")
+    x = pivot(LEFT_X).x + max(TARGET_MIN, min(90.0, 0.4 * reach)) + 13.5
+    (target,) = place(state, cfg, [Vec2(x, LANE_Y + 15.0)], "troll")
     solo = Solo(world, state, turn)
     stood = hit_step = None
     taken = pushed = 0.0
@@ -365,7 +366,7 @@ def blast_scene(
     """2 px targets at ``offsets`` above and below the shot line in a column at ``column_x`` (and a still troll on
     the line at ``troll_x``): one shot, then 0.5 s for anything it set off."""
     world, state = scene(cfg, hero_x)
-    troll = place(state, cfg, [Vec2(troll_x, LANE_Y + 10.0)], "troll")[0] if troll_x is not None else None
+    troll = place(state, cfg, [Vec2(troll_x, LANE_Y + 15.0)], "troll")[0] if troll_x is not None else None
     points = [Vec2(column_x, LANE_Y + d) for d in offsets] + [Vec2(column_x, LANE_Y - d) for d in offsets]
     sats = place(state, cfg, points, "wolf")
     hp0 = state.hero.hp
@@ -385,12 +386,12 @@ def blast(reach: float, turn: float, on_wall: bool) -> dict[str, Any]:
     each took, and the blast's edge refined to 1/16 px with one target at a time."""
     cfg = targets_as(frozen(aimed()), POINT)
     if on_wall:
-        hero_x = max(LEFT_X, FLOOR[1] - min(200.0, 0.6 * reach))
-        column_x, troll_x = FLOOR[1] - 2.0, None
+        hero_x = max(LEFT_X, FLOOR_X[1] - min(300.0, 0.6 * reach))
+        column_x, troll_x = FLOOR_X[1] - 3.0, None
     else:
         hero_x = LEFT_X
-        troll_x = LEFT_X + max(TARGET_MIN, min(150.0, 0.5 * reach)) + 9.0
-        column_x = troll_x - 9.0
+        troll_x = LEFT_X + max(TARGET_MIN, min(225.0, 0.5 * reach)) + 13.5
+        column_x = troll_x - 13.5
     hurt, target, lost = blast_scene(cfg, hero_x, column_x, list(SATELLITE_OFFSETS), turn, troll_x)
     out: dict[str, Any] = {"satellites": hurt, "target": target, "hero_hp_lost": lost, "edge": None}
     hit = [off for off, dmg in hurt if dmg > 0]
@@ -405,8 +406,8 @@ def blast(reach: float, turn: float, on_wall: bool) -> dict[str, Any]:
 
 
 def close_to_wall() -> dict[str, Any]:
-    """The hero shoots the wall from 32 px away, inside any blast a weapon is likely to have: every projectile."""
-    world, state = scene(aimed(), FLOOR[1] - 32.0)
+    """The hero shoots the wall from 48 px away, inside any blast a weapon is likely to have: every projectile."""
+    world, state = scene(aimed(), FLOOR_X[1] - 48.0)
     hp0 = state.hero.hp
     for i in range(steps(1.5)):
         world.step(state, FIRE if i == 0 else IDLE)
@@ -419,8 +420,8 @@ def damage_over_time(reach: float, turn: float) -> dict[str, Any]:
     cfg = frozen(aimed())
     world, state = scene(cfg)
     remove_walls(state)
-    x = pivot(LEFT_X).x + max(TARGET_MIN, min(60.0, 0.3 * reach)) + 9.0
-    (target,) = place(state, cfg, [Vec2(x, LANE_Y + 10.0)], "troll")
+    x = pivot(LEFT_X).x + max(TARGET_MIN, min(90.0, 0.3 * reach)) + 13.5
+    (target,) = place(state, cfg, [Vec2(x, LANE_Y + 15.0)], "troll")
     solo = Solo(world, state, turn)
     drops: list[list[float]] = []
     first_hits: list[float] = []
@@ -445,12 +446,12 @@ def damage_over_time(reach: float, turn: float) -> dict[str, Any]:
 def ricochet(reach: float, turn: float) -> dict[str, Any]:
     """The hero in a walled corridor across the room, shooting at its right wall: how many times the projectile
     turns back before it is gone."""
-    world, state = scene(aimed(), 160.0)
-    half = max(30.0, min(100.0, reach / 12.0))
+    world, state = scene(aimed(), 240.0)
+    half = max(45.0, min(150.0, reach / 12.0))
     room = state.room
     walls = (
-        AABB(160.0 - half - CORRIDOR_WALL, FLOOR[0], 160.0 - half, FLOOR[1]),
-        AABB(160.0 + half, FLOOR[0], 160.0 + half + CORRIDOR_WALL, FLOOR[1]),
+        AABB(240.0 - half - CORRIDOR_WALL, FLOOR_Y[0], 240.0 - half, FLOOR_Y[1]),
+        AABB(240.0 + half, FLOOR_Y[0], 240.0 + half + CORRIDOR_WALL, FLOOR_Y[1]),
     )
     state.room = type(room)(floor=room.floor, walls=walls, pillars=())
     solo = Solo(world, state, turn)
@@ -491,7 +492,7 @@ def weapon() -> dict[str, Any]:
     out["turn"] = turn
     out["flight"] = guarded(flight, turn)
     travel = out["flight"].get("travel")
-    reach = min(280.0, travel) if isinstance(travel, float) and travel > 0 else 280.0
+    reach = min(420.0, travel) if isinstance(travel, float) and travel > 0 else 420.0
     out["reach_used"] = reach
     out["hit_radius"] = guarded(hit_radius, reach, turn)
     out["projectile_art"] = {p["kind"]: guarded(projectile_art, p["kind"], p["radius"]) for p in first}

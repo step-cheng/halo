@@ -20,76 +20,102 @@ HERO_PALETTE: dict[str, RGBA] = {
     "w": (226, 228, 222, 255),  # body
     "h": (244, 238, 222, 255),  # head
     "s": (150, 156, 170, 255),  # shading
+    "k": (52, 56, 70, 255),  # eye
 }
 
 _HERO_TOP: Grid = (
-    "................",
-    "......hhhh......",
-    ".....hhhhhh.....",
-    ".....hhhhhh.....",
-    ".....hhhhhh.....",
-    "......hhhh......",
-    ".......ww.......",
-    ".....wwwwww.....",
-    "....w..ww..w....",
-    "...w...ww...w...",
-    ".......ww.......",
+    "........................",
+    "........................",
+    ".........ssssss.........",
+    "........shhhhhhs........",
+    ".......hhhhhhhhhh.......",
+    ".......hhhhhhhkhh.......",
+    ".......hhhhhhhkhh.......",
+    ".......hhhhhhhhhh.......",
+    "........hhhhhhhh........",
+    ".........hhhhhh.........",
+    "..........wwww..........",
+    "........wwwwwwww........",
+    ".......wwswwwwwww.......",
+    "......ww.swwwww.ww......",
+    ".....ww..swwwww..ww.....",
+    ".....s...swwwww...s.....",
+    ".........ssssss.........",
 )
 
-HERO_IDLE: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".....ww..ww.....",
-    ".....w....w.....",
-    "....ww....ww....",
-    "................",
+_IDLE_LEGS: Grid = (
+    ".........ww..ww.........",
+    ".........ww..ww.........",
+    ".........ww..ww.........",
+    "........www..www........",
+    "........ww....ww........",
+    ".......sww....wws.......",
+    "........................",
 )
 
-_HERO_STRIDE: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".....ww..ww.....",
-    "....ww....ww....",
-    "...ww......ww...",
-    "................",
+HERO_IDLE: Grid = (*_HERO_TOP, *_IDLE_LEGS)
+
+_STRIDE_LEGS: Grid = (
+    ".........ww..ww.........",
+    "........ww....ww........",
+    "........ww....ww........",
+    ".......ww......ww.......",
+    ".......ww......ww.......",
+    "......sww......wws......",
+    "........................",
 )
 
-_HERO_PASS: Grid = (
-    *_HERO_TOP,
-    "......wsww......",
-    ".......ww.w.....",
-    ".......w...w....",
-    "......ww..ww....",
-    "................",
+_PASS_LEGS: Grid = (
+    "..........wwww..........",
+    "..........ww.ww.........",
+    "..........ww..ww........",
+    ".........ww....ww.......",
+    ".........ww.....w.......",
+    "........sww....wws......",
+    "........................",
 )
 
-HERO_WALK: tuple[Grid, ...] = (_HERO_STRIDE, _HERO_PASS, _HERO_STRIDE, mirror(_HERO_PASS))
+# The legs alone are mirrored for the fourth frame: the head faces the way the hero does.
+HERO_WALK: tuple[Grid, ...] = (
+    (*_HERO_TOP, *_STRIDE_LEGS),
+    (*_HERO_TOP, *_PASS_LEGS),
+    (*_HERO_TOP, *_STRIDE_LEGS),
+    (*_HERO_TOP, *mirror(_PASS_LEGS)),
+)
 
 _BALL: Grid = (
-    "................",
-    "................",
-    "................",
-    "................",
-    "......wwww......",
-    "....wwwwwwww....",
-    "...wwwwwwwwww...",
-    "...wwwwwwwwww...",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "..wwwwwwwwwwww..",
-    "...wwwwwwwwww...",
-    "...wwwwwwwwww...",
-    "....wwwwwwww....",
-    "......wwww......",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    ".........wwwwww.........",
+    ".......wwwwwwwwww.......",
+    "......wwwwwwwwwwww......",
+    ".....wwwwwwwwwwwwww.....",
+    "....wwwwwwwwwwwwwwww....",
+    "....wwwwwwwwwwwwwwww....",
+    "...wwwwwwwwwwwwwwwwww...",
+    "...wwwwwwwwwwwwwwwwww...",
+    "...wwwwwwwwwwwwwwwwww...",
+    "...wwwwwwwwwwwwwwwwww...",
+    "...wwwwwwwwwwwwwwwwww...",
+    "...wwwwwwwwwwwwwwwwww...",
+    "....wwwwwwwwwwwwwwww....",
+    "....wwwwwwwwwwwwwwww....",
+    ".....wwwwwwwwwwwwww.....",
+    "......wwwwwwwwwwww......",
+    ".......wwwwwwwwww.......",
+    ".........wwwwww.........",
+    "........................",
 )
 
+_FACE = ((0, 0), (1, 0), (0, 1), (1, 1))  # the head peeking out of the ball
+
 HERO_ROLL: tuple[Grid, ...] = (
-    stamp(_BALL, [(x, 9, "s") for x in range(3, 13)] + [(6, 6, "h"), (7, 6, "h"), (6, 7, "h")]),
-    stamp(
-        _BALL, [(4 + i, 13 - i, "s") for i in range(8)] + [(10, 7, "h"), (11, 8, "h"), (10, 8, "h")]
-    ),
-    stamp(_BALL, [(7, y, "s") for y in range(5, 15)] + [(9, 11, "h"), (10, 11, "h"), (9, 12, "h")]),
+    stamp(_BALL, [(x, 14, "s") for x in range(3, 21)] + [(8 + dx, 9 + dy, "h") for dx, dy in _FACE]),
+    stamp(_BALL, [(5 + i, 20 - i, "s") for i in range(13)] + [(15 + dx, 10 + dy, "h") for dx, dy in _FACE]),
+    stamp(_BALL, [(11, y, "s") for y in range(6, 22)] + [(14 + dx, 16 + dy, "h") for dx, dy in _FACE]),
 )
 
 
@@ -101,7 +127,7 @@ class HeroView:
         "hero_walk": SpriteSpec(HERO_WALK, HERO_PALETTE, outline=True),
         "hero_roll": SpriteSpec(HERO_ROLL, HERO_PALETTE, outline=True),
     }
-    ANCHOR = (8, 16)  # sprite pixel drawn at hero.pos (between the feet)
+    ANCHOR = (12, 24)  # sprite pixel drawn at hero.pos (between the feet)
 
     def __init__(self, frames: Frames, weapon: WeaponView) -> None:
         self.frames = frames

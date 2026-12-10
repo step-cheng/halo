@@ -129,7 +129,7 @@ def _circular_median(hues: list[float]) -> float:
 
 # Keys compared for collateral changes, with how close counts as unchanged.
 _TIME_KEYS = {"cooldown", "reload_time", "lifetime"}
-_ABS_TOL = {"travel": 12.0, "knockback": 0.6, "bullet_height": 1, "flash_extent": 4.0, "flash_late": 12}
+_ABS_TOL = {"travel": 18.0, "knockback": 0.9, "bullet_height": 1, "flash_extent": 6.0, "flash_late": 27}
 COMPARED = (
     "speed",
     "hit_radius",

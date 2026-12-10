@@ -1,10 +1,23 @@
 """New-monster and new-weapon requests: a spec the task grader reads and a prompt a player might write for it.
 
-    python prompts/build_requests.py                      # check every spec, print coverage, write requests.jsonl
+    python prompts/build_requests.py                      # check every spec and its coverage, write requests.jsonl
     python prompts/build_requests.py --tasks runs/x.jsonl --pick 2 --seed 0   # also: task rows for eval_dungeon
 
 Run in the Halo image from the repo root: each spec is checked by the graders themselves (an unknown attribute or
 band word raises). Pixel-only attributes are worded relative to the hero or the room and stored as a wide range.
+
+Intent is to make sure that across all specs, every option of an editable attribute is asked for: each band (low
+health, a fast projectile, a monster that chases or one that does not) in at least 3% of the requests the attribute
+can apply to (BAND_FLOOR), so at least 3 of every 100. A number or range counts toward the band it falls in
+("health": 3 is "low"). An attribute with no bands, which only takes a number (projectiles per shot, a trigger
+range, a time between shots), is instead set in at least 20% of those requests (MENTION_FLOOR). I keep these bounds
+lenient to account for variety in the type of possible specs. When calculating these
+distributions, only consider monsters that can actually have that attribute. For example creating a zombie creature
+that only has a melee attack should not be considered when calculating distributions for shot attribute specs, and a
+monster with no attack none for its attack's attributes.
+
+Requests do not have to contain all possible specs. You may have a variety of monsters that have a lot of specs or few
+specs. The script refuses to write requests that break any of these bounds.
 """
 
 from __future__ import annotations
@@ -18,30 +31,36 @@ from pathlib import Path
 from typing import Any
 
 from halo.environments.tasks.dungeon import areas  # noqa: F401 - registers the families
-from halo.environments.tasks.dungeon.new_monsters.grading import MOVEMENT, NewMonster
+from halo.environments.tasks.dungeon.new_monsters.grading import BANDS as MONSTER_BANDS
+from halo.environments.tasks.dungeon.new_monsters.grading import MOVEMENT, PHASE_MOTION, NewMonster
+from halo.environments.tasks.dungeon.new_weapons.grading import BANDS as WEAPON_BANDS
 from halo.environments.tasks.dungeon.new_weapons.grading import attribute as weapon_attribute
+from halo.environments.tasks.dungeon.spec_checks import SPREADS
 from halo.environments.tasks.dungeon.task import Change, Task
 
 logger = logging.getLogger(__name__)
 
 HERE = Path(__file__).resolve().parent
-FLOOR = 0.2  # every attribute in at least this share of the requests it can apply to
-CEILING = 0.5  # no value of a categorical attribute in this share or more of the requests that set it
+BAND_FLOOR = 0.03  # every band of an attribute in at least this share of the requests the attribute can apply to
+MENTION_FLOOR = 0.2  # an attribute with no bands set in at least this share of the requests it can apply to
 FAR = 1000.0  # no upper limit (JSON has no infinity)
 SHOT_ATTRIBUTES = {"projectile_speed", "projectile_count", "projectile_duration", "projectile_radius", "spread"}
+# Monster attributes only a monster that attacks can have.
+ATTACK_ATTRIBUTES = {"damage", "windup", "cooldown", "trigger_range", "telegraph", "distinct_poses", *PHASE_MOTION}
+MOVEMENT_STYLE = "movement (style)"  # which of the MOVEMENT attributes a monster's spec sets: one band each
 
-# Relative wording -> pixels. The hero is 14 px tall, the room 320 px across, the probe's trigger lane 250 px.
-NEXT_TO = [15, 40]  # "right next to / almost touching the hero"
-FEW_STEPS = [30, 60]  # "within about three hero-heights"
-HALF_ROOM = [120, 200]  # "about half the room away"
-ACROSS_ROOM = [230, FAR]  # "from across the room"
-PELLET = [0.5, 2.5]  # projectile radius: "tiny, pellet-sized"
-HEAD_SIZED = [2.5, 4.5]  # "about the size of the hero's head"
-HALF_HERO = [3.0, 5.0]  # "about half as tall as the hero"
-NEAR_HERO = [5.5, 8.5]  # "nearly as big as the hero"
-QUARTER_ROOM = [60, 110]  # weapon range: "about a quarter of the room"
-HALF_ROOM_RANGE = [130, 190]  # "about half the room"
-ROOM_WIDTH = [260, 360]  # "about the width of the room"
+# Relative wording -> pixels. The hero is 21 px tall, the room 480 px wide and 320 tall, the probe's trigger lane 375 px.
+NEXT_TO = [22.5, 60]  # "right next to / almost touching the hero"
+FEW_STEPS = [45, 90]  # "within about three hero-heights"
+HALF_ROOM = [180, 300]  # "about half the room away"
+ACROSS_ROOM = [345, FAR]  # "from across the room"
+PELLET = [0.75, 3.75]  # projectile radius: "tiny, pellet-sized"
+HEAD_SIZED = [3.75, 6.75]  # "about the size of the hero's head"
+HALF_HERO = [4.5, 7.5]  # "about half as tall as the hero"
+NEAR_HERO = [8.25, 12.75]  # "nearly as big as the hero"
+QUARTER_ROOM = [90, 165]  # weapon range: "about a quarter of the room"
+HALF_ROOM_RANGE = [195, 285]  # "about half the room"
+ROOM_WIDTH = [390, 540]  # "about the width of the room"
 
 
 def monster(name: str, attack: str, count: int, attributes: dict[str, Any], prompt: str, projectile: str = "") -> dict:
@@ -476,7 +495,7 @@ Add 1 fire elemental to the start of the game.
             "damage": 3,
             "windup": 0.5,
             "cooldown": 2.5,
-            "trigger_range": [20, 40],
+            "trigger_range": [30, 60],
             "distinct_poses": True,
         },
         """
@@ -877,7 +896,7 @@ Add 2 floating eyes to the start of the game.
             "damage": 2,
             "windup": "medium",
             "cooldown": "fast",
-            "trigger_range": [20, 45],
+            "trigger_range": [30, 67.5],
             "moves_while_winding_up": False,
             "moves_while_attacking": True,
             "distinct_poses": True,
@@ -1545,41 +1564,90 @@ def verify_spec(area: str, spec: dict[str, Any]) -> None:
             weapon_attribute(attr, want, {})
 
 
-def value_key(want: Any) -> str:
-    """The category a spec value falls in, for the spread report: a word, a range, or a kind of number."""
+def band_table(area: str, attr: str, attack: str) -> dict[str, tuple[float, float]]:
+    """The grader's bands for ``attr`` (a wind-up reads the melee or ranged scale by the monster's attack)."""
+    if area == "new_weapons":
+        return WEAPON_BANDS.get(attr, {})
+    return MONSTER_BANDS.get(f"{attack}_windup" if attr == "windup" else attr, {})
+
+
+def bands_of(area: str, attr: str) -> tuple[str, ...]:
+    """Every band ``attr`` has, in the order the report lists them; () for an attribute with none."""
+    if attr == MOVEMENT_STYLE:
+        return tuple(MOVEMENT)
+    if attr == "spread":
+        return SPREADS
+    if attr in ("pierce", "ricochet"):
+        return ("none", "some")
+    if attr in ("burst", "area_of_effect", "damage_over_time"):
+        return ("off", "on")
+    if area == "new_monsters" and (
+        attr in MOVEMENT or attr in PHASE_MOTION or attr in ("telegraph", "distinct_poses")
+    ):
+        return ("True", "False")
+    if attr == "windup":
+        return tuple(MONSTER_BANDS["melee_windup"])
+    return tuple(band_table(area, attr, "melee"))
+
+
+def band_of(area: str, attr: str, want: Any, attack: str) -> str | None:
+    """The band a spec value counts toward: a band word as it is, a number or ``[lo, hi]`` by the band holding it
+    (the middle of a bounded range, the low end of an open one); None for a value of an attribute with no bands."""
+    if attr == "spread":
+        return want if isinstance(want, str) else "fan"
+    if attr in ("pierce", "ricochet"):
+        return "none" if want in ("none", 1 if attr == "pierce" else 0) else "some"
+    if attr in ("burst", "area_of_effect", "damage_over_time"):
+        return "off" if want in (False, None) else "on"
     if isinstance(want, bool | str):
         return str(want)
-    if isinstance(want, list):
-        return "range"
-    if isinstance(want, dict):
-        return "params"
-    return "number"
+    table = band_table(area, attr, attack)
+    if not table or isinstance(want, dict):
+        return None
+    lo, hi = want if isinstance(want, list) else (want, want)
+    x = lo if hi >= FAR else (lo + hi) / 2
+    return next((band for band, (b_lo, b_hi) in table.items() if b_lo <= x <= b_hi), None)
+
+
+def applies(area: str, attr: str, spec: dict[str, Any]) -> bool:
+    """Whether a request's monster or weapon can have ``attr`` at all: shots need a ranged monster, attack
+    attributes a monster that attacks."""
+    if area != "new_monsters":
+        return True
+    if attr in SHOT_ATTRIBUTES:
+        return spec["attack"] == "ranged"
+    return spec["attack"] != "none" if attr in ATTACK_ATTRIBUTES else True
 
 
 def coverage(area: str, requests: list[dict]) -> list[str]:
-    """Print how often each attribute appears and how its values split; return the attributes under ``FLOOR``."""
-    monsters = area == "new_monsters"
-    ranged = [r for r in requests if r["spec"].get("attack") == "ranged"]
-    shot_attrs = SHOT_ATTRIBUTES if monsters else set()
+    """Report how often each attribute is set and how its values split into bands; return every band under
+    BAND_FLOOR and every attribute with no bands under MENTION_FLOOR, each over the requests the attribute applies to."""
     seen: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     for r in requests:
-        for attr, want in r["spec"]["attributes"].items():
-            seen[attr][value_key(want)] += 1
-            if monsters and attr in MOVEMENT:
-                seen["movement (style)"][attr] += 1
-    low = []
-    logger.info(f"\n{area}: {len(requests)} requests" + (f", {len(ranged)} ranged" if monsters else ""))
+        spec = r["spec"]
+        for attr, want in spec["attributes"].items():
+            seen[attr][band_of(area, attr, want, spec.get("attack", ""))] += 1
+            if area == "new_monsters" and attr in MOVEMENT and want is True:
+                seen[MOVEMENT_STYLE][attr] += 1
+    breaches = []
+    logger.info(f"\n{area}: {len(requests)} requests")
     for attr in sorted(seen):
-        base = len(ranged) if attr in shot_attrs else len(requests)
+        base = len(requests) if attr == MOVEMENT_STYLE else sum(applies(area, attr, r["spec"]) for r in requests)
         total = sum(seen[attr].values())
-        share = total / base
-        words = {k: v for k, v in seen[attr].items() if k not in ("number", "range", "params")}
-        top = max(words.values()) / total if len(words) > 1 else 0.0
-        flag = " <- under floor" if share < FLOOR else (" <- one value dominates" if top >= CEILING else "")
-        logger.info(f"  {attr:26s} {total:2d}/{base:2d} ({share:4.0%})  {dict(seen[attr])}{flag}")
-        if share < FLOOR:
-            low.append(attr)
-    return low
+        bands = bands_of(area, attr)
+        if bands:
+            problems = [
+                f"{b} in {seen[attr][b]}/{base}, under {BAND_FLOOR:.0%}"
+                for b in bands
+                if seen[attr][b] < BAND_FLOOR * base
+            ]
+        else:
+            problems = [f"set in {total}/{base}, under {MENTION_FLOOR:.0%}"] if total < MENTION_FLOOR * base else []
+        split = {b: seen[attr][b] for b in bands} | ({"unbanded": seen[attr][None]} if seen[attr][None] else {})
+        flag = f"  <- {'; '.join(problems)}" if problems else ""
+        logger.info(f"  {attr:26s} {total:2d}/{base:2d} ({total / base:4.0%})  {split}{flag}")
+        breaches += [f"{area}.{attr}: {p}" for p in problems]
+    return breaches
 
 
 def task_row(area: str, family: str, request: dict) -> dict:
@@ -1596,25 +1664,26 @@ def main() -> None:
     parser.add_argument("--pick", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)  # halo imports configure logging first
 
     sets = {"new_monsters": ("new_monster", MONSTERS), "new_weapons": ("new_weapon", WEAPONS)}
     names = [r["name"] for _, reqs in sets.values() for r in reqs]
     dupes = [n for n, c in collections.Counter(names).items() if c > 1]
     if dupes:
         raise SystemExit(f"names must be unique across both areas: {dupes}")
-    low = []
+    breaches = []
     for area, (_, reqs) in sets.items():
         for r in reqs:
             verify_spec(area, r["spec"])
-        low += [f"{area}.{a}" for a in coverage(area, reqs)]
+        breaches += coverage(area, reqs)
+    if breaches:
+        raise SystemExit("coverage bounds broken, nothing written:\n  " + "\n  ".join(breaches))
+    for area, (_, reqs) in sets.items():
         out = HERE / area / "requests.jsonl"
         with open(out, "w", encoding="utf-8") as f:
             for r in reqs:
                 f.write(json.dumps({"id": f"{area}-{r['name']}", **r}) + "\n")
-        logger.info(f"  wrote {len(reqs)} to {out.relative_to(HERE.parent)}")
-    if low:
-        raise SystemExit(f"attributes under the {FLOOR:.0%} floor: {low}")
+        logger.info(f"wrote {len(reqs)} to {out.relative_to(HERE.parent)}")
 
     if args.tasks:
         rng = random.Random(args.seed)

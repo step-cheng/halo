@@ -23,71 +23,65 @@ WOLF_PALETTE: dict[str, RGBA] = {
     "l": (170, 176, 186, 255),  # light fur
     "e": (238, 206, 90, 255),  # eye
     "t": (245, 245, 240, 255),  # teeth
+    "n": (40, 40, 48, 255),  # nose
 }
 
 _WOLF_TOP: Grid = (
-    "....................",
-    "..............d.d...",
-    ".............ggggg..",
-    "..d..........gggeg..",
-    "...d.........gggggg.",
-    "....gllllllllgggg...",
-    "....ggggggggggggg...",
-    "....dggggggggggd....",
-    ".....dddddddddd.....",
+    "..............................",
+    "..............................",
+    ".....................d..d.....",
+    "....................dd.dd.....",
+    "..l.................gggggg....",
+    "..dd...............ggggegg....",
+    "...dg..............gggggggg...",
+    "....gllllllllllllllgggggggggn.",
+    "....ggggggggggggggggggggllll..",
+    "....ggggggggggggggggggglll....",
+    "....gddgggggggggggglllgg......",
+    "....gddggggggggggllgggg.......",
+    "....dgggggggggggggggggd.......",
+    ".....ddddddddddddddddd........",
 )
 
-WOLF_RUN: tuple[Grid, ...] = (
-    (
-        *_WOLF_TOP,
-        "....dd......dd......",
-        "...dd........dd.....",
-        "..dd..........dd....",
-        "....................",
-        "....................",
-    ),
-    (
-        *_WOLF_TOP,
-        ".....dd....dd.......",
-        ".....dd....dd.......",
-        ".....dd....dd.......",
-        "....................",
-        "....................",
-    ),
+_WOLF_LEGS_STRETCHED: Grid = (
+    ".....ddd.........ddd..........",
+    "....ddd...........ddd.........",
+    "...ddd.............ddd........",
+    "..ddd...............ddd.......",
+    "..............................",
+    "..............................",
+    "..............................",
 )
+
+_WOLF_LEGS_GATHERED: Grid = (
+    ".......ddd......ddd...........",
+    ".......ddd......ddd...........",
+    ".......ddd......ddd...........",
+    "......dddd.....dddd...........",
+    "..............................",
+    "..............................",
+    "..............................",
+)
+
+WOLF_RUN: tuple[Grid, ...] = ((*_WOLF_TOP, *_WOLF_LEGS_STRETCHED), (*_WOLF_TOP, *_WOLF_LEGS_GATHERED))
 
 WOLF_CROUCH: Grid = (
-    "....................",
-    "....................",
-    "....................",
-    "..............d.d...",
-    ".d...........ggggg..",
-    "..dd.........gggeg..",
-    "....gllllllllgggggg.",
-    "....ggggggggggggg...",
-    "....dggggggggggd....",
-    ".....dddddddddd.....",
-    "....ddd.....ddd.....",
-    "....................",
-    "....................",
-    "....................",
+    *("." * 30,) * 5,
+    *_WOLF_TOP[2:],
+    "....dddd.........dddd.........",
+    *("." * 30,) * 3,
 )
 
 WOLF_BITE: Grid = (
-    "....................",
-    "..............d.d...",
-    ".............ggggg..",
-    "..d..........gggegg.",
-    "...d.........ggggggg",
-    "....gllllllllggg.t.t",
-    "....gggggggggggg....",
-    "....dggggggggggggggg",
-    ".....dddddddddd.t.t.",
-    "...dd........dd.....",
-    "..dd...........dd...",
-    "....................",
-    "....................",
-    "....................",
+    *_WOLF_TOP[:5],
+    "..dd...............ggggeggg...",
+    "...dg..............ggggggggg..",
+    "....gllllllllllllllggggggnt.t.",
+    "....ggggggggggggggggggg.......",
+    "....gggggggggggggggggllllll...",
+    "....gggggggggggggggggggt.t....",
+    *_WOLF_TOP[11:],
+    *_WOLF_LEGS_STRETCHED,
 )
 
 WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
@@ -96,31 +90,43 @@ WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
 }
 
 WOLF_BITE_ARC: Grid = (  # pointing right
-    "p......",
-    "pp.....",
-    "ppp....",
-    ".www...",
-    "..www..",
-    "...ww..",
-    "...www.",
-    "....ww.",
-    "....ww.",
-    ".....ww",
-    ".....ww",
-    ".....ww",
-    ".....ww",
-    ".....ww",
-    ".....ww",
-    ".....ww",
-    "....ww.",
-    "....ww.",
-    "...www.",
-    "...ww..",
-    "..www..",
-    ".www...",
-    "ppp....",
-    "pp.....",
-    "p......",
+        "pp........",
+        "ppp.......",
+        ".ppp......",
+        "..ppp.....",
+        "..www.....",
+        "...www....",
+        "...www....",
+        "....www...",
+        "....www...",
+        "....www...",
+        ".....www..",
+        ".....www..",
+        ".....www..",
+        ".....www..",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        "......www.",
+        ".....www..",
+        ".....www..",
+        ".....www..",
+        ".....www..",
+        "....www...",
+        "....www...",
+        "....www...",
+        "...www....",
+        "...www....",
+        "..www.....",
+        "..ppp.....",
+        ".ppp......",
+        "ppp.......",
+        "pp........",
 )
 
 
@@ -131,7 +137,7 @@ class WolfView(MonsterView):
         "wolf_bite": SpriteSpec((WOLF_BITE,), WOLF_PALETTE, outline=True),
         "wolf_bite_arc": SpriteSpec((WOLF_BITE_ARC,), WOLF_BITE_ARC_PALETTE, outline=False),
     }
-    ANCHOR = (10, 12)
+    ANCHOR = (15, 18)
     POOF_COLOR = (190, 190, 200)
 
     def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
@@ -149,7 +155,7 @@ class WolfView(MonsterView):
             return
         a = wolf_attack_config(ctx.cfg.monster(m.kind))
         mx, my = a.mouth_offset
-        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 9)
+        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 13.5)
         arc = self.frames["wolf_bite_arc"][0].normal
         canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
 

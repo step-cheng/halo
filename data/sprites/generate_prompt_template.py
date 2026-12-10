@@ -36,14 +36,14 @@ and leave a transparent margin of at least one pixel wherever the figure needs i
 - Draw the monster facing right; the game mirrors it when it faces left. The game also flashes it \
 white when hit and pulses it red before an attack, so draw neither.
 - The floor is dark blue-grey (#2e323e): keep the body's colours different enough to read against it.
-- Sizes are given in words, against the hero, who is about 10 pixels wide and 14 tall. As a rough \
+- Sizes are given in words, against the hero, who is about 14 pixels wide and 21 tall. As a rough \
 guide to the figure itself (outline and margin not counted), first for a long figure seen from the \
 side, then for an upright one:
-  - tiny: about 6x5 or 5x7, under 8 pixels either way;
-  - small: about 10x7 or 8x11;
-  - medium, around the hero's size: about 15x10 or 11x15 (the wolf below, 17x11, is a big medium);
-  - large: about 20x14 or 16x20 (the troll below, 18x19, is large);
-  - huge: about 30x20 or 24x32, up to about 36 either way.
+  - tiny: about 9x8 or 8x10, under 12 pixels either way;
+  - small: about 15x10 or 12x16;
+  - medium, around the hero's size: about 22x15 or 16x22 (the wolf below, 27x16, is a big medium);
+  - large: about 30x21 or 24x30 (the troll below, 27x28, is large);
+  - huge: about 45x30 or 36x48, up to about 54 either way.
   Treat these as estimates: shapes differ, and a comparison in the description (such as "a little \
 longer than the hero is tall") comes first.
 - Every grid of the monster's body has the same width and height, so one anchor fits every pose. A \
@@ -114,7 +114,7 @@ forward, with its tips fading to pale blue-grey, drawn pointing right with no ou
 TROLL_DESCRIPTION = """\
 A troll that shoots arrows from a bow.
 Look: a hulking green troll seen from the front with \
-lighter green shoulders, darker green hands and feet, a yellow eye and a brown loincloth, holding a \
+lighter green shoulders and belly, darker green hands and feet, yellow eyes, two small tusks and a brown loincloth, holding a \
 wooden bow. Give it a 2-frame walking animation with the bow held low at its side, a pose with the \
 bow raised and a pose with the bow drawn and an arrow nocked, with the same dark outline as the \
 other monsters. The arrow is its own small, thin sprite: a brown shaft with a grey arrowhead and \
@@ -123,38 +123,39 @@ pale fletching, drawn pointing right with no outline.\
 
 WOLF_PLAN = """\
 Plan:
-- Canvas 20x14 for every grid. Running, the wolf fills about 17x11 (rows 1-11) and its feet end \
-on row 11, so ANCHOR is (10, 12): centred under the body, one row below the feet.
-- Palette: g base grey fur, d darker grey for the ears, tail, belly and legs, l lighter grey stripe \
-along the back, e yellow eye, t white teeth.
-- `_WOLF_TOP` (rows 0-8: ears, head with the eye, back stripe, body, tail held out behind) is \
-shared by both running frames, which differ only in the legs below it.
+- Canvas 30x21 for every grid. Running, the wolf fills about 27x16 (rows 2-17) and its feet end \
+on row 17, so ANCHOR is (15, 18): centred under the body, one row below the feet.
+- Palette: g base grey fur, d darker grey for the ears, tail, haunch, belly and legs, l lighter grey \
+for the tail tip, the stripe along the back and the chest, e yellow eye, t white teeth, n black nose.
+- `_WOLF_TOP` (rows 0-13: ears, head with the eye and nose, back stripe, body with a shaded haunch \
+and a light chest, tail held out behind) is shared by both running frames, which differ only in the \
+legs below it.
 - wolf_run, 2 frames: legs spread wide front and back, then gathered under the body.
-- wolf_crouch, 1 frame: head and body drop two rows, the tail sags, the legs fold into one short row.
+- wolf_crouch, 1 frame: head and body drop three rows and the legs fold into one short row.
 - wolf_bite, 1 frame: head pushed to the right edge with the jaws apart, two teeth on each jaw, \
 front legs reaching forward and back legs pushing off.
-- wolf_bite_arc, 1 frame: an attack effect, so its own 7x25 grid and palette off the body canvas: \
-w white arc about two pixels thick, bulging right to the grid's edge at the middle rows, and p pale \
-blue-grey for the three rows at each tip; no outline.\
+- wolf_bite_arc, 1 frame: an attack effect, so its own 10x37 grid and palette off the body canvas: \
+w white arc three pixels thick, bulging right to the grid's edge at the middle rows, and p pale \
+blue-grey for the four rows at each tip; no outline.\
 """
 
 TROLL_PLAN = """\
 Plan:
-- Canvas 24x24 for every grid. The troll fills about 18x19 (rows 2-20) and its feet end on row 20, \
-so ANCHOR is (12, 21).
-- Palette: g base green skin, d dark green for the mouth, hands and feet, l light green across the \
-shoulders and a glint on the head, e yellow eye, c brown loincloth (also the nocked arrow's shaft), \
-b bow wood, s bow string, a arrowhead.
-- Parts stacked per pose: `_TROLL_HEAD` (rows 0-7), then `_TROLL_BODY` (arms down) or \
+- Canvas 36x36 for every grid. The troll fills about 27x28 (rows 3-30) and its feet end on row 30, \
+so ANCHOR is (18, 31).
+- Palette: g base green skin, d dark green for the brow, mouth, chest, arm shading, hands and feet, \
+l light green across the shoulders and belly and a glint on the head, e yellow eyes, c brown \
+loincloth (also the nocked arrow's shaft), b bow wood, s bow string, a arrowhead, t pale tusks.
+- Parts stacked per pose: `_TROLL_HEAD` (rows 0-12), then `_TROLL_BODY` (arms down) or \
 `_TROLL_ARMS_UP` (right arm raised to the bow), then `_TROLL_LEGS_A` (legs apart) or \
 `_TROLL_LEGS_B` (legs together). The bow moves between poses, so it is its own piece laid over the \
-body with `overlay`: `_BOW` (2x10, upright with a straight string) or `_BOW_DRAWN` (7x10, string \
+body with `overlay`: `_BOW` (3x15, upright with a straight string) or `_BOW_DRAWN` (10x15, string \
 pulled back into a V with the arrow nocked across it).
-- troll_walk, 2 frames: arms down, `_BOW` low at the right side (at (20, 10)), legs apart then \
+- troll_walk, 2 frames: arms down, `_BOW` low at the right side (at (29, 14)), legs apart then \
 together.
-- troll_raised, 1 frame: right arm up, `_BOW` raised to the right edge (at (21, 4)).
-- troll_drawn, 1 frame: as raised, with `_BOW_DRAWN` at (17, 4) so the arrow crosses row 8.
-- arrow: its own 9x3 grid pointing right: pale fletching f at the tail, brown shaft b, grey head h; \
+- troll_raised, 1 frame: right arm up, `_BOW` raised to the right edge (at (32, 8)).
+- troll_drawn, 1 frame: as raised, with `_BOW_DRAWN` at (25, 8) so the arrow crosses row 15.
+- arrow: its own 14x5 grid pointing right: pale fletching f at the tail, brown shaft b, grey head h; \
 no outline at this size, and a light brown PUFF_COLOR.\
 """
 

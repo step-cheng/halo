@@ -18,9 +18,11 @@ ARROW_PALETTE: dict[str, RGBA] = {
     "f": (214, 208, 196, 255),
 }
 ARROW: Grid = (  # pointing right
-    "f......h.",
-    "fbbbbbbhh",
-    "f......h.",
+    "f..........h..",
+    "ff.........hh.",
+    "fbbbbbbbbbbhhh",
+    "ff.........hh.",
+    "f..........h..",
 )
 
 
@@ -29,7 +31,7 @@ class ArrowView(ProjectileView):
     PUFF_COLOR = (180, 150, 110)
 
     def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
-        """Rotated to the flight direction; ``p.pos`` is the head, 3.5 px ahead of the centre."""
+        """Rotated to the flight direction; ``p.pos`` is the head, 5.5 px ahead of the centre."""
         d = p.vel.normalized()
         sprite = self.frames["arrow"][0].normal
-        canvas.blit_rotated(sprite, p.pos - d * 3.5, math.atan2(d.y, d.x), buckets=32)
+        canvas.blit_rotated(sprite, p.pos - d * 5.5, math.atan2(d.y, d.x), buckets=32)

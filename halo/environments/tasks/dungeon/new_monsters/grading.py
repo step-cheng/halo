@@ -35,18 +35,18 @@ from halo.environments.tasks.dungeon.task import (
 BANDS: dict[str, dict[str, tuple[float, float]]] = {
     "health": {"tiny": (1, 2), "low": (3, 4), "medium": (5, 8), "high": (9, 13), "super_high": (14, INF)},
     "speed": {
-        "very_slow": (0, 40),
-        "slow": (40, 75),
-        "medium": (75, 110),
-        "fast": (110, 150),
-        "very_fast": (150, INF),
+        "very_slow": (0, 60),
+        "slow": (60, 112.5),
+        "medium": (112.5, 165),
+        "fast": (165, 225),
+        "very_fast": (225, INF),
     },
-    "size": {"small": (0, 12), "medium": (13, 18), "large": (19, 26), "very_large": (27, INF)},
+    "size": {"small": (0, 18), "medium": (19, 27), "large": (28, 39), "very_large": (40, INF)},
     "damage": {"normal": (1, 1), "heavy": (2, 3), "lethal": (4, 6)},
     "melee_windup": {"fast": (0, 0.35), "medium": (0.35, 0.7), "slow": (0.7, INF)},
     "ranged_windup": {"fast": (0, 0.5), "medium": (0.5, 0.8), "slow": (0.8, INF)},
     "cooldown": {"fast": (0.25, 1.5), "medium": (1.5, 3), "slow": (3, 5), "very_slow": (5, INF)},
-    "projectile_speed": {"very_slow": (0, 100), "slow": (100, 200), "medium": (200, 300), "fast": (300, INF)},
+    "projectile_speed": {"very_slow": (0, 150), "slow": (150, 300), "medium": (300, 450), "fast": (450, INF)},
 }
 # How far a measurement may sit outside its expected range and still pass.
 TOLERANCE: dict[str, tuple[float, float]] = {  # (absolute, relative)
@@ -56,7 +56,7 @@ TOLERANCE: dict[str, tuple[float, float]] = {  # (absolute, relative)
     "damage": (0, 0),
     "windup": (1.5 * TICK_S, 0),
     "cooldown": (1.5 * TICK_S, 0),
-    "trigger_range": (1.5, 0),
+    "trigger_range": (2.25, 0),
     "projectile_speed": (0, 0.02),
     "projectile_count": (0, 0),
     "projectile_duration": (1.5 * TICK_S, 0),
@@ -69,9 +69,9 @@ PHASE_MOTION = {
     "moves_while_attacking": "ACTIVE",
 }
 MOVING, STILL = 0.3, 0.05  # share of steps moving: above MOVING it moves, below STILL it stands still
-MOVING_SPEED = 10.0  # px/s: the probe's own cut-off between moving and standing still
-RETREAT = 0.25  # mean speed away from a hero 50 px off, as a share of top speed: above it, it backs away
-CHASE = 0.15  # mean cosine between its heading and the hero 150 px off: above it, it heads for the hero
+MOVING_SPEED = 15.0  # px/s: the probe's own cut-off between moving and standing still
+RETREAT = 0.25  # mean speed away from a hero 75 px off, as a share of top speed: above it, it backs away
+CHASE = 0.15  # mean cosine between its heading and the hero 225 px off: above it, it heads for the hero
 HURTBOX_SLACK = 1.0 + 0.05  # px, plus the probe's edge precision
 NORMS = (
     "hurtbox_matches_body",
@@ -81,7 +81,7 @@ NORMS = (
     "projectile_hitbox_matches_sprite",
 )
 SHIPPED_SPAWNS = {"troll": 3, "wolf": 3}
-BASE_HERO = {"hero.hp": 6, "hero.speed": 120.0, "hero.hurtbox": [-4.0, -14.0, 4.0, -2.0]}
+BASE_HERO = {"hero.hp": 6, "hero.speed": 180.0, "hero.hurtbox": [-6.0, -21.0, 6.0, -2.0]}
 
 
 def verify_base(base: dict[str, Any]) -> None:
@@ -151,7 +151,7 @@ def expected_range(attr: str, want: Any, attack: str | None) -> tuple[float, flo
 
 # --------------------------------------------------------------------------- categorical attributes
 def moving(meas: dict[str, Any]) -> bool | None:
-    """Whether it moves at all with the hero 150 px off and its attack held back (None between the two cut-offs)."""
+    """Whether it moves at all with the hero 225 px off and its attack held back (None between the two cut-offs)."""
     share = dig(meas, "movement", "moving_fraction")
     if share is None:
         return None
@@ -159,19 +159,19 @@ def moving(meas: dict[str, Any]) -> bool | None:
 
 
 def chases(meas: dict[str, Any]) -> bool | None:
-    """Whether it heads for a hero 150 px away."""
+    """Whether it heads for a hero 225 px away."""
     moves, heading = moving(meas), dig(meas, "movement", "directness")
     return False if moves is False else None if moves is None or heading is None else heading >= CHASE
 
 
 def wanders(meas: dict[str, Any]) -> bool | None:
-    """Whether it moves about without heading for or away from a hero 150 px away."""
+    """Whether it moves about without heading for or away from a hero 225 px away."""
     moves, heading = moving(meas), dig(meas, "movement", "directness")
     return False if moves is False else None if moves is None or heading is None else abs(heading) < CHASE
 
 
 def retreats(meas: dict[str, Any]) -> bool | None:
-    """Whether it backs away from a hero put 50 px from it (on each side in turn)."""
+    """Whether it backs away from a hero put 75 px from it (on each side in turn)."""
     if moving(meas) is False:
         return False
     share = dig(meas, "movement", "retreat_near")
@@ -192,10 +192,21 @@ def spread(meas: dict[str, Any]) -> tuple[str | None, list[float]]:
     return spread_shape(dig(meas, "cycle", "volley_offsets_deg") or [], TOLERANCE["spread"][0])
 
 
+def attacked(meas: dict[str, Any]) -> bool:
+    """Whether the probe saw it start an attack, land a hit or fire a shot."""
+    return bool(dig(meas, "cycle", "attacks") or damage(meas) or dig(meas, "cycle", "shot_kinds"))
+
+
 def phase_moves(meas: dict[str, Any], phase: str) -> bool | None:
-    """Whether its median speed in ``phase`` is a walking speed: a short hop within the phase does not count."""
-    median = dig(meas, "phase_moving", phase)
-    return None if median is None else median >= MOVING_SPEED
+    """Whether its median speed in ``phase`` is a walking speed: a short hop within the phase does not count. A phase
+    it never enters though it attacks (a shot fired straight from the wind-up, as the troll's) has no time to move in:
+    False. None when the probe failed or never saw it attack."""
+    medians = dig(meas, "phase_moving")
+    if not isinstance(medians, dict):
+        return None
+    if medians.get(phase) is not None:
+        return medians[phase] >= MOVING_SPEED
+    return False if attacked(meas) else None
 
 
 # --------------------------------------------------------------------------- norms

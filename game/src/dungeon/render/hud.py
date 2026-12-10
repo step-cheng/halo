@@ -27,16 +27,16 @@ def draw_hud(
     """HP pips, magazine, roll readiness, monster count, reload bar and the red hurt flash."""
     hero = state.hero
     for i in range(math.ceil(cfg.hero.hp)):  # health may be fractional
-        r = pygame.Rect(6 + i * 9, 5, 7, 7)
+        r = pygame.Rect(9 + i * 14, 8, 10, 10)
         pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
         pygame.draw.rect(s, HP_PIP if i < hero.hp else HUD_DIM, r)
     for i in range(cfg.gun.magazine):
-        r = pygame.Rect(6 + i * 5, 16, 3, 6)
+        r = pygame.Rect(9 + i * 7, 24, 4, 9)
         pygame.draw.rect(s, AMMO_PIP if i < hero.gun.ammo else HUD_DIM, r)
     ammo = font.render(f"{hero.gun.ammo}/{cfg.gun.magazine}", False, HUD_TEXT)
-    s.blit(ammo, (8 + cfg.gun.magazine * 5, 15))
+    s.blit(ammo, (12 + cfg.gun.magazine * 7, 23))
     # dodge-roll readiness bar
-    bar = pygame.Rect(6, 26, 28, 3)
+    bar = pygame.Rect(9, 39, 42, 4)
     pygame.draw.rect(s, HUD_DIM, bar)
     ready = 0.0 if hero.roll.active else 1.0 - hero.roll.cooldown / cfg.roll.cooldown
     pygame.draw.rect(
@@ -44,11 +44,11 @@ def draw_hud(
     )
 
     label = font.render(f"Monsters: {len(state.monsters)}", False, HUD_TEXT)
-    s.blit(label, (s.get_width() - label.get_width() - 6, 5))
+    s.blit(label, (s.get_width() - label.get_width() - 9, 8))
 
     if hero.gun.reloading:
         progress = 1.0 - hero.gun.reload_timer / cfg.gun.reload_time
-        r = pygame.Rect(round(hero.pos.x) - 8, round(hero.pos.y) - 22, 16, 3)
+        r = pygame.Rect(round(hero.pos.x) - 12, round(hero.pos.y) - 33, 24, 4)
         pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
         pygame.draw.rect(s, HUD_DIM, r)
         pygame.draw.rect(
@@ -58,12 +58,12 @@ def draw_hud(
     if effects.hurt_flash > 0.0:
         alpha = round(160 * effects.hurt_flash / cfg.feel.hurt_flash_time)
         edge = pygame.Surface(s.get_size(), pygame.SRCALPHA)
-        w = s.get_width()
-        for k in range(6):
+        w, h = s.get_size()
+        for k in range(9):
             pygame.draw.rect(
                 edge,
-                (*TELEGRAPH_RED[:3], max(0, alpha - k * 25)),
-                (k, k, w - 2 * k, w - 2 * k),
+                (*TELEGRAPH_RED[:3], max(0, alpha - k * 17)),
+                (k, k, w - 2 * k, h - 2 * k),
                 1,
             )
         s.blit(edge, (0, 0))
@@ -88,11 +88,11 @@ def draw_overlay(
     shade.fill((0, 0, 0, 150))
     s.blit(shade, (0, 0))
     cx = s.get_width() // 2
-    y = s.get_height() // 2 - 20 - 7 * len(lines)
+    y = s.get_height() // 2 - 30 - 10 * len(lines)
     text = big_font.render(title, False, (240, 232, 210))
     s.blit(text, (cx - text.get_width() // 2, y))
-    y += text.get_height() + 8
+    y += text.get_height() + 12
     for line in lines:
         t = font.render(line, False, HUD_TEXT)
         s.blit(t, (cx - t.get_width() // 2, y))
-        y += t.get_height() + 3
+        y += t.get_height() + 4

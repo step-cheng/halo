@@ -48,7 +48,7 @@ def check_invariants(state: GameState) -> None:
         assert m.attack_timer >= 0.0 and m.attack_cooldown >= 0.0
         assert 0.0 <= m.knockback_timer <= CFG.hit_reaction.knockback_time
         assert math.isclose(m.facing.length(), 1.0, abs_tol=1e-6)
-        assert m.vel.length() <= max(mcfg.speed, 240.0) + 1e-6
+        assert m.vel.length() <= max(mcfg.speed, 360.0) + 1e-6
 
     ids = [hero.id] + [m.id for m in state.monsters] + [p.id for p in state.projectiles]
     assert len(ids) == len(set(ids)), "duplicate entity id"

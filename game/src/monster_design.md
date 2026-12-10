@@ -3,7 +3,7 @@
 What a monster in this game is made of, the two monsters the game ships with, and how a designer's qualitative description of how an attribute converts into numbers. 
 These attributes apply to existing monsters and requested new monsters alike.
 
-All distances are logical pixels (the starting room is 320 x 320, walls included), speeds are pixels per second and times
+All distances are logical pixels (the starting room is 480 wide and 320 tall, walls included), speeds are pixels per second and times
 are seconds. The simulation runs at 60 steps per second.
 
 ## Naming
@@ -18,8 +18,8 @@ Naming conventions for monsters in the codebase:
 | Attribute | Scale |
 |---|---|
 | Health | tiny 1-2, low 3-4, medium 5-8, high 9-13, super high 14 or more |
-| Move speed | very slow under 40, slow 40-75, medium 75-110, fast 110-150, very fast over 150 (the hero moves at 120) |
-| Size: the longer side of the painted sprite | small up to 12, medium 13-18, large 19-26, very large 27 or more (the hero is 14). Monsters come in many shapes, so size is judged loosely. |
+| Move speed | very slow under 60, slow 60-112.5, medium 112.5-165, fast 165-225, very fast over 225 (the hero moves at 180) |
+| Size: the longer side of the painted sprite | small up to 18, medium 19-27, large 28-39, very large 40 or more (the hero is 21). Monsters come in many shapes, so size is judged loosely. |
 
 **Hurtbox.** The area the monster can take damage stays within +/- 1 pixels of its painted edge on every side. The
 painted edge is the sprite's coloured pixels, not the dark outline drawn around them. The hurtbox is measured
@@ -57,7 +57,7 @@ of a bite, the arc of a swipe) and is live only during the active phase.
 
 | Attribute | Scale |
 |---|---|
-| Projectile speed | very slow under 100, slow 100-200, medium 200-300, fast 300 or more (the hero's bullets fly at 600) |
+| Projectile speed | very slow under 150, slow 150-300, medium 300-450, fast 450 or more (the hero's bullets fly at 900) |
 | Projectile count | how many projectiles one attack releases |
 | Projectile spread | the angle between projectiles of one attack: aimed straight at the hero, a fan around the aim, or a ring all around the monster |
 | Projectile duration | how long a projectile flies before it disappears if it hits nothing |
@@ -94,13 +94,13 @@ The game ships with 3 wolves and 3 trolls in the starting room.
 | Attribute | Value | In words |
 |---|---|---|
 | Health | 4 | low |
-| Move speed | 95 | medium |
-| Size | 17 wide, 11 tall | medium |
-| Hurtbox | 16 wide, 10 tall | the body |
+| Move speed | 142.5 | medium |
+| Size | 27 wide, 16 tall | medium |
+| Hurtbox | 27 wide, 15 tall | the body |
 | Damage | 1 per bite | normal |
-| Trigger range | 26 | must be almost touching the hero |
+| Trigger range | 39 | must be almost touching the hero |
 | Wind-up | 0.35 s standing still, crouched; it stops turning for the last 0.15 s | medium (melee) |
-| Attack | lunges 24 px forward in 0.1 s and bites a 10 x 8 area just in front of its mouth | |
+| Attack | lunges 36 px forward in 0.1 s and bites a 15 x 12 area just in front of its mouth | |
 | Recover | 0.5 s standing still after the lunge | |
 | Cooldown | 1.2 s, the same every time | fast |
 
@@ -115,18 +115,18 @@ and a bite pose for the lunge.
 | Attribute | Value | In words |
 |---|---|---|
 | Health | 8 | medium |
-| Move speed | 55 | slow |
-| Size | 18 wide, 19 tall | large |
-| Hurtbox | 18 wide, 20 tall | the body |
+| Move speed | 82.5 | slow |
+| Size | 27 wide, 28 tall | large |
+| Hurtbox | 27 wide, 27 tall | the body |
 | Damage | 1 per arrow | normal |
-| Trigger | the hero within 260 px and in sight | long range |
+| Trigger | the hero within 390 px and in sight | long range |
 | Wind-up | 0.7 s standing still, drawing its bow; aim locks for the last 0.15 s | medium (ranged) |
-| Attack | 1 arrow aimed at the hero, 220 px/s, radius 2, gone after 3 s or at a wall or pillar | medium speed |
+| Attack | 1 arrow aimed at the hero, 330 px/s, radius 3, gone after 3 s or at a wall or pillar | medium speed |
 | Recover | none: it moves again as soon as it fires | |
 | Cooldown | random between 1.8 and 2.5 s after each shot (0.5-2.5 s before its first) | medium |
 
-**Movement:** it keeps its distance. When the hero is closer than 120 px it mostly backs away; between 120 and
-220 px it wanders, strafes or holds still; farther than 220 px it wanders, holds still or drifts closer.
+**Movement:** it keeps its distance. When the hero is closer than 180 px it mostly backs away; between 180 and
+330 px it wanders, strafes or holds still; farther than 330 px it wanders, holds still or drifts closer.
 
 **Look:** a large green troll with a bow: a walking animation, a bow-raised pose for the first half of the wind-up
-and a bow-drawn pose for the second half. Its arrow is a thin 9 x 3 shaft.
+and a bow-drawn pose for the second half. Its arrow is a thin 14 x 5 shaft.

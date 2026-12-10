@@ -28,32 +28,32 @@ from halo.environments.tasks.dungeon.task import (
 DT = 1 / 60
 # The base game's monsters, quoted by the prompts ("it is 0.35 seconds now") and used by the references.
 BASE = {
-    "wolf.speed": 95.0,
-    "troll.speed": 55.0,
-    "wolf.hurt": (16, 10),
-    "troll.hurt": (18, 20),
+    "wolf.speed": 142.5,
+    "troll.speed": 82.5,
+    "wolf.hurt": (27, 15),
+    "troll.hurt": (27, 27),
     "wolf.windup": 0.35,
     "wolf.recover": 0.5,
     "wolf.cooldown": 1.2,
     "troll.draw_time": 0.7,
     "troll.cooldown": (1.8, 2.5),
-    "wolf.bite": (10, 8),
-    "wolf.bite_reach": 10.0,
-    "troll.arrow_speed": 220.0,
-    "troll.arrow_radius": 2.0,
-    "troll.close": 120.0,
-    "troll.far": 220.0,
+    "wolf.bite": (15, 12),
+    "wolf.bite_reach": 15.0,
+    "troll.arrow_speed": 330.0,
+    "troll.arrow_radius": 3.0,
+    "troll.close": 180.0,
+    "troll.far": 330.0,
 }
 # What the probe measures on the base game; ``verify_base`` raises if the game moved from it.
 BASE_MEASURED = {
     "wolf.hp": 4,
     "troll.hp": 8,
-    "wolf.speed": 95.0,
-    "troll.speed": 55.0,
-    "wolf.hurtbox": [-8.0, -10.0, 8.0, 0.0],
-    "troll.hurtbox": [-9.0, -20.0, 9.0, 0.0],
-    "wolf.bite_reach": 43.0,
-    "wolf.bite_span": [-7.0, 13.0],
+    "wolf.speed": 142.5,
+    "troll.speed": 82.5,
+    "wolf.hurtbox": [-13.5, -15.0, 13.5, 0.0],
+    "troll.hurtbox": [-13.5, -27.0, 13.5, 0.0],
+    "wolf.bite_reach": 64.5,
+    "wolf.bite_span": [-11.5, 19.5],
     "wolf.windup_ticks": 21,
     "wolf.lunge_ticks": 6,
     "wolf.recover_ticks": 30,
@@ -64,21 +64,21 @@ BASE_MEASURED = {
     "troll.volley_offsets_deg": [0.0],
     "troll.burst_gap_ticks": [],
     "troll.cooldown_s": [1.83, 2.5],
-    "troll.arrow_speed": 220.0,
-    "troll.arrow_radius": 2.0,
+    "troll.arrow_speed": 330.0,
+    "troll.arrow_radius": 3.0,
     "troll.arrow_damage": 1,
-    "wolf.pause_fraction": 0.1013,
-    "wolf.directness": 0.5308,
-    "troll.mean_distance": 177.12,
+    "wolf.pause_fraction": 0.1139,
+    "wolf.directness": 0.5489,
+    "troll.mean_distance": 205.27,
     "troll.backoff_by_distance": [0.5917, 0.5875, 0.0484],
 }
 # Movement statistics of each behaviour change, measured on its reference solution.
 CALIBRATED: dict[str, dict[str, Any]] = {
-    "wolf_no_pause": {"wolf.pause_fraction": 0.0422, "wolf.directness": 0.5305},
-    "wolf_direct": {"wolf.pause_fraction": 0.0011, "wolf.directness": 0.9027},
-    "troll_range-40": {"troll.mean_distance": 180.83, "troll.backoff_by_distance": [0.5917, 0.0505, 0.0484]},
-    "troll_range+40": {"troll.mean_distance": 186.08, "troll.backoff_by_distance": [0.5917, 0.5875, 0.5849]},
-    "troll_no_retreat": {"troll.mean_distance": 176.1, "troll.backoff_by_distance": [0.0781, 0.075, 0.0484]},
+    "wolf_no_pause": {"wolf.pause_fraction": 0.045, "wolf.directness": 0.559},
+    "wolf_direct": {"wolf.pause_fraction": 0.0011, "wolf.directness": 0.8903},
+    "troll_range-60": {"troll.mean_distance": 184.35, "troll.backoff_by_distance": [0.5917, 0.0505, 0.0484]},
+    "troll_range+60": {"troll.mean_distance": 240.22, "troll.backoff_by_distance": [0.5917, 0.5875, 0.5849]},
+    "troll_no_retreat": {"troll.mean_distance": 203.21, "troll.backoff_by_distance": [0.0781, 0.075, 0.0484]},
 }
 RELATIVE = {0.5: "half as long", 0.75: "25% shorter", 1.5: "50% longer", 2.0: "twice as long"}
 WOLF_TIMING_TEST = "tests/test_wolf.py::test_state_timings"
@@ -179,21 +179,21 @@ class BiteSize(MonsterFamily):
         Template(
             "size",
             lambda p: (
-                f"Change the size of the wolf's bite hitbox to {p['width']}x{p['height']} pixels (it is 10x8 now). "
+                f"Change the size of the wolf's bite hitbox to {p['width']}x{p['height']} pixels (it is {BASE['wolf.bite'][0]}x{BASE['wolf.bite'][1]} now). "
                 "Its centre stays where it is." + KEEP
             ),
         ),
         Template(
             "area",
             lambda p: (
-                f"Wolf bites should hit a {p['width']} by {p['height']} pixel area instead of 10 by 8, centred on the "
+                f"Wolf bites should hit a {p['width']} by {p['height']} pixel area instead of {BASE['wolf.bite'][0]} by {BASE['wolf.bite'][1]}, centred on the "
                 "same point in front of the wolf's mouth." + KEEP
             ),
         ),
     )
 
     def sample(self, rng):
-        w, h = rng.choice(((14, 10), (12, 12), (8, 6), (16, 8), (6, 6)))
+        w, h = rng.choice(((21, 15), (18, 18), (12, 9), (24, 12), (9, 9)))
         return {"width": w, "height": h}
 
     def checks(self, p, m, base):
@@ -223,15 +223,16 @@ class BiteReach(MonsterFamily):
         Template(
             "reach",
             lambda p: (
-                f"Wolf bites should reach {'farther' if p['reach'] > 10 else 'less far'}: put the centre of the bite "
-                f"hitbox {num(p['reach'])} pixels in front of the wolf's mouth instead of 10. The bite's size stays "
+                f"Wolf bites should reach {'farther' if p['reach'] > BASE['wolf.bite_reach'] else 'less far'}: put the centre of the bite "
+                f"hitbox {num(p['reach'])} pixels in front of the wolf's mouth instead of {num(BASE['wolf.bite_reach'])}. "
+                "The bite's size stays "
                 "the same." + KEEP
             ),
         ),
     )
 
     def sample(self, rng):
-        return {"reach": rng.choice((6.0, 14.0, 16.0, 18.0))}
+        return {"reach": rng.choice((9.0, 21.0, 24.0, 27.0))}
 
     def checks(self, p, m, base):
         want = base["wolf.bite_reach"] + p["reach"] - BASE["wolf.bite_reach"]
@@ -253,14 +254,14 @@ class ArrowRadius(MonsterFamily):
         Template(
             "radius",
             lambda p: (
-                f"Make troll arrows {'harder' if p['radius'] > 2 else 'easier'} to dodge by changing their hitbox: "
-                f"a circle of radius {num(p['radius'])} pixels instead of 2." + KEEP
+                f"Make troll arrows {'harder' if p['radius'] > BASE['troll.arrow_radius'] else 'easier'} to dodge by changing their hitbox: "
+                f"a circle of radius {num(p['radius'])} pixels instead of {num(BASE['troll.arrow_radius'])}." + KEEP
             ),
         ),
     )
 
     def sample(self, rng):
-        return {"radius": rng.choice((1.0, 3.0, 4.0))}
+        return {"radius": rng.choice((1.5, 4.5, 6.0))}
 
     def checks(self, p, m, base):
         return [expect("troll.arrow_radius", m, p["radius"], "arrow hit radius")]
@@ -545,15 +546,16 @@ class TrollRange(Behaviour):
             "bands",
             lambda p: (
                 f"Trolls should keep {'farther from' if p['shift'] > 0 else 'closer to'} the hero. Today a troll backs "
-                "away when the hero is closer than 120 pixels, is comfortable between 120 and 220 pixels, and drifts "
-                f"in from farther than 220. Move those distances to {num(120 + p['shift'])} and "
-                f"{num(220 + p['shift'])} pixels; how it behaves in each range stays the same." + KEEP
+                f"away when the hero is closer than {num(BASE['troll.close'])} pixels, is comfortable between "
+                f"{num(BASE['troll.close'])} and {num(BASE['troll.far'])} pixels, and drifts in from farther than "
+                f"{num(BASE['troll.far'])}. Move those distances to {num(BASE['troll.close'] + p['shift'])} and "
+                f"{num(BASE['troll.far'] + p['shift'])} pixels; how it behaves in each range stays the same." + KEEP
             ),
         ),
     )
 
     def sample(self, rng):
-        return {"shift": rng.choice((-40.0, 40.0))}
+        return {"shift": rng.choice((-60.0, 60.0))}
 
     def calibrated(self, p):
         return CALIBRATED[f"{self.name}{p['shift']:+g}"]
@@ -677,13 +679,15 @@ class ArrowSpeed(MonsterFamily):
     templates = (
         Template(
             "absolute",
-            lambda p: f"Troll arrows should fly at {num(p['speed'])} pixels per second instead of 220." + KEEP,
+            lambda p: f"Troll arrows should fly at {num(p['speed'])} pixels per second instead of {num(BASE['troll.arrow_speed'])}."
+            + KEEP,
         ),
         Template(
             "relative",
             lambda p: (
                 f"Make troll arrows fly {round(abs(p['factor'] - 1) * 100)}% "
-                f"{'faster' if p['factor'] > 1 else 'slower'} than they do now (220 pixels per second)." + KEEP
+                f"{'faster' if p['factor'] > 1 else 'slower'} than they do now ({num(BASE['troll.arrow_speed'])} pixels per second)."
+                + KEEP
             ),
         ),
     )

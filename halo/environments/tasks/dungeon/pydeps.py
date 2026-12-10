@@ -1,0 +1,73 @@
+"""pygame-ce for the dungeon game's tests, unpacked from the wheels in ``game/vendor/`` into a user-site tree in the
+temp folder: no pip, no network. The sandbox hands its programs ``PYTHONUSERBASE`` pointing there; the manylinux
+wheels carry their own SDL, so unpacking is the whole install."""
+
+import hashlib
+import logging
+import os
+import platform
+import shutil
+import sys
+import sysconfig
+import tempfile
+import zipfile
+
+from halo.environments.tasks.dungeon.workspace import GAME_PATH, REPO_ROOT
+
+logger = logging.getLogger(__name__)
+
+VENDOR = REPO_ROOT / GAME_PATH / "vendor"
+# (interpreter tag, machine) -> (wheel in VENDOR, its sha256 on PyPI)
+WHEELS = {
+    ("cp312", "x86_64"): (
+        "pygame_ce-2.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "e457343c1916c8e9655263d692150edee237b6041ec61758338294d6b3db9e85",
+    ),
+    ("cp312", "aarch64"): (
+        "pygame_ce-2.5.2-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+        "e97479753f303e481d210f44d2df48d81cb86da5b6becbfca520f674e345b30a",
+    ),
+}
+
+
+def site_packages(base: str) -> str:
+    """The folder Python adds to ``sys.path`` for ``PYTHONUSERBASE=base``."""
+    return sysconfig.get_path("purelib", f"{os.name}_user", vars={"userbase": base})
+
+
+def _ready(base: str) -> bool:
+    return os.path.isfile(os.path.join(site_packages(base), "pygame", "__init__.py"))
+
+
+def ensure_pydeps() -> str | None:
+    """The user base holding pygame-ce for this interpreter, unpacked on first use; None, with a warning, where no
+    vendored wheel fits (the tests then run without pygame, as before)."""
+    key = (f"cp{sys.version_info.major}{sys.version_info.minor}", platform.machine())
+    if key not in WHEELS:
+        logger.warning("no vendored pygame-ce wheel for %s on %s: the game's pygame tests will not run", *key)
+        return None
+    name, sha256 = WHEELS[key]
+    base = os.path.join(tempfile.gettempdir(), f"dungeon-pydeps-{sha256[:12]}")
+    if _ready(base):
+        return base
+    wheel = VENDOR / name
+    if not wheel.is_file():
+        raise FileNotFoundError(f"{wheel} is missing: the checkout must hold the vendored pygame-ce wheels")
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    if digest != sha256:
+        raise ValueError(f"{wheel} has sha256 {digest}, expected {sha256}")
+    # Unpack beside the target and rename it into place: the rename is atomic, so parallel actors never see half a
+    # package, and one that loses the race uses the winner's copy.
+    staging = tempfile.mkdtemp(prefix=f"{os.path.basename(base)}-", dir=os.path.dirname(base))
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            archive.extractall(site_packages(staging))
+        try:
+            os.rename(staging, base)
+        except OSError:
+            if not _ready(base):
+                raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    logger.info("unpacked %s into %s", name, base)
+    return base

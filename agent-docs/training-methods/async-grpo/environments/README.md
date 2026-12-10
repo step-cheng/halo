@@ -22,6 +22,7 @@ An episode ends when the environment reports it done, or at `max_turns`.
 | `qa_search` | `NativeToolUseEnvironment` (factory) | `web_search` (+ `python` under `include_python_tools`) | 10 |
 | `exam_qa` | `ExamQAEnvironment` | none; `web_search` under `open_book` | 8 |
 | `swe` | `SweEnvironment` | `run_code`, `run_bash_command`, workspace file ops | 20 |
+| `dungeon_swe` | `DungeonSweEnvironment` ([Dungeon](tasks/dungeon.md)) | as `swe`, in a copy of the dungeon game | 20 |
 | `code_contests` | `CodeContestsEnvironment` | scratchpad test tool, `submit_solution` (+ [`notes`](tasks/code-contests/tools.md#notes) under `notes`) | 15 |
 | `codeforces` | `CodeContestsEnvironment` | same, graded by token comparison | 15 |
 | `mcp` | `NativeMCPClientEnvironment` | whatever the server advertises | 10 |
@@ -90,6 +91,7 @@ Reward and penalty knobs are magnitudes (≥ 0); a negative value raises. A bare
 - [Code Contests](tasks/code-contests/README.md) grades competitive programming on hidden tests.
 - [SWE](tasks/swe.md) gives an agent a persistent workspace.
 - [QA Benchmarks](tasks/qa-benchmarks.md) covers `qa_search` and `exam_qa`.
+- [Dungeon](tasks/dungeon.md) trains edits to a game, graded on what the edited game does.
 
 **Infrastructure and authoring**
 

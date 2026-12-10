@@ -55,6 +55,26 @@ _NOT_REFERENCES = {
     },
     # A page the release check plants in its scratch copy of the docs.
     "tests/cpu/config/test_release_version_in_sync.py": {"human-docs/planted.md"},
+    # The dungeon game's own tests, named relative to the game workspace (game/), not the repo root.
+    "halo/environments/tasks/dungeon/environment.py": {
+        "tests/test_asset_views.py",
+        "tests/test_pixels.py",
+        "tests/test_smoke.py",
+    },
+    "halo/environments/tasks/dungeon/grading.py": {"tests.test_gun", "tests/test_gun.py", "tests/test_smoke.py"},
+    "halo/environments/tasks/dungeon/monsters/grading.py": {
+        "tests/test_behaviours.py",
+        "tests/test_hurtboxes.py",
+        "tests/test_troll.py",
+        "tests/test_wolf.py",
+    },
+    "halo/environments/tasks/dungeon/new_weapons/grading.py": {"tests/test_collision.py"},
+    "halo/environments/tasks/dungeon/weapons/grading.py": {
+        "tests/test_collision.py",
+        "tests/test_evaluation.py",
+        "tests/test_gun.py",
+    },
+    "tests/cpu/environments/dungeon/test_new_weapons.py": {"tests/test_collision.py"},
 }
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)

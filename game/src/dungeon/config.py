@@ -96,11 +96,11 @@ class RoomConfig:
 
 @dataclass(frozen=True)
 class HeroConfig:
-    hp: int = 6
+    hp: float = 6.0
     speed: float = 120.0
     hurt_iframes: float = 0.75  # invincibility after taking damage
     body: BoxDef = BoxDef(10, 6, 0, -3)
-    hurt: BoxDef = BoxDef(6, 10, 0, -6)
+    hurt: BoxDef = BoxDef(8, 12, 0, -8)  # 1 px inside the standing sprite on every side
     hand_offset: tuple[float, float] = (0.0, -7.0)  # gun pivot relative to position
 
 
@@ -114,7 +114,7 @@ class GunConfig:
     magazine: int
     reload_time: float
     bullet_speed: float
-    bullet_damage: int
+    bullet_damage: float
     bullet_lifetime: float
     bullet_radius: float
     spread_deg: float  # +- random spread per shot
@@ -169,7 +169,7 @@ class WolfAttackConfig:
     lunge_distance: float = 24.0
     recover: float = 0.5
     cooldown: float = 1.2  # after recovering
-    damage: int = 1
+    damage: float = 1
     bite: BoxDef = BoxDef(10, 8)  # size of the bite hitbox
     bite_reach: float = 10.0  # bite centre distance in front of the mouth origin
     mouth_offset: tuple[float, float] = (0.0, -5.0)  # bite origin relative to position
@@ -181,7 +181,7 @@ class TrollAttackConfig:
     draw_time: float = 0.7
     aim_lock: float = 0.15  # aim locks for the final part of the draw
     arrow_speed: float = 220.0
-    arrow_damage: int = 1
+    arrow_damage: float = 1
     arrow_lifetime: float = 3.0
     arrow_radius: float = 2.0
     cooldown: tuple[float, float] = (1.8, 2.5)  # uniform random after firing
@@ -197,7 +197,7 @@ class MonsterConfig:
     """Everything that defines a monster type. ``kind`` selects its brain module."""
 
     kind: str
-    hp: int
+    hp: float
     speed: float
     body: BoxDef
     hurt: BoxDef

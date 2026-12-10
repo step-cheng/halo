@@ -170,65 +170,6 @@ tools/render_sprite.py  a sprite -> PNG, no pygame (`--list` to see them)
 order. No set or dict iteration affects the outcome. Rendering and bots use their own
 RNGs. `state_hash()` fingerprints the full state, including the RNG.
 
-## Adding a new monster (walkthrough)
-
-Example: a **bat** that zig-zags in and dives.
-
-1. **Config** (`config.py`): add an attack dataclass and a `MonsterConfig`, then
-   register it:
-   ```python
-   @dataclass(frozen=True)
-   class BatAttackConfig:
-       trigger_range: float = 40.0
-       windup: float = 0.3
-       dive_time: float = 0.2
-       dive_distance: float = 40.0
-       damage: int = 1
-       cooldown: float = 1.5
-
-
-   AttackConfig = WolfAttackConfig | TrollAttackConfig | BatAttackConfig
-
-   BAT = MonsterConfig(
-       kind="bat",
-       hp=2,
-       speed=110.0,
-       body=BoxDef(8, 4, 0, -2),
-       hurt=BoxDef(10, 8, 0, -6),
-       behaviour=BehaviourTable(
-           bands=(
-               DistanceBand(
-                   "any",
-                   0.0,
-                   float("inf"),
-                   (
-                       IntentOption(IntentKind.CHASE, 60, jitter_deg=60),
-                       IntentOption(IntentKind.STRAFE, 40),
-                   ),
-               ),
-           )
-       ),
-       attack=BatAttackConfig(),
-   )
-   # in GameConfig:
-   monsters = (WOLF, TROLL, BAT)
-   spawns = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bat", 2))
-   ```
-2. **Brain** (`sim/ai/bat.py`): a class with `on_spawn`, `think` and `after_move`.
-   `wolf.py` is the closest template. Use `update_intent` + `intent_velocity_dir` +
-   `steer` from `behaviours.py` for movement; set `attack_phase` to
-   `WINDUP`/`ACTIVE`/`RECOVER` (`WINDUP` gets the red telegraph automatically) and
-   emit `AttackTelegraphStarted`. For a melee hit, call `combat.melee_hit` in
-   `after_move`; for a projectile, append a `Projectile` like `troll._fire_arrow`.
-3. **Register** it in `sim/ai/registry.py`: `"bat": BatBrain()`.
-4. **Art**: copy `render/assets/wolf.py` to `render/assets/bat.py` (grids, palette,
-   `SPRITES`, `ANCHOR`, `frame()`) and register `"bat": BatView` in
-   `render/assets/registry.py`. Check it with `python tools/render_sprite.py bat_fly`.
-5. **Tests**: copy `tests/test_wolf.py` for state timings. The invariant tests,
-   `tests/test_asset_views.py` and `tools/eval.py` cover the new type automatically.
-
-Collision, combat, projectiles, spawning, events, the renderer and eval need no changes.
-
 ## Design decisions and deviations
 
 Places where the spec was ambiguous or contradictory, or where something had to change.

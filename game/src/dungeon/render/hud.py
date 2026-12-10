@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pygame
 
 from dungeon.config import GameConfig
@@ -24,7 +26,7 @@ def draw_hud(
 ) -> None:
     """HP pips, magazine, roll readiness, monster count, reload bar and the red hurt flash."""
     hero = state.hero
-    for i in range(cfg.hero.hp):
+    for i in range(math.ceil(cfg.hero.hp)):  # health may be fractional
         r = pygame.Rect(6 + i * 9, 5, 7, 7)
         pygame.draw.rect(s, (12, 12, 16), r.inflate(2, 2))
         pygame.draw.rect(s, HP_PIP if i < hero.hp else HUD_DIM, r)

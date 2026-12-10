@@ -1,0 +1,65 @@
+# Dungeon Environment
+
+`DungeonSweEnvironment` (`halo/environments/tasks/dungeon/environment.py`, registry name `dungeon_swe`) is the [SWE environment](swe.md) over a copy of the dungeon game in `game/`: the model edits the game with the `swe` tools, and the episode is graded on what the edited game does.
+
+- Each episode's workspace starts as `game/` at `game_ref`, read from git, so the checkout's `.git` must be present at run time.
+- Every command the model and the grader run is confined to the workspace by Landlock (`landlock_exec.py`) unless `sandbox_backend` says otherwise.
+- The game's tests and the grader need pygame-ce, which the image lacks: `pydeps.py` unpacks it from the wheels in `game/vendor/` into the temp folder.
+- The episode's diff is kept in the trajectory info as `dungeon_patch`, beside `dungeon_grade` and `dungeon_base_commit`.
+
+## Configuration
+
+```yaml
+environment_type: dungeon_swe
+max_turns: 40
+context_fields: [task]
+environment_kwargs:
+  task_reward: binary
+  hint: agents
+```
+
+| Knob | Default | Effect |
+|---|---|---|
+| `game_ref` | `HEAD` | The commit the workspace copies `game/` from; `worktree` copies it as it is on disk |
+| `task_reward` | `binary` | `binary`: 1 when every check passes and nothing else changed; `partial`: the grader's score in [0, 1] |
+| `hint` | `agents` | What is appended to the system prompt: `none`, `readme`, `agents` or `guide` |
+| `reasoning_history` | `last` | `all` sends every earlier turn's reasoning back (needs `carry_reasoning: true`) |
+| `sandbox_backend` | `landlock` | `local` runs unconfined; any other backend goes to Halo's [sandbox](../sandbox.md) |
+| `code_timeout` | `60.0` s | Wall-clock cap per tool call |
+| `grade_timeout` | `300.0` s | Wall-clock cap per grade |
+| `max_observation_chars` | `16384` | Tool output kept per turn |
+
+`max_turns` defaults to the class's own budget, 20 ([registry](../README.md#registry)).
+
+## Reward
+
+A row whose context carries a `task` (pass `context_fields: [task]`) is graded by the task grader, `halo/environments/tasks/dungeon/grading.py`:
+
+1. **Gate**, else 0: the grader's files are untouched, the game's original tests pass (minus the tests the task breaks by design), the game renders headless, and no name is undefined.
+2. **Checks**: each task area's `probe.py` runs inside the workspace and prints measurements; the task's family checks them.
+3. **Collateral**: every behaviour the task did not ask to change must measure as on the unchanged game.
+
+A row without a `task` passes when the episode changed the game and every original test passes.
+
+## Task areas
+
+Each area is a package under `halo/environments/tasks/dungeon/` with its own grader, `<area>/grading.py`, which registers the area and its task families:
+
+| Area | Families | Spec |
+|---|---|---|
+| `monsters` | changes to the shipped wolf and troll, sampled with reference solutions | sampled parameters |
+| `weapons` | changes to the hero's pistol, sampled with reference solutions | sampled parameters |
+| `new_monsters` | a new monster kind from a hand-written prompt | words of the scales in `game/src/monster_design.md`, numbers or ranges |
+| `new_weapons` | a new weapon in place of the pistol, from a hand-written prompt | words of the scales in `game/src/weapon_design.md`, numbers or ranges |
+
+`scripts/environments/dungeon/tasks_cli.py` generates task rows (`generate`), grades a patch (`grade`) and proves the reference solutions (`reference`).
+
+## Running
+
+- `scripts/environments/dungeon/eval_dungeon.py` evaluates a served model on prompt files or task rows (a wrapper over `scripts/environments/inference/eval_env.py`).
+- `scripts/environments/dungeon/dungeon_mcp.py` serves the same tools over MCP to `claude -p`.
+- `scripts/environments/dungeon/run_harness.sh` and the `eval_*.sbatch` jobs run either on a cluster; results go to `runs/`.
+
+## Tests
+
+`tests/cpu/environments/dungeon/` holds the family checks on hand-built measurements and the task format. `test_grading.py` grades reference solutions on real game workspaces and runs only when `TASKS_GAME_PYTHON` names an interpreter with pytest and pygame-ce.

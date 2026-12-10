@@ -2,7 +2,7 @@
 
 The game folder at a git ref is copied outside the repository (prompts/ and runs/ left out), the
 patch applied on top, and `python -m dungeon` started on that copy's own code. Running and grading
-agents is Halo's job (scripts/game_scripts/run_harness.sh); this is for looking at what they made.
+agents is Halo's job (scripts/environments/dungeon/run_harness.sh); this is for looking at what they made.
 
     python game/tools/sandbox.py try runs/<run>/<episode> [--keep] [-- --seed 42]  # play, clean up
     python game/tools/sandbox.py try                                  # the pristine game

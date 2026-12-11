@@ -2,8 +2,8 @@
 
 Reports success and grade score by area, success@k, turns, tool calls and their mix, tokens, reasoning length and,
 given prices, the bill. Writes analysis.txt, analysis.json and episodes.csv beside the input unless --no_write.
-    python scripts/environments/dungeon/analyze_eval.py eval/glimmer-30b-base/trajectories.jsonl
-    python scripts/environments/dungeon/analyze_eval.py runs/sft/x/trajectories.jsonl.partial --price_in 1.25 --price_out 4.25
+    python scripts/environments/dungeon/analyze_eval.py $RESULTS/evals/dungeon-eval/glimmer-30b-base/trajectories.jsonl
+    python scripts/environments/dungeon/analyze_eval.py $RESULTS/rollouts/spark/x/trajectories.jsonl.partial --price_in 1.25 --price_out 4.25
 """
 
 import argparse

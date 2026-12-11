@@ -1,7 +1,7 @@
 """Rejection-sample dungeon rollouts into SFT rows: keep the episodes the task grader solved, leave every trajectory.
 
-    python scripts/environments/dungeon/build_sft.py --run spark=runs/sft/spark-sft-v1-nebius \
-        --run glimmer=runs/sft/glimmer-rs-v1 --out data/sft/dungeon-rs-v1
+    python scripts/environments/dungeon/build_sft.py --run spark=$RESULTS/rollouts/spark/spark-sft-v1-nebius \
+        --run glimmer=$RESULTS/rollouts/glimmer/glimmer-rs-v1 --out $RESULTS/datasets/sft/dungeon-rs-v1
 
 Each run folder gets accepted.jsonl, one line per kept episode with its rollout details. The out folder gets
 <source>.jsonl per source and all.jsonl: messages in the OpenAI tool-use shape with each turn's reasoning_content,

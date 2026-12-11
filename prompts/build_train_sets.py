@@ -1,13 +1,13 @@
 """Train task rows and the Spark SFT prompt subset, from the cc_opus and cc_sonnet requests.
 
-    python prompts/build_train_sets.py                          # in the Halo image, from the repo root
-    python prompts/build_train_sets.py --extra new_monsters=3   # append 3 more monster prompts to the SFT set
+    python prompts/build_train_sets.py                           # in the Halo image, from the repo root
+    python prompts/build_train_sets.py --append new_monsters=10  # append 10 more monster prompts to the SFT set
 
 train.jsonl holds every request not in eval.jsonl (the Opus requests eval does not use, and all Sonnet requests).
 sft_spark_prompts.jsonl holds PER_AREA of them per area, picked greedily so each feature (attribute band, attack kind,
 movement style) appears about as often as in the area's pool, and at least once; Opus and Sonnet keep their pool share.
-Rows alternate monster and weapon, so any prefix of the file is balanced; --extra picks append after them, chosen by the
-same greedy against the larger set's targets, so the first rows never change.
+Rows alternate monster and weapon, so any prefix of the file is balanced. The SFT file is written only when absent:
+--append keeps every row already in it verbatim and adds picks by the same greedy, counting all rows already chosen.
 """
 
 from __future__ import annotations
@@ -49,9 +49,9 @@ def features(area: str, spec: dict) -> set[str]:
     return out
 
 
-def pick(area: str, pool: list[dict], k: int, rng: random.Random, extra: int = 0) -> tuple[list[dict], list[dict]]:
-    """Greedy: each step takes the request whose features are furthest below their proportional target; ``extra`` more
-    follow the first ``k`` under the targets of ``k + extra``, with no source quota."""
+def pick(area: str, pool: list[dict], k: int, rng: random.Random) -> list[dict]:
+    """Greedy: each step takes the request whose features are furthest below their proportional target, within each
+    source's pool share."""
     feats = {r["id"]: features(area, r["spec"]) for r in pool}
     freq = collections.Counter(f for fs in feats.values() for f in fs)
     target = {f: max(1.0, k * n / len(pool)) for f, n in freq.items()}
@@ -71,37 +71,54 @@ def pick(area: str, pool: list[dict], k: int, rng: random.Random, extra: int = 0
         chosen.append(best)
         left.remove(best)
         have.update(feats[best["id"]])
+    log_coverage(area, pool, chosen, f"quota {quota}")
+    return chosen
+
+
+def pick_more(area: str, pool: list[dict], taken: set[str], n: int, rng: random.Random) -> list[dict]:
+    """``n`` more by the same greedy, against the targets of the grown set and counting every request in ``taken``."""
+    feats = {r["id"]: features(area, r["spec"]) for r in pool}
+    freq = collections.Counter(f for fs in feats.values() for f in fs)
+    target = {f: max(1.0, (len(taken) + n) * c / len(pool)) for f, c in freq.items()}
+    have = collections.Counter(f for i in taken for f in feats[i])
+    left = [r for r in pool if r["id"] not in taken]
+    rng.shuffle(left)
+    if n > len(left):
+        raise ValueError(f"{area}: {n} more asked but only {len(left)} train requests are not in the SFT set")
     more: list[dict] = []
-    target = {f: max(1.0, (k + extra) * n / len(pool)) for f, n in freq.items()}
-    while len(more) < extra:
+    while len(more) < n:
         best = max(left, key=lambda r: sum(max(0.0, target[f] - have[f]) / target[f] for f in feats[r["id"]]))
         more.append(best)
         left.remove(best)
         have.update(feats[best["id"]])
+    log_coverage(area, pool, [r for r in pool if r["id"] in taken] + more, f"appended {[r['id'] for r in more]}")
+    return more
+
+
+def log_coverage(area: str, pool: list[dict], chosen: list[dict], note: str) -> None:
+    feats = {r["id"]: features(area, r["spec"]) for r in pool}
+    freq = collections.Counter(f for fs in feats.values() for f in fs)
+    have = collections.Counter(f for r in chosen for f in feats[r["id"]])
     missing = sorted(f for f in freq if not have[f])
     logger.info(
-        f"\n{area}: picked {k} of {len(pool)}  quota {quota}  features covered {len(freq) - len(missing)}/{len(freq)}"
+        f"\n{area}: {len(chosen)} of {len(pool)}  {note}  features covered {len(freq) - len(missing)}/{len(freq)}"
     )
     if missing:
         logger.info(f"  not covered: {missing}")
     for f in sorted(freq):
         logger.info(
-            f"  {f:40s} pool {freq[f]:3d} ({freq[f] / len(pool):4.0%})  picked {have[f]:2d} ({have[f] / (k + extra):4.0%})"
+            f"  {f:40s} pool {freq[f]:3d} ({freq[f] / len(pool):4.0%})  picked {have[f]:2d} ({have[f] / len(chosen):4.0%})"
         )
-    if more:
-        logger.info(f"  extra: {[r['id'] for r in more]}")
-    return chosen, more
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--extra", action="append", default=[], help="area=N: N more SFT prompts for the area")
+    parser.add_argument("--append", action="append", default=[], help="area=N: N more SFT prompts for the area")
     args = parser.parse_args()
-    extra = {area: int(n) for area, n in (spec.split("=") for spec in args.extra)}
+    append = {area: int(n) for area, n in (spec.split("=") for spec in args.append)}
     logging.basicConfig(level=logging.INFO, format="%(message)s", force=True)  # halo imports configure logging first
     eval_ids = {json.loads(line)["id"] for line in (HERE / "eval.jsonl").open()}
-    rng = random.Random(SEED)
-    train, sft, more = {}, {}, {}
+    train = {}
     for area in AREAS:
         pool = []
         for source in SOURCES:
@@ -110,15 +127,29 @@ def main() -> None:
                 if request["id"] not in eval_ids:
                     pool.append({**request, "source": source})
         train[area] = pool
-        sft[area], more[area] = pick(area, pool, PER_AREA, rng, extra.get(area, 0))
     rows = [task_row(area, r) for area in AREAS for r in train[area]]
     (HERE / "train.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    pairs = zip(*(sft[area] for area in AREAS), strict=True)
-    sft_rows = [task_row(area, r) for pair in pairs for area, r in zip(AREAS, pair, strict=True)]
-    sft_rows += [task_row(area, r) for area in AREAS for r in more[area]]
-    (HERE / "sft_spark_prompts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in sft_rows))
     counts = {area: collections.Counter(r["source"] for r in train[area]) for area in AREAS}
-    logger.info(f"\nwrote {len(rows)} train rows {counts} and {len(sft_rows)} SFT prompt rows")
+    logger.info(f"wrote {len(rows)} train rows {counts}")
+    sft_path = HERE / "sft_spark_prompts.jsonl"
+    if not sft_path.exists():
+        rng = random.Random(SEED)
+        sft = {area: pick(area, train[area], PER_AREA, rng) for area in AREAS}
+        pairs = zip(*(sft[area] for area in AREAS), strict=True)
+        sft_rows = [task_row(area, r) for pair in pairs for area, r in zip(AREAS, pair, strict=True)]
+        sft_path.write_text("".join(json.dumps(r) + "\n" for r in sft_rows))
+        logger.info(f"wrote {len(sft_rows)} SFT prompt rows")
+    taken = {json.loads(line)["id"] for line in sft_path.open()}
+    added = []
+    for area, n in append.items():
+        rng = random.Random(f"{SEED}-{area}-{len(taken)}")
+        added += [
+            task_row(area, r) for r in pick_more(area, train[area], taken & {r["id"] for r in train[area]}, n, rng)
+        ]
+    if added:
+        with sft_path.open("a") as out:
+            out.writelines(json.dumps(r) + "\n" for r in added)
+        logger.info(f"appended {len(added)} SFT prompt rows; {len(taken) + len(added)} in all")
 
 
 if __name__ == "__main__":

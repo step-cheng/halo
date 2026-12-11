@@ -1,0 +1,474 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class GiantScorpionAttackConfig:
++    trigger_range: float = 63.0  # about three hero-heights (hero is 21 px tall)
++    windup: float = 0.55  # medium wind-up with tail raised
++    facing_lock: float = 0.15  # facing locks for final part of wind-up
++    active_time: float = 0.15  # sting active window
++    recover: float = 0.4  # pause after sting
++    cooldown: tuple[float, float] = (3.0, 5.0)  # long rest between stings (slow band)
++    damage: float = 5  # lethal
++    sting: BoxDef = BoxDef(16, 16)  # size of sting hitbox
++    sting_reach: float = 22.0  # sting centre distance in front of origin
++    sting_offset: tuple[float, float] = (0.0, -6.0)  # sting origin relative to position
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | GiantScorpionAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++GIANT_SCORPION = MonsterConfig(
++    kind="giant_scorpion",
++    hp=10,
++    speed=135.0,
++    body=BoxDef(28, 16, 0, -4),
++    hurt=BoxDef(42, 28, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=GiantScorpionAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, GIANT_SCORPION)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("giant_scorpion", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/giant_scorpion.py b/src/dungeon/render/assets/giant_scorpion.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/giant_scorpion.py
+@@ -0,0 +1,246 @@
++"""Giant scorpion: pixel art (top-down huge black scorpion), frames and debug. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.giant_scorpion import giant_scorpion_attack_config, sting_hitbox
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++GIANT_SCORPION_PALETTE: dict[str, RGBA] = {
++    "k": (18, 18, 22, 255),  # black glossy armour base
++    "a": (42, 42, 52, 255),  # armour plate mid
++    "h": (80, 80, 90, 255),  # glossy highlight
++    "r": (200, 32, 32, 255),  # red joints
++    "g": (100, 255, 100, 255),  # glowing green stinger
++    "y": (60, 140, 60, 255),  # tail segments
++    "w": (230, 230, 230, 255),  # serrated teeth / glint
++}
++
++# Generated grids: 46x46, painted 42x28-30
++_GIANT_SCORPION_WALK_A: Grid = (
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "........k.............................k.......",
++    "......kkkkkk........yyy............kkkkkk.....",
++    ".....kkkkkkkkkk.....ggg.........kkkkkkkkkk....",
++    "....kkkkkkkkkkwkk...gwgk......kkwkkkkkkkkkk...",
++    ".....kkkkkhkkwkkk..kgggykkkk..kkkwkkhkkkkk....",
++    ".....kkkkkkkkkwkkkkkkykykkkkkkkkwkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkaaaaaaakkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkkkaaayyyaaakkkkkkkkkkkkk.....",
++    "........kkkkkkkkkkaaaaykyaaaakkkkkkkkkk.......",
++    "..kkkkkkkkkkrkkkkahhhhhhhhhhakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaayyyaaaakkkkrkkkkkkkkkk..",
++    ".............kkkkaaaaahhyaaaaakkkk............",
++    ".............kkkkahhhhhhhhhhaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaayyyaaakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaykyaaakkkkrkkkkkkkkkk..",
++    "............kkkkkahhhhhhhhhhaakkkkk...........",
++    ".............kkkkaaaaaaayyyaaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaaaykyaakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkhhhhhhhhhhakkkkrkkkkkkkkkk..",
++    ".............kkkkkkaaaaayyyakkkkkk............",
++    "..............kkkkkkaaaaykykkkkkk.............",
++    "..kkkkkkkkkkrkkkkkkkkkkakkkkkkkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkkkkkkyyykkkkkkkrkkkkkkkkkk..",
++    "...............kkkkkkkkykykkkkkk..............",
++    "................kkkkkkkkkkkkkkk...............",
++    ".................kkkkkyyykkkkk................",
++    "...................kkkykykkk..................",
++    ".......................k......................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++)
++
++_GIANT_SCORPION_WALK_B: Grid = (
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "........k.............................k.......",
++    "......kkkkkk........yyy............kkkkkk.....",
++    ".....kkkkkkkkkk.....ggg.........kkkkkkkkkk....",
++    "....kkkkkkkkkkwkk...gwgk......kkwkkkkkkkkkk...",
++    ".....kkkkkhkkwkkk..kgggykkkk..kkkwkkhkkkkk....",
++    ".....kkkkkkkkkwkkkkkkykykkkkkkkkwkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkaaaaaaakkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkkkaaayyyaaakkkkkkkkkkkkk.....",
++    "........kkkkkkkkkkaaaaykyaaaakkkkkkkkkk.......",
++    "...........k..kkkahhhhhhhhhhaakkk..k..........",
++    "..kkkkkkkkkkrkkkkaaaaayyyaaaakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaahhyaaaakkkkrkkkkkkkkkk..",
++    ".............kkkkahhhhhhhhhhaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaayyyaaakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaykyaaakkkkrkkkkkkkkkk..",
++    "............kkkkkahhhhhhhhhhaakkkkk...........",
++    ".............kkkkaaaaaaayyyaaakkkk............",
++    ".............kkkkaaaaaaaykyaaakkkk............",
++    "..kkkkkkkkkkrkkkkkhhhhhhhhhhakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkkaaaaayyyakkkkkrkkkkkkkkkk..",
++    "..............kkkkkkaaaaykykkkkkk.............",
++    "..kkkkkkkkkkrkkkkkkkkkkakkkkkkkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkkkkkkyyykkkkkkkrkkkkkkkkkk..",
++    "...............kkkkkkkkykykkkkkk..............",
++    "................kkkkkkkkkkkkkkk...............",
++    ".................kkkkkyyykkkkk................",
++    "...................kkkykykkk..................",
++    ".......................k......................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++)
++
++_GIANT_SCORPION_RAISED: Grid = (
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "....................yyy.......................",
++    "........k...........ggg...............k.......",
++    "......kkkkkk........gwg............kkkkkk.....",
++    ".....kkkkkkkkkk.....ggg.........kkkkkkkkkk....",
++    "....kkkkkkkkkkwkk.....yyy.....kkwkkkkkkkkkk...",
++    ".....kkkkkhkkwkkk..kkkykykkk..kkkwkkhkkkkk....",
++    ".....kkkkkkkkkwkkkkkkkkakkkkkkkkwkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkaaaaaaakkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkkkaaaayyyaakkkkkkkkkkkkk.....",
++    "........kkkkkkkkkkaaaaaykyaaakkkkkkkkkk.......",
++    "..kkkkkkkkkkrkkkkahhhhhhhhhhakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaayyyaakkkkrkkkkkkkkkk..",
++    ".............kkkkaaaaahhykyaaakkkk............",
++    ".............kkkkahhhhhhhhhhaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaaaayyyakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaaaykyakkkkrkkkkkkkkkk..",
++    "............kkkkkahhhhhhhhhhaakkkkk...........",
++    ".............kkkkaaaaaaaayyyaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaaaaykyakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkhhhhhhhhhhakkkkrkkkkkkkkkk..",
++    ".............kkkkkkaaaaayyyakkkkkk............",
++    "..............kkkkkkaaaaykykkkkkk.............",
++    "..kkkkkkkkkkrkkkkkkkkkkakkkkkkkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkkkkkkyyykkkkkkkrkkkkkkkkkk..",
++    "...............kkkkkkkkykykkkkkk..............",
++    "................kkkkkkkkkkkkkkk...............",
++    ".................kkkkkyyykkkkk................",
++    "...................kkkykykkk..................",
++    ".......................k......................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++)
++
++_GIANT_SCORPION_STING: Grid = (
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "....................ggg.......................",
++    "........k...........gwgy..............k.......",
++    "......kkkkkk........gggy...........kkkkkk.....",
++    ".....kkkkkkkkkk.................kkkkkkkkkk....",
++    "....kkkkkkkkkkwkk.....yyy.....kkwkkkkkkkkkk...",
++    ".....kkkkkhkkwkkk..kkkykykkk..kkkwkkhkkkkk....",
++    ".....kkkkkkkkkwkkkkkkkkakkkkkkkkwkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkaaaaaaakkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkkkaaaayyyaakkkkkkkkkkkkk.....",
++    "........kkkkkkkkkkaaaaaykyaaakkkkkkkkkk.......",
++    "..kkkkkkkkkkrkkkkahhhhhhhhhhakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaayyyaakkkkrkkkkkkkkkk..",
++    ".............kkkkaaaaahhykyaaakkkk............",
++    ".............kkkkahhhhhhhhhhaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaaaayyyakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkaaaaaaaaykyakkkkrkkkkkkkkkk..",
++    "............kkkkkahhhhhhhhhhaakkkkk...........",
++    ".............kkkkaaaaaaaayyyaakkkk............",
++    "..kkkkkkkkkkrkkkkaaaaaaaaykyakkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkhhhhhhhhhhakkkkrkkkkkkkkkk..",
++    ".............kkkkkkaaaaayyyakkkkkk............",
++    "..............kkkkkkaaaaykykkkkkk.............",
++    "..kkkkkkkkkkrkkkkkkkkkkakkkkkkkkkrkkkkkkkkkk..",
++    "..kkkkkkkkkkrkkkkkkkkkkyyykkkkkkkrkkkkkkkkkk..",
++    "...............kkkkkkkkykykkkkkk..............",
++    "................kkkkkkkkkkkkkkk...............",
++    ".................kkkkkyyykkkkk................",
++    "...................kkkykykkk..................",
++    ".......................k......................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++    "..............................................",
++)
++
++GIANT_SCORPION_WALK: tuple[Grid, ...] = (_GIANT_SCORPION_WALK_A, _GIANT_SCORPION_WALK_B)
++
++
++class GiantScorpionView(MonsterView):
++    SPRITES = {
++        "giant_scorpion_walk": SpriteSpec(GIANT_SCORPION_WALK, GIANT_SCORPION_PALETTE, outline=True),
++        "giant_scorpion_raised": SpriteSpec((_GIANT_SCORPION_RAISED,), GIANT_SCORPION_PALETTE, outline=True),
++        "giant_scorpion_sting": SpriteSpec((_GIANT_SCORPION_STING,), GIANT_SCORPION_PALETTE, outline=True),
++    }
++    ANCHOR = (23, 26)
++    POOF_COLOR = (60, 60, 70)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "giant_scorpion_raised", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "giant_scorpion_sting", 0
++        if m.vel.length_sq() > 25.0:
++            return "giant_scorpion_walk", int(ctx.anim_time * 7 + m.id) % len(GIANT_SCORPION_WALK)
++        return "giant_scorpion_walk", 0
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            a = giant_scorpion_attack_config(ctx.cfg.monster(m.kind))
++            canvas.box(sting_hitbox(m, a), (50, 255, 50))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.giant_scorpion import GiantScorpionView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "giant_scorpion": GiantScorpionView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/giant_scorpion.py b/src/dungeon/sim/ai/giant_scorpion.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/giant_scorpion.py
+@@ -0,0 +1,112 @@
++"""Giant scorpion brain: chase with jittery hunt, then MOVE -> WINDUP (tail raised) -> STING -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, GiantScorpionAttackConfig, MonsterConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++STING = AttackPhase.ACTIVE  # scorpion's name for its active phase
++
++
++def giant_scorpion_attack_config(mcfg: MonsterConfig) -> GiantScorpionAttackConfig:
++    if not isinstance(mcfg.attack, GiantScorpionAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a GiantScorpionAttackConfig")
++    return mcfg.attack
++
++
++def sting_hitbox(monster: Monster, attack: GiantScorpionAttackConfig) -> AABB:
++    """Sting hitbox in front of the origin along locked facing."""
++    ox, oy = attack.sting_offset
++    c = Vec2(monster.pos.x + ox, monster.pos.y + oy) + monster.facing * attack.sting_reach
++    return AABB.from_center(c.x, c.y, attack.sting.w, attack.sting.h)
++
++
++class GiantScorpionBrain:
++    """Stateless scorpion logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = giant_scorpion_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = STING
++                monster.attack_timer = a.active_time
++                monster.attack = AttackInstance(state.new_id())
++        elif phase is STING:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                # cooldown is a tuple in our config
++                if isinstance(a.cooldown, tuple):
++                    monster.attack_cooldown = state.rng.uniform(lo, hi)
++                else:
++                    monster.attack_cooldown = a.cooldown  # type: ignore
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not STING or monster.attack is None:
++            return
++        a = giant_scorpion_attack_config(mcfg)
++        hitbox = sting_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.giant_scorpion import GiantScorpionBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "giant_scorpion": GiantScorpionBrain(),
+     }
+ )
+ 

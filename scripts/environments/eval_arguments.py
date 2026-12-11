@@ -62,6 +62,12 @@ def add_eval_args(parser: argparse.ArgumentParser) -> None:
         "templates read. Off by default, so a shared file carries no chain of thought.",
     )
     parser.add_argument(
+        "--save_partial",
+        action="store_true",
+        help="Also append each episode to <trajectory file>.partial as it ends, so a run stopped early keeps the "
+        "episodes it finished. The file is removed once the full trajectory file is written.",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,

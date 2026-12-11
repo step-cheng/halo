@@ -6,7 +6,8 @@
 #   RUN=glimmer-30b-smoke NUM_EXAMPLES=2 NUM_SAMPLES=1 sbatch sbatch_eval.sbatch
 # Settings (defaults in brackets): MODEL [meta-models/Muse-Glimmer-30B],
 # CONFIG [examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon.yaml], TASKS [prompts/eval.jsonl],
-# RUN [glimmer-30b-base], NUM_EXAMPLES [0 = all], NUM_SAMPLES [8], MAX_WORKERS [16].
+# RUN [glimmer-30b-base], NUM_EXAMPLES [0 = all], NUM_SAMPLES [8], MAX_WORKERS [16], SAVE_PARTIAL [1: append each
+# finished episode to eval/<RUN>/trajectories.jsonl.partial, so a cancelled or timed-out job keeps them; 0: off].
 # qos high caps a job at 16 CPUs, 128 GB and one day; each episode runs the game's tests and probes on these CPUs.
 #SBATCH --job-name=dungeon-eval-glimmer
 #SBATCH --account=csd-sarahwie
@@ -56,5 +57,5 @@ apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
     python scripts/environments/dungeon/eval_dungeon.py --training_config "$CONFIG" --tasks "$TASKS" \
     --base_url "http://localhost:$PORT/v1" --model "$MODEL" \
     --num_examples "${NUM_EXAMPLES:-0}" --num_samples "${NUM_SAMPLES:-8}" --max_workers "${MAX_WORKERS:-16}" \
-    --save_reasoning --output_path "eval/$RUN/results.json" --patch_dir "eval/$RUN"
+    --save_reasoning $([ "${SAVE_PARTIAL:-1}" = 0 ] || echo --save_partial) --output_path "eval/$RUN/results.json" --patch_dir "eval/$RUN"
 echo "eval finished at $(date +%T)"

@@ -6,11 +6,12 @@ episodes of both evals."""
 import argparse
 import json
 import sys
+import types
 
 import pytest
 
 from halo.entrypoints import code_contests_eval, generic_env_eval
-from halo.entrypoints.eval_contract import write_eval_outputs
+from halo.entrypoints.eval_contract import build_partial_writer, write_eval_outputs
 from halo.environments.registry import build_environment
 from halo.environments.rollout_config import RolloutConfig
 from scripts.environments.inference import eval_code_contests, eval_env
@@ -65,6 +66,35 @@ def test_the_output_dump_accepts_what_the_trajectory_writer_accepts(tmp_path):
     assert json.loads(output.read_text())[0]["samples"][0]["trajectory"]["info"]["seen"] == str(info["seen"])
 
 
+def test_the_full_trajectory_file_replaces_the_partial_one(tmp_path):
+    """Under --save_partial the episodes stream to <path>.partial; the full file, which opens with the same meta line,
+    takes its place at the end. Without the flag no partial file is made."""
+    traj = tmp_path / "t.jsonl"
+    sample = {"reward": 1.0, "success": True, "stats": {}}
+    contract = {
+        "env": types.SimpleNamespace(max_turns=3, system_prompt="sys", get_tools_schema=lambda: []),
+        "env_type": "native_math",
+        "split": "test",
+        "rollout": RolloutConfig(model_name="m", temperature=0.0, max_tokens=16),
+        "num_samples": 1,
+    }
+    flags = {"output_path": None, "model": "m", "dataset": "d", "config": None, "training_config": None}
+    flags |= {"save_reasoning": False, "seed": None}
+    assert build_partial_writer(argparse.Namespace(**flags, save_partial=False), str(traj), **contract) is None
+    assert list(tmp_path.iterdir()) == []
+
+    args = argparse.Namespace(**flags, save_partial=True)
+    writer = build_partial_writer(args, str(traj), **contract)
+    writer(0, {"id": "a", "group": None}, 0, sample)
+    writer.close()
+    partial_meta = json.loads((tmp_path / "t.jsonl.partial").read_text().splitlines()[0])
+
+    write_eval_outputs(args, [{"id": "a", "group": None, "samples": [sample]}], traj_path=str(traj), **contract)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["t.jsonl"]
+    lines = [json.loads(line) for line in traj.read_text().splitlines()]
+    assert lines[0] == partial_meta and [line["id"] for line in lines[1:]] == ["a"]
+
+
 def _run_until_built(script, driver, argv: list[str], monkeypatch) -> None:
     def build_environment(*args):
         raise _Built
@@ -82,8 +112,15 @@ def _run_until_built(script, driver, argv: list[str], monkeypatch) -> None:
         (["--save_trajectories", ""], "--save_trajectories names no path"),
         (["--trajectory_dir", ""], "--trajectory_dir names no path"),
         (["--save_reasoning"], "--save_reasoning writes into the trajectory file"),
+        (["--save_partial"], "--save_partial writes into the trajectory file"),
     ],
-    ids=["empty-path-saving-reasoning", "empty-path", "empty-dir", "reasoning-without-a-file"],
+    ids=[
+        "empty-path-saving-reasoning",
+        "empty-path",
+        "empty-dir",
+        "reasoning-without-a-file",
+        "partial-without-a-file",
+    ],
 )
 def test_trajectory_flags_that_write_no_file_stop_the_run_before_its_environment(
     script, driver, argv, flags, refusal, monkeypatch
@@ -96,8 +133,13 @@ def test_trajectory_flags_that_write_no_file_stop_the_run_before_its_environment
 @_EVAL_RUNNERS
 @pytest.mark.parametrize(
     "flags",
-    [[], ["--save_trajectories", "t.jsonl", "--save_reasoning"], ["--trajectory_dir", "runs", "--save_reasoning"]],
-    ids=["no-trajectories", "path", "dir"],
+    [
+        [],
+        ["--save_trajectories", "t.jsonl", "--save_reasoning"],
+        ["--trajectory_dir", "runs", "--save_reasoning"],
+        ["--save_trajectories", "t.jsonl", "--save_partial"],
+    ],
+    ids=["no-trajectories", "path", "dir", "partial"],
 )
 def test_a_trajectory_path_or_none_passes_the_flag_checks(script, driver, argv, flags, monkeypatch):
     with pytest.raises(_Built):

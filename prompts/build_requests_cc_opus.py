@@ -2864,6 +2864,7 @@ damage every second for 3 seconds.
         "crossbow",
         "bolt",
         {
+            "size": "large",
             "ammo": 1,
             "reload_time": "medium",
             "damage": 4,
@@ -2876,7 +2877,7 @@ damage every second for 3 seconds.
 Give the hero a "crossbow" instead of the pistol.
 
 The crossbow is a wooden crossbow with a steel bow and a string, held sideways. It fires "bolts", short dark wooden
-bolts with steel tips.
+bolts with steel tips. It is large, about as long as the hero is tall.
 
 It holds 1 bolt at a time and takes a medium amount of time to reload. It fires one bolt straight at the
 crosshair. Each bolt flies fast, does 4 damage and knocks
@@ -2887,6 +2888,7 @@ monsters back a lot. A bolt can go through the first monster it hits and hit a s
         "grenade_launcher",
         "grenade",
         {
+            "size": "large",
             "ammo": "low",
             "reload_time": "slow",
             "projectile_speed": "slow",
@@ -2897,8 +2899,8 @@ monsters back a lot. A bolt can go through the first monster it hits and hit a s
         """
 Add a "grenade launcher" weapon and use it instead of the pistol.
 
-Appearance: a stubby olive-green launcher with a wide barrel and a revolving drum. It fires "grenades": small round
-dark green grenades.
+Appearance: a stubby olive-green launcher with a wide barrel and a revolving drum. It fires "grenades": small round dark
+green grenades. It's a large weapon, roughly the hero's height from end to end.
 
 Mechanics: it only holds a few grenades and reloads slowly. Grenades fly slowly and travel about half the room. A
 grenade that hits a monster does 1 damage, and wherever it hits a monster or a wall it explodes, dealing 3 damage to
@@ -2909,6 +2911,7 @@ every monster nearby (a blast about as wide as three heroes side by side). The e
         "minigun",
         "minigun_bullet",
         {
+            "size": "very_large",
             "ammo": "high",
             "time_between_shots": 0.05,
             "scatter": 6,
@@ -2921,7 +2924,7 @@ every monster nearby (a blast about as wide as three heroes side by side). The e
 Swap the pistol for a "minigun".
 
 Appearance: a heavy grey minigun with six rotating barrels and an ammo belt hanging off the side. It shoots "minigun
-bullets", small brass-yellow bullets.
+bullets", small brass-yellow bullets. It's a very large weapon, noticeably bigger than the hero.
 
 Mechanics: it has a huge magazine and fires 20 bullets per second while the trigger is held. The bullets fly fast but
 stray randomly up to 6 degrees to either side of the aim. Each bullet does 0.5 damage and has no knockback. Reloading
@@ -2953,6 +2956,7 @@ the width of the room before dropping, deal 2 damage and push monsters back a li
         "ice_staff",
         "ice_shard",
         {
+            "size": "large",
             "projectiles_per_shot": 3,
             "spread": 15,
             "projectile_speed": "medium",
@@ -2964,7 +2968,7 @@ the width of the room before dropping, deal 2 damage and push monsters back a li
 Create an "ice staff" weapon to use in place of the pistol.
 
 Appearance: a long white staff topped with a glowing blue crystal. It shoots "ice shards", thin pointed pale-blue
-crystals.
+crystals. It is large, about the same size as the hero.
 
 Each cast shoots 3 ice shards in a fan, 15 degrees apart. The shards fly at a medium speed and don't knock monsters
 back. The staff holds a medium number of charges and takes a medium time to recharge.
@@ -2988,6 +2992,7 @@ ball does 1 damage and knocks monsters back a lot. It holds 8 balls.
         "burst_rifle",
         "rifle_round",
         {
+            "size": "large",
             "burst": {"count": 3, "gap": 0.08},
             "ammo": "high",
             "damage": 1,
@@ -2997,8 +3002,8 @@ ball does 1 damage and knocks monsters back a lot. It holds 8 balls.
         """
 Replace the pistol with a "burst rifle".
 
-Appearance: a sleek black assault rifle with a short scope and a curved magazine. It fires "rifle rounds", small
-copper bullets.
+Appearance: a sleek black assault rifle with a short scope and a curved magazine. It fires "rifle rounds", small copper
+bullets. It is large, about the same size as the hero.
 
 Each pull of the trigger fires a burst of 3 rounds, 0.08 seconds apart. Rounds fly fast and do 1 damage each. The
 magazine is large and reloading takes a medium amount of time.
@@ -3030,6 +3035,7 @@ damage each, push monsters back a lot and only travel about a quarter of the roo
         "rocket_launcher",
         "rocket",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": "slow",
             "projectile_speed": "medium",
@@ -3041,7 +3047,7 @@ damage each, push monsters back a lot and only travel about a quarter of the roo
 Give the hero a "rocket launcher" instead of the pistol.
 
 Appearance: a long olive tube resting on the hero's shoulder, with a red warhead peeking out of the front. It fires
-"rockets" with a little flame trail.
+"rockets" with a little flame trail. It is very large, clearly longer than the hero is tall.
 
 It holds 1 rocket and reloads slowly. Rockets fly at a medium speed. A direct hit does 2 damage and knocks the monster
 back a lot, and the rocket explodes wherever it hits a monster or a wall, dealing 4 damage to all monsters close to the
@@ -3073,6 +3079,7 @@ every half second for 4 seconds. It only holds a few darts but reloads quickly.
         "laser_rifle",
         "laser_bolt",
         {
+            "size": "large",
             "projectile_speed": "fast",
             "pierce": 3,
             "damage": 2,
@@ -3085,7 +3092,7 @@ every half second for 4 seconds. It only holds a few darts but reloads quickly.
 Replace the pistol with a "laser rifle".
 
 Appearance: a futuristic white rifle with blue glowing stripes along the barrel. It fires "laser bolts", short bright
-blue beams.
+blue beams. It is large, about as long as the hero is tall.
 
 Each trigger pull fires a burst of 2 laser bolts, 0.1 seconds apart, and the next pull can come half a second later.
 Bolts fly fast, deal 2 damage, pass through monsters so one bolt can hit up to 3 of them, and bounce off one wall. It
@@ -3096,6 +3103,7 @@ holds a medium amount of charge.
         "star_wand",
         "magic_star",
         {
+            "size": "small",
             "projectiles_per_shot": 8,
             "spread": "ring",
             "damage": 1,
@@ -3108,7 +3116,8 @@ holds a medium amount of charge.
         """
 Make a "star wand" weapon that the hero uses instead of the pistol.
 
-Appearance: a short pink wand with a golden star on its tip. It shoots "magic stars", small glittering yellow stars.
+Appearance: a short pink wand with a golden star on its tip. It shoots "magic stars", small glittering yellow stars. It
+is small, about the size of the old pistol.
 
 Each wave of the wand shoots 8 stars out in a ring all around the hero. The stars travel slowly, bounce off one wall,
 and fade after flying about half the room. Each star does 1 damage. The wand only has a few charges and takes a medium
@@ -3119,6 +3128,7 @@ time to recharge.
         "slingshot",
         "pebble",
         {
+            "size": "small",
             "damage": 1,
             "projectile_speed": "medium",
             "ammo": 5,
@@ -3131,7 +3141,8 @@ time to recharge.
         """
 Swap the pistol for a "slingshot".
 
-Appearance: a Y-shaped wooden slingshot with a red rubber band. It shoots "pebbles", small grey stones.
+Appearance: a Y-shaped wooden slingshot with a red rubber band. It shoots "pebbles", small grey stones. It's a small
+weapon, no bigger than the pistol.
 
 Pebbles fly at a medium speed, go about half the room, do 1 damage and push monsters back a little. Shots aren't
 perfectly accurate: each pebble can stray up to 3 degrees from the aim. Pebbles don't bounce: a wall stops them. It holds 5 pebbles
@@ -3142,6 +3153,7 @@ and reloads fast.
         "hand_cannon",
         "cannonball",
         {
+            "size": "medium",
             "damage": 5,
             "knockback": "large",
             "projectile_speed": "slow",
@@ -3153,8 +3165,8 @@ and reloads fast.
         """
 Add a "hand cannon" and use it instead of the pistol.
 
-Appearance: a short, fat bronze cannon with a wooden handle, like a pirate's. It fires "cannonballs", heavy round
-black balls.
+Appearance: a short, fat bronze cannon with a wooden handle, like a pirate's. It fires "cannonballs", heavy round black
+balls. It is medium-sized, a little longer than the pistol.
 
 Cannonballs roll through the air slowly but hit hard: 5 damage and a big knockback. Cannonballs are solid and don't
 explode. A cannonball can plough through one monster and hit a second. It holds 2 cannonballs and takes 3 seconds to reload.
@@ -3164,6 +3176,7 @@ explode. A cannonball can plough through one monster and hit a second. It holds 
         "smg",
         "smg_bullet",
         {
+            "size": "medium",
             "ammo": "high",
             "burst": {"count": 5, "gap": 0.06},
             "scatter": 4,
@@ -3174,8 +3187,8 @@ explode. A cannonball can plough through one monster and hit a second. It holds 
         """
 Replace the pistol with an "smg" (submachine gun).
 
-Appearance: a compact black submachine gun with a short barrel and a long magazine. It fires "smg bullets", small
-yellow bullets.
+Appearance: a compact black submachine gun with a short barrel and a long magazine. It fires "smg bullets", small yellow
+bullets. It is medium-sized: a bit bigger than the pistol, but shorter than the hero is tall.
 
 Each trigger pull fires a burst of 5 bullets, 0.06 seconds apart. Bullets are fast but can stray up to 4 degrees from
 the aim, and each does 0.5 damage. It has a big magazine and reloads quickly.
@@ -3204,6 +3217,7 @@ explode where they hit a monster or a wall, dealing 1 damage to every monster ne
         "water_pistol",
         "water_droplet",
         {
+            "size": "medium",
             "damage": 0.5,
             "knockback": "large",
             "range": QUARTER_ROOM,
@@ -3216,7 +3230,7 @@ explode where they hit a monster or a wall, dealing 1 damage to every monster ne
 Replace the regular pistol with a "water pistol".
 
 Appearance: a translucent blue plastic water gun with an orange tank on top. It squirts "water droplets", small light
-blue drops.
+blue drops. It is medium-sized, a little longer than the pistol.
 
 It fires 10 droplets per second while the trigger is held, and it holds lots of water. Droplets fly at a medium speed,
 only reach about a quarter of the room and can stray up to 5 degrees either way. Each droplet does just 0.5 damage but
@@ -3269,6 +3283,7 @@ medium amount of time.
         "plasma_cannon",
         "plasma_ball",
         {
+            "size": "large",
             "area_of_effect": {"damage": 2},
             "damage": 3,
             "time_between_shots": 1,
@@ -3280,8 +3295,8 @@ medium amount of time.
         """
 Add a "plasma cannon" weapon in place of the pistol.
 
-Appearance: a bulky sci-fi cannon with a glowing green coil wrapped around the barrel. It fires "plasma balls",
-glowing green spheres.
+Appearance: a bulky sci-fi cannon with a glowing green coil wrapped around the barrel. It fires "plasma balls", glowing
+green spheres. It is large, about the same size as the hero.
 
 Plasma balls are slow, deal 3 damage on a direct hit with a little knockback, and burst when they hit a monster or a
 wall, dealing 2 damage to all monsters close by. The plasma doesn't keep burning anything it hits. It can fire once a second and only holds a few shots.
@@ -3313,6 +3328,7 @@ holds a medium number of shots and reloads in a medium amount of time.
         "revolver",
         "revolver_bullet",
         {
+            "size": "medium",
             "ammo": 6,
             "reload_time": "slow",
             "damage": 2,
@@ -3325,7 +3341,7 @@ holds a medium number of shots and reloads in a medium amount of time.
 Replace the pistol with a "revolver".
 
 Appearance: a classic six-shooter revolver with a long silver barrel and a brown wooden grip. It fires "revolver
-bullets", small brass bullets.
+bullets", small brass bullets. It's a medium-sized weapon, somewhat shorter than the hero.
 
 It holds 6 bullets and is slow to reload. Each pull of the trigger fires one bullet, and it can fire every 0.4
 seconds. Each bullet does 2 damage, pushes monsters
@@ -3336,6 +3352,7 @@ back a little and travels about the width of the room.
         "bubble_gun",
         "bubble",
         {
+            "size": "medium",
             "projectile_speed": "slow",
             "projectiles_per_shot": 2,
             "spread": 12,
@@ -3348,8 +3365,8 @@ back a little and travels about the width of the room.
         """
 Give the hero a "bubble gun" instead of the pistol.
 
-Appearance: a chunky pastel-blue toy gun with a round bubble-solution tank. It blows "bubbles", round shiny
-see-through bubbles with a rainbow sheen.
+Appearance: a chunky pastel-blue toy gun with a round bubble-solution tank. It blows "bubbles", round shiny see-through
+bubbles with a rainbow sheen. It's a medium-sized weapon, somewhat shorter than the hero.
 
 Each shot blows 2 bubbles in a fan, 12 degrees apart, and the whole shot wobbles randomly up to 10 degrees off the aim.
 Bubbles float slowly, bounce off walls twice, pop after about half the room, and do 0.5 damage with no knockback.
@@ -3442,6 +3459,7 @@ slowly.
         "railgun",
         "rail_slug",
         {
+            "size": "very_large",
             "pierce": 5,
             "damage": 4,
             "projectile_speed": "fast",
@@ -3453,8 +3471,8 @@ slowly.
         """
 Give the hero a "railgun" in place of the pistol.
 
-Appearance: a long dark-grey rifle with two parallel metal rails along the barrel and a blue energy glow. It fires
-"rail slugs", thin glowing blue slugs.
+Appearance: a long dark-grey rifle with two parallel metal rails along the barrel and a blue energy glow. It fires "rail
+slugs", thin glowing blue slugs. It's a very large weapon, noticeably bigger than the hero.
 
 Rail slugs are very fast, do 4 damage, knock monsters back hard and punch through up to 5 monsters. It can fire once
 every 1.5 seconds, only holds a few slugs and reloads slowly.
@@ -3483,6 +3501,7 @@ Each pull of the string fires 3 spirit arrows one after another, 0.2 seconds apa
         "longbow",
         "long_arrow",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": 0.8,
             "projectiles_per_shot": 1,
@@ -3496,7 +3515,7 @@ Each pull of the string fires 3 spirit arrows one after another, 0.2 seconds apa
 Replace the pistol with a "longbow".
 
 Appearance: a tall yew longbow with a leather grip, held upright. It shoots "long arrows": long thin arrows with white
-fletching.
+fletching. It is very large, well over the hero's height from end to end.
 
 Mechanics: it holds 1 arrow and takes 0.8 seconds to draw the next. Each shot looses a single arrow that flies fast and
 far, about the width of the room. An arrow does 3 damage, pushes monsters back a little and can pass through the first
@@ -3507,6 +3526,7 @@ monster to hit a second one.
         "shortbow",
         "short_arrow",
         {
+            "size": "medium",
             "ammo": "low",
             "reload_time": "fast",
             "time_between_shots": 0.3,
@@ -3518,7 +3538,8 @@ monster to hit a second one.
         """
 Give the hero a "shortbow" instead of the pistol.
 
-The shortbow is a small curved wooden bow. It fires "short arrows", stubby arrows with brown feathers.
+The shortbow is a small curved wooden bow. It fires "short arrows", stubby arrows with brown feathers. It is
+medium-sized: a bit bigger than the pistol, but shorter than the hero is tall.
 
 It holds only a few arrows and reloads quickly. Holding the trigger fires an arrow every 0.3 seconds. Arrows fly at
 medium speed, reach about half the room, do 1 damage and stray at random up to 2 degrees to either side of the aim.
@@ -3572,6 +3593,7 @@ knocks monsters back a lot and can punch through up to 3 monsters.
         "hand_crossbow",
         "hand_bolt",
         {
+            "size": "small",
             "ammo": 3,
             "reload_time": "fast",
             "time_between_shots": 0.5,
@@ -3584,7 +3606,7 @@ knocks monsters back a lot and can punch through up to 3 monsters.
 Give the hero a "hand crossbow" in place of the pistol.
 
 Appearance: a small one-handed crossbow with a dark wood stock and brass fittings. It shoots "hand bolts", short black
-bolts.
+bolts. It's a small weapon, no bigger than the pistol.
 
 It holds 3 bolts and reloads fast. One pull of the trigger fires a single bolt, never a burst, and held down it fires
 one every 0.5 seconds. Bolts fly at medium speed, do 1.5 damage and push monsters back a little.
@@ -3594,6 +3616,7 @@ one every 0.5 seconds. Bolts fly at medium speed, do 1.5 damage and push monster
         "musket",
         "musket_ball",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": "slow",
             "damage": 4,
@@ -3605,7 +3628,7 @@ one every 0.5 seconds. Bolts fly at medium speed, do 1.5 damage and push monster
 Swap the pistol for a "musket".
 
 Appearance: a long flintlock musket with a wooden stock and a brass trigger guard. It fires "musket balls", small round
-lead balls.
+lead balls. It is very large, clearly longer than the hero is tall.
 
 It holds a single shot and is slow to reload. The musket ball flies fast but the old barrel is inaccurate: each shot
 strays at random up to 4 degrees either side of the aim. A ball does 4 damage and knocks monsters back a lot.
@@ -3639,6 +3662,7 @@ and knocks monsters back a lot.
         "sniper_rifle",
         "sniper_round",
         {
+            "size": "very_large",
             "ammo": "low",
             "reload_time": "slow",
             "time_between_shots": 1.2,
@@ -3652,8 +3676,8 @@ and knocks monsters back a lot.
         """
 Give the hero a "sniper rifle" instead of the pistol.
 
-The sniper rifle is a long matte-black rifle with a big scope and a bipod. It fires "sniper rounds", long brass
-bullets.
+The sniper rifle is a long matte-black rifle with a big scope and a bipod. It fires "sniper rounds", long brass bullets.
+It is very large, clearly longer than the hero is tall.
 
 It has a small magazine and reloads slowly, and after each shot it takes 1.2 seconds before it can fire again. Each
 shot fires one round straight at the crosshair. Rounds are fast, travel about the width of the room, do 5 damage and
@@ -3664,6 +3688,7 @@ can go through one monster to hit a second.
         "assault_rifle",
         "assault_round",
         {
+            "size": "large",
             "ammo": "high",
             "reload_time": "medium",
             "time_between_shots": 0.1,
@@ -3675,8 +3700,8 @@ can go through one monster to hit a second.
         """
 Add an "assault rifle" and make it the hero's weapon instead of the pistol.
 
-Appearance: a dark grey assault rifle with a curved magazine and a short barrel. It fires "assault rounds", small
-yellow bullets.
+Appearance: a dark grey assault rifle with a curved magazine and a short barrel. It fires "assault rounds", small yellow
+bullets. It's a large weapon, roughly the hero's height from end to end.
 
 Mechanics: a big magazine with a medium reload. Holding the trigger fires 10 rounds per second. Each round flies fast,
 strays up to 3 degrees either side of the aim, does 0.75 damage and doesn't push monsters back.
@@ -3686,6 +3711,7 @@ strays up to 3 degrees either side of the aim, does 0.75 damage and doesn't push
         "hunting_rifle",
         "hunting_round",
         {
+            "size": "large",
             "ammo": 5,
             "reload_time": "medium",
             "time_between_shots": 0.8,
@@ -3697,7 +3723,8 @@ strays up to 3 degrees either side of the aim, does 0.75 damage and doesn't push
         """
 Replace the pistol with a "hunting rifle".
 
-Look: a bolt-action rifle with a polished walnut stock. It fires "hunting rounds", copper-tipped bullets.
+Look: a bolt-action rifle with a polished walnut stock. It fires "hunting rounds", copper-tipped bullets. It's a large
+weapon, roughly the hero's height from end to end.
 
 It holds 5 rounds and takes a medium time to reload. It can fire once every 0.8 seconds. Rounds fly fast, do 3 damage,
 push monsters back a little and stop dead at walls without bouncing.
@@ -3707,6 +3734,7 @@ push monsters back a little and stop dead at walls without bouncing.
         "pump_shotgun",
         "birdshot",
         {
+            "size": "large",
             "ammo": "medium",
             "reload_time": "slow",
             "time_between_shots": 0.7,
@@ -3718,7 +3746,8 @@ push monsters back a little and stop dead at walls without bouncing.
         """
 Give the hero a "pump shotgun" in place of the pistol.
 
-Appearance: a black pump-action shotgun with a wooden pump grip. It fires "birdshot": tiny grey pellets.
+Appearance: a black pump-action shotgun with a wooden pump grip. It fires "birdshot": tiny grey pellets. It is large,
+about as long as the hero is tall.
 
 It holds a medium number of shells and reloads slowly. After each shot it has to pump for 0.7 seconds. Every shot fires
 5 pellets in a fan, 10 degrees apart. Pellets do 0.75 damage each and only reach about a quarter of the room.
@@ -3728,6 +3757,7 @@ It holds a medium number of shells and reloads slowly. After each shot it has to
         "derringer",
         "derringer_bullet",
         {
+            "size": "small",
             "ammo": 2,
             "reload_time": "fast",
             "damage": 2,
@@ -3738,7 +3768,8 @@ It holds a medium number of shells and reloads slowly. After each shot it has to
         """
 Swap the pistol for a "derringer".
 
-Appearance: a tiny two-barrel pocket pistol with a pearl grip. It fires "derringer bullets", small silver bullets.
+Appearance: a tiny two-barrel pocket pistol with a pearl grip. It fires "derringer bullets", small silver bullets. It is
+small, about the size of the old pistol.
 
 It holds 2 shots and reloads quickly. Bullets fly at medium speed and only reach about half the room. Each does 2 damage
 and pushes monsters back a little.
@@ -3748,6 +3779,7 @@ and pushes monsters back a little.
         "flare_gun",
         "flare",
         {
+            "size": "medium",
             "ammo": 1,
             "reload_time": "medium",
             "projectile_speed": "slow",
@@ -3758,7 +3790,8 @@ and pushes monsters back a little.
         """
 Replace the pistol with a "flare gun".
 
-Look: a chunky orange flare pistol with a wide barrel. It fires "flares": bright red sparking balls.
+Look: a chunky orange flare pistol with a wide barrel. It fires "flares": bright red sparking balls. It is medium-sized:
+a bit bigger than the pistol, but shorter than the hero is tall.
 
 It holds 1 flare and takes a medium time to reload. Flares fly slowly and do 1 damage. They don't explode, but a monster
 hit by one catches fire and takes 0.5 damage every 0.5 seconds for 3 seconds.
@@ -3768,6 +3801,7 @@ hit by one catches fire and takes 0.5 damage every 0.5 seconds for 3 seconds.
         "harpoon_gun",
         "harpoon",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": "slow",
             "damage": 3,
@@ -3780,7 +3814,7 @@ hit by one catches fire and takes 0.5 damage every 0.5 seconds for 3 seconds.
 Give the hero a "harpoon gun" instead of the pistol.
 
 Appearance: a blue-grey underwater harpoon gun with a long barrel and a coiled rope. It shoots "harpoons", barbed steel
-spears.
+spears. It is very large, clearly longer than the hero is tall.
 
 It holds 1 harpoon and is slow to reload. Harpoons fly at medium speed, reach about half the room and do 3 damage. A
 harpoon skewers through up to 3 monsters but doesn't push them back.
@@ -3790,6 +3824,7 @@ harpoon skewers through up to 3 monsters but doesn't push them back.
         "nail_gun",
         "nail",
         {
+            "size": "medium",
             "ammo": "high",
             "reload_time": "medium",
             "time_between_shots": 0.08,
@@ -3801,7 +3836,8 @@ harpoon skewers through up to 3 monsters but doesn't push them back.
         """
 Add a "nail gun" as the hero's weapon, replacing the pistol.
 
-Appearance: a yellow and black power-tool nail gun with a coiled air hose. It fires "nails": small silver nails.
+Appearance: a yellow and black power-tool nail gun with a coiled air hose. It fires "nails": small silver nails. It's a
+medium-sized weapon, somewhat shorter than the hero.
 
 It holds a lot of nails and takes a medium time to reload. Holding the trigger fires a nail every 0.08 seconds. The
 nails fly fast but only reach about a quarter of the room, stray up to 5 degrees either side of the aim, and do 0.5
@@ -3812,6 +3848,7 @@ damage each.
         "staple_gun",
         "staple",
         {
+            "size": "small",
             "ammo": "high",
             "reload_time": "fast",
             "time_between_shots": 0.15,
@@ -3823,7 +3860,8 @@ damage each.
         """
 Replace the pistol with a "staple gun".
 
-Look: a grey office staple gun. It shoots "staples": tiny bent silver staples.
+Look: a grey office staple gun. It shoots "staples": tiny bent silver staples. It is small, well under half the hero's
+height.
 
 It holds a lot of staples and reloads quickly. It fires one staple straight at the crosshair, and holding the trigger
 fires one every 0.15 seconds. Staples fly at medium speed, do 0.25 damage and don't push monsters back.
@@ -3854,6 +3892,7 @@ damage, push monsters back a little and bounce off a wall once before stopping a
         "paintball_gun",
         "paintball",
         {
+            "size": "medium",
             "ammo": "high",
             "time_between_shots": 0.2,
             "damage": 0.5,
@@ -3864,7 +3903,8 @@ damage, push monsters back a little and bounce off a wall once before stopping a
         """
 Swap the hero's pistol for a "paintball gun".
 
-Appearance: a neon green paintball marker with a round hopper on top. It fires "paintballs", small bright pink balls.
+Appearance: a neon green paintball marker with a round hopper on top. It fires "paintballs", small bright pink balls. It
+is medium-sized: a bit bigger than the pistol, but shorter than the hero is tall.
 
 It holds a lot of paintballs and fires one every 0.2 seconds while held. They fly at medium speed and do 0.5 damage
 without pushing monsters back. Wherever a paintball hits a monster or a wall it splatters, dealing 0.5 damage to every
@@ -3897,6 +3937,7 @@ back a lot. A potato that hits a wall stops there; it doesn't bounce.
         "pea_shooter",
         "pea",
         {
+            "size": "small",
             "ammo": "high",
             "reload_time": "fast",
             "time_between_shots": 0.12,
@@ -3908,7 +3949,8 @@ back a lot. A potato that hits a wall stops there; it doesn't bounce.
         """
 Give the hero a "pea shooter" instead of the pistol.
 
-Appearance: a thin green tube with a leaf-shaped grip. It fires "peas", tiny green balls.
+Appearance: a thin green tube with a leaf-shaped grip. It fires "peas", tiny green balls. It is small, well under half
+the hero's height.
 
 It holds a lot of peas and reloads fast. Holding the trigger fires a pea every 0.12 seconds. Peas fly at medium speed,
 stray at most 2 degrees either side of the aim, do 0.25 damage and don't push monsters back.
@@ -3982,6 +4024,7 @@ Each does 4 damage, knocks monsters back a lot and can go through one monster in
         "fireball_staff",
         "fireball",
         {
+            "size": "large",
             "ammo": "medium",
             "reload_time": "medium",
             "damage": 1,
@@ -3992,7 +4035,8 @@ Each does 4 damage, knocks monsters back a lot and can go through one monster in
         """
 Replace the pistol with a "fireball staff".
 
-Look: a red wooden staff topped with a burning orange gem. It casts "fireballs", round balls of orange flame.
+Look: a red wooden staff topped with a burning orange gem. It casts "fireballs", round balls of orange flame. It is
+large, about as long as the hero is tall.
 
 It has a medium number of charges and recharges in a medium time. Fireballs fly slowly and do 1 damage. Where a
 fireball hits a monster or a wall it explodes, dealing 2 damage to every monster nearby, and a monster the fireball hits
@@ -4003,6 +4047,7 @@ burns for 0.5 damage every second for 2 seconds.
         "frost_wand",
         "frost_bolt",
         {
+            "size": "medium",
             "ammo": "high",
             "time_between_shots": 0.35,
             "damage": 1,
@@ -4014,7 +4059,8 @@ burns for 0.5 damage every second for 2 seconds.
         """
 Give the hero a "frost wand" instead of the pistol.
 
-Appearance: a slim white wand capped with a blue ice crystal. It fires "frost bolts", small pale blue bolts of ice.
+Appearance: a slim white wand capped with a blue ice crystal. It fires "frost bolts", small pale blue bolts of ice. It
+is medium-sized, a little longer than the pistol.
 
 It holds a lot of charges. One pull fires one bolt, no burst, and held down it fires every 0.35 seconds. Bolts fly at
 medium speed, wobble up to 2 degrees either side of the aim, do 1 damage and don't push monsters back.
@@ -4152,6 +4198,7 @@ every 0.5 seconds for 2 seconds.
         "spark_wand",
         "spark",
         {
+            "size": "small",
             "ammo": "high",
             "time_between_shots": 0.1,
             "damage": 0.25,
@@ -4163,7 +4210,8 @@ every 0.5 seconds for 2 seconds.
         """
 Give the hero a "spark wand" in place of the pistol.
 
-Look: a short copper wand with a frayed tip that fizzes. It sprays "sparks", tiny yellow-white flecks.
+Look: a short copper wand with a frayed tip that fizzes. It sprays "sparks", tiny yellow-white flecks. It is small,
+about the size of the old pistol.
 
 It holds a lot of charges and fires a spark every 0.1 seconds while held. Sparks fly fast but sputter out after about a
 quarter of the room. They stray wildly, up to 10 degrees either side of the aim, do 0.25 damage and don't push monsters
@@ -4239,6 +4287,7 @@ about a quarter of the room, stray up to 3 degrees, do 0.25 damage and don't pus
         "laser_pistol",
         "red_laser",
         {
+            "size": "small",
             "ammo": 8,
             "reload_time": "fast",
             "time_between_shots": 0.25,
@@ -4251,7 +4300,8 @@ about a quarter of the room, stray up to 3 degrees, do 0.25 damage and don't pus
         """
 Swap the pistol for a "laser pistol".
 
-Look: a sleek white sci-fi pistol with a red glowing barrel. It fires "red lasers", short red beams.
+Look: a sleek white sci-fi pistol with a red glowing barrel. It fires "red lasers", short red beams. It's a small
+weapon, no bigger than the pistol.
 
 It holds 8 shots and reloads fast, firing every 0.25 seconds while held. Each shot fires one laser straight at the
 crosshair. Lasers fly fast, do 1 damage and don't push monsters back.
@@ -4453,6 +4503,7 @@ explodes for 4 damage to every monster nearby.
         "bazooka",
         "bazooka_rocket",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": "slow",
             "damage": 3,
@@ -4465,8 +4516,8 @@ explodes for 4 damage to every monster nearby.
         """
 Replace the pistol with a "bazooka".
 
-Look: a long olive-green tube with a sight and a shoulder rest. It fires "bazooka rockets", pointed rockets with
-fins.
+Look: a long olive-green tube with a sight and a shoulder rest. It fires "bazooka rockets", pointed rockets with fins.
+It is very large, well over the hero's height from end to end.
 
 It holds 1 rocket and reloads slowly. One rocket per pull, no burst. Rockets fly at medium speed, do 3 damage and knock
 monsters back a lot. Where a rocket hits a monster or a wall it explodes for 3 damage to every monster nearby, and
@@ -4586,6 +4637,7 @@ back a lot and can roll through one monster into a second.
         "ballista",
         "ballista_bolt",
         {
+            "size": "very_large",
             "ammo": 1,
             "reload_time": "slow",
             "damage": 5,
@@ -4599,7 +4651,8 @@ back a lot and can roll through one monster into a second.
         """
 Replace the pistol with a "ballista".
 
-Look: a heavy wooden crossbow on a frame with thick rope cords. It fires "ballista bolts", huge iron-tipped spears.
+Look: a heavy wooden crossbow on a frame with thick rope cords. It fires "ballista bolts", huge iron-tipped spears. It's
+a very large weapon, noticeably bigger than the hero.
 
 It holds 1 bolt and is slow to reload. Each shot fires a single bolt straight at the crosshair. Bolts fly fast, travel
 about the width of the room, do 5 damage, knock monsters back a lot and can skewer up to 4 monsters.
@@ -4653,6 +4706,7 @@ It holds a few blades and takes a medium time to reload. Blades fly at medium sp
         "coin_gun",
         "coin",
         {
+            "size": "small",
             "ammo": "high",
             "time_between_shots": 0.15,
             "damage": 0.5,
@@ -4664,7 +4718,8 @@ It holds a few blades and takes a medium time to reload. Blades fly at medium sp
         """
 Give the hero a "coin gun" in place of the pistol.
 
-Appearance: a gold-plated gun with a coin slot on the side. It fires "coins", small shiny gold coins.
+Appearance: a gold-plated gun with a coin slot on the side. It fires "coins", small shiny gold coins. It is small, about
+the size of the old pistol.
 
 It holds a lot of coins and fires one every 0.15 seconds while held. Coins fly fast, stray up to 6 degrees either side
 of the aim, do 0.5 damage, don't push monsters back and bounce off a wall once.
@@ -4961,6 +5016,7 @@ monsters back and bounce off walls twice.
         "machine_pistol",
         "machine_pistol_round",
         {
+            "size": "small",
             "ammo": "high",
             "time_between_shots": 0.08,
             "scatter": 7,
@@ -4972,7 +5028,8 @@ monsters back and bounce off walls twice.
         """
 Give the hero a "machine pistol" instead of the regular pistol.
 
-Appearance: a compact black pistol with an extended magazine. It fires "machine pistol rounds", small brass bullets.
+Appearance: a compact black pistol with an extended magazine. It fires "machine pistol rounds", small brass bullets. It
+is small, well under half the hero's height.
 
 It holds a lot of rounds and reloads fast. It isn't a burst weapon: holding the trigger just keeps firing, one round
 every 0.08 seconds. Rounds fly fast, kick up to 7 degrees either side of the aim and do 0.5 damage.
@@ -4982,6 +5039,7 @@ every 0.08 seconds. Rounds fly fast, kick up to 7 degrees either side of the aim
         "gatling_gun",
         "gatling_round",
         {
+            "size": "very_large",
             "ammo": "high",
             "time_between_shots": 0.04,
             "scatter": 5,
@@ -4995,6 +5053,7 @@ every 0.08 seconds. Rounds fly fast, kick up to 7 degrees either side of the aim
 Replace the pistol with a "gatling gun".
 
 Look: a big six-barrelled rotary gun with a hand crank and an ammo belt. It fires "gatling rounds", long brass bullets.
+It is very large, well over the hero's height from end to end.
 
 It holds a huge belt and is slow to reload. Holding the trigger fires 25 rounds a second. Rounds travel about the width
 of the room, stray up to 5 degrees either side of the aim, do 0.5 damage, push monsters back a little and stop at the

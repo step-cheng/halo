@@ -10,6 +10,7 @@ from typing import Any
 from halo.configs.script_arguments import DEFAULT_ANSWER_FIELD
 from halo.data.sources.loading import load_dataset_split
 from halo.entrypoints.eval_contract import (
+    build_partial_writer,
     load_training_contract,
     reject_flag_owned_env_kwargs,
     reject_trajectory_flags_without_a_path,
@@ -87,6 +88,7 @@ def run_generic_env_eval(args: argparse.Namespace) -> None:
     turns_override = {"max_turns": args.max_turns} if args.max_turns is not None else {}
     # The training run's env config first, the flags over it: an eval under a contract grades as the run did.
     env = build_environment(env_type, {**trained_env, **turns_override, **env_kwargs})
+    partial = None
     try:
         rollout = rollout_config_from_args(args, contract, env, default_temperature=RolloutConfig.temperature)
         # A judge or reward-model term is probed before any episode runs, as the trainer does at launch.
@@ -98,6 +100,17 @@ def run_generic_env_eval(args: argparse.Namespace) -> None:
         client = build_openai_client(base_url=args.base_url, api_key_override=args.api_key)
 
         traj_path = resolve_trajectory_path(args, env_type, args.split)
+        meta_extra = {"env_kwargs": {**trained_env, **env_kwargs}}
+        partial = build_partial_writer(
+            args,
+            traj_path,
+            env=env,
+            env_type=env_type,
+            split=args.split,
+            rollout=rollout,
+            num_samples=args.num_samples,
+            meta_extra=meta_extra,
+        )
 
         results = asyncio.run(
             collect_results(
@@ -111,10 +124,13 @@ def run_generic_env_eval(args: argparse.Namespace) -> None:
                 collect_trajectories=bool(traj_path),
                 include_reasoning=args.save_reasoning,
                 seed=args.seed,
+                on_sample=partial,
             )
         )
     finally:
         env.close()
+        if partial is not None:
+            partial.close()
     report(results, num_samples=args.num_samples, title=f"{env_type} on {args.dataset}", group_label=args.group_by)
     write_eval_outputs(
         args,
@@ -125,5 +141,5 @@ def run_generic_env_eval(args: argparse.Namespace) -> None:
         split=args.split,
         rollout=rollout,
         num_samples=args.num_samples,
-        meta_extra={"env_kwargs": {**trained_env, **env_kwargs}},
+        meta_extra=meta_extra,
     )

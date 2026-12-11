@@ -11,7 +11,7 @@ import os
 import re
 import statistics
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
 from functools import partial
 from typing import Any
@@ -89,6 +89,25 @@ def trajectory_path(directory: str, *parts: str) -> str:
     return os.path.join(directory, f"{name}.jsonl")
 
 
+def episode_record(index: int, row: dict[str, Any], sample_index: int, sample: dict[str, Any]) -> dict[str, Any]:
+    """The ``{"type": "episode"}`` line of sample ``sample_index`` of the ``index``-th example."""
+    rec: dict[str, Any] = {
+        "type": "episode",
+        "index": index,
+        "id": row.get("id"),
+        "group": row.get("group"),
+        "sample_index": sample_index,
+        "reward": sample.get("reward"),
+        "success": sample.get("success"),
+        GENERATION_ERROR_KEY: sample.get(GENERATION_ERROR_KEY),
+        "stats": sample.get("stats"),
+    }
+    traj = sample.get("trajectory")
+    if traj is not None:
+        rec.update(traj)
+    return rec
+
+
 def write_trajectories_jsonl(path: str, meta: dict[str, Any], results: list[dict[str, Any]]) -> int:
     """A ``{"type": "meta"}`` line, then one ``{"type": "episode"}`` line per sample (``collect_trajectories=True``);
     returns the episode count."""
@@ -98,23 +117,30 @@ def write_trajectories_jsonl(path: str, meta: dict[str, Any], results: list[dict
         fh.write(json.dumps({"type": "meta", **meta}, default=str) + "\n")
         for index, r in enumerate(results):
             for i, s in enumerate(r.get("samples", [])):
-                rec: dict[str, Any] = {
-                    "type": "episode",
-                    "index": index,
-                    "id": r.get("id"),
-                    "group": r.get("group"),
-                    "sample_index": i,
-                    "reward": s.get("reward"),
-                    "success": s.get("success"),
-                    GENERATION_ERROR_KEY: s.get(GENERATION_ERROR_KEY),
-                    "stats": s.get("stats"),
-                }
-                traj = s.get("trajectory")
-                if traj is not None:
-                    rec.update(traj)
-                fh.write(json.dumps(rec, default=str) + "\n")
+                fh.write(json.dumps(episode_record(index, r, i, s), default=str) + "\n")
                 count += 1
     return count
+
+
+class PartialTrajectoryWriter:
+    """Appends each finished episode to ``path`` as it ends, after a meta line, so a run that stops early keeps the
+    episodes it finished; the lines come in completion order. Call from the event loop that runs the episodes."""
+
+    def __init__(self, path: str, meta: dict[str, Any]) -> None:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        self.path = path
+        self._fh = open(path, "w")  # noqa: SIM115 - held open across the run, closed by close()
+        self._write({"type": "meta", **meta})
+
+    def __call__(self, index: int, row: dict[str, Any], sample_index: int, sample: dict[str, Any]) -> None:
+        self._write(episode_record(index, row, sample_index, sample))
+
+    def close(self) -> None:
+        self._fh.close()
+
+    def _write(self, record: dict[str, Any]) -> None:
+        self._fh.write(json.dumps(record, default=str) + "\n")
+        self._fh.flush()
 
 
 def reject_answerless_examples(env: EnvironmentBase, examples: list[dict[str, Any]], source: str) -> None:
@@ -341,8 +367,10 @@ async def collect_results(
     collect_trajectories: bool = False,
     include_reasoning: bool = False,
     seed: int | None = None,
+    on_sample: Callable[[int, dict[str, Any], int, dict[str, Any]], None] | None = None,
 ) -> list[dict[str, Any]]:
-    """One ``{"group", "id", "samples"}`` result per example. The trainer's turn-cap gate (:func:`efforts_by_level`)
+    """One ``{"group", "id", "samples"}`` result per example; ``on_sample(row, {"group", "id"}, sample, record)`` runs
+    as each episode ends. The trainer's turn-cap gate (:func:`efforts_by_level`)
     runs first, so a bad level refuses the run up front, and a ``seed`` in ``HALO_EVAL_EXTRA_BODY`` raises when
     ``num_samples > 1`` or beside ``seed``, which seeds each request by :func:`resolve_request_seed`."""
     efforts_by_level(
@@ -378,11 +406,13 @@ async def collect_results(
             rec = _sample_record(env, traj, success_threshold)
             if collect_trajectories:
                 rec["trajectory"] = serialize_trajectory(traj, include_reasoning)
-            return rec
         except Exception as e:  # one bad episode must not sink the batch
             reason = describe_exception(e)
             logger.warning(f"Eval episode failed (id={example.get('id')}): {reason}")
-            return {"reward": 0.0, "success": False, "stats": {}, "error": reason}
+            rec = {"reward": 0.0, "success": False, "stats": {}, "error": reason}
+        if on_sample is not None:
+            on_sample(row, {"group": example.get("group"), "id": example.get("id")}, index, rec)
+        return rec
 
     async def one(row: int, example: dict[str, Any], task: Any) -> dict[str, Any]:
         samples = await asyncio.gather(*[sample(row, index, example, task) for index in range(num_samples)])

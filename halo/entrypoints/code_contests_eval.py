@@ -9,6 +9,7 @@ from typing import Any
 
 from halo.entrypoints.eval_contract import (
     DEFAULT_SPLIT,
+    build_partial_writer,
     load_training_contract,
     reject_flag_owned_env_kwargs,
     reject_trajectory_flags_without_a_path,
@@ -196,6 +197,7 @@ def run_code_contests_eval(args: argparse.Namespace) -> None:
     env_config = resolve_env_config(args, trained_env, env_kwargs)
     reasoning_effort = env_config["reasoning_effort"]
     env = build_environment(env_type, env_config)
+    partial = None
     try:
         rollout = rollout_config_from_args(args, contract, env, default_temperature=DEFAULT_TEMPERATURE)
         logger.info("reasoning_effort=%s, max_tokens=%d", reasoning_effort, rollout.max_tokens)
@@ -205,6 +207,17 @@ def run_code_contests_eval(args: argparse.Namespace) -> None:
         client = build_openai_client(base_url=args.base_url, api_key_override=args.api_key)
 
         traj_path = run_trajectory_path(args, env, selection)
+        meta_extra = contest_meta(args.adapter, selection, env, reasoning_effort, env_config)
+        partial = build_partial_writer(
+            args,
+            traj_path,
+            env=env,
+            env_type=env_type,
+            split=args.split,
+            rollout=rollout,
+            num_samples=args.num_samples,
+            meta_extra=meta_extra,
+        )
 
         results = asyncio.run(
             collect_results(
@@ -217,10 +230,13 @@ def run_code_contests_eval(args: argparse.Namespace) -> None:
                 collect_trajectories=bool(traj_path),
                 include_reasoning=args.save_reasoning,
                 seed=args.seed,
+                on_sample=partial,
             )
         )
     finally:
         env.close()
+        if partial is not None:
+            partial.close()
     scope = ", ".join(part for part in (args.adapter, selection.label, f"{env.eval_protocol} protocol") if part)
     report(
         results,
@@ -237,5 +253,5 @@ def run_code_contests_eval(args: argparse.Namespace) -> None:
         split=args.split,
         rollout=rollout,
         num_samples=args.num_samples,
-        meta_extra=contest_meta(args.adapter, selection, env, reasoning_effort, env_config),
+        meta_extra=meta_extra,
     )

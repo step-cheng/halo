@@ -3,6 +3,7 @@
 A recording keeps the verdict but never the answer key; a generation the driver lost is a generation error, out
 of every score, while one the episode's own request lost is graded on what it earned."""
 
+import asyncio
 import hashlib
 import itertools
 import json
@@ -32,6 +33,7 @@ from halo.environments.episodes.reasoning_effort import stable_reasoning_effort
 from halo.environments.protocols.native_tool_use import NativeToolUseEnvironment
 from halo.environments.rollout_config import RANDOM_REASONING_EFFORT, RolloutConfig
 from halo.environments.rollouts.eval_runner import (
+    PartialTrajectoryWriter,
     collect_results,
     report,
     run_episode,
@@ -139,6 +141,40 @@ def test_a_generation_error_is_recorded_with_its_episode(tmp_path):
         episode = [json.loads(line) for line in f][1]
     assert episode[eval_runner.GENERATION_ERROR_KEY] == "NotFoundError: gone"
     assert episode["reward"] is None and episode["success"] is None
+
+
+async def test_a_run_stopped_early_keeps_its_finished_episodes(monkeypatch, tmp_path):
+    """Each episode reaches the partial file, flushed, as it ends, an episode that raised included, so a run killed
+    before it writes its full file leaves the finished episodes on disk."""
+    never = asyncio.Event()
+
+    async def _episode(env, task, context, *args, **kwargs):
+        if context["kind"] == "slow":
+            await never.wait()
+        if context["kind"] == "raises":
+            raise TimeoutError
+        return _leaky_traj()
+
+    monkeypatch.setattr(eval_runner, "run_episode", _episode)
+    path = tmp_path / "traj.jsonl.partial"
+    writer = PartialTrajectoryWriter(str(path), {"model": "m"})
+    examples = [{"prompt": "q", "context": {"kind": kind}, "id": kind} for kind in ("slow", "fast", "raises")]
+    run = collect_results(
+        _tooled_env(), examples, client=object(), rollout=_RETRYING, collect_trajectories=True, on_sample=writer
+    )
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(run, timeout=0.5)
+
+    # Read while the writer is still open: what a killed process leaves is only what was flushed.
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    writer.close()
+    assert lines[0] == {"type": "meta", "model": "m"}
+    episodes = {line["id"]: line for line in lines[1:]}
+    assert sorted(episodes) == ["fast", "raises"]  # the slow one never ended, so it is not there
+    fast = episodes["fast"]
+    assert fast["type"] == "episode" and fast["index"] == 1 and fast["sample_index"] == 0
+    assert fast["reward"] == 1.0 and [m["role"] for m in fast["messages"]] == ["system", "user", "assistant"]
+    assert episodes["raises"]["index"] == 2 and episodes["raises"]["success"] is False
 
 
 async def test_an_episode_that_raises_records_its_exception_type(monkeypatch):

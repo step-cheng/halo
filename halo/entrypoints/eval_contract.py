@@ -23,7 +23,7 @@ from halo.environments.rollout_config import (
     resolve_rollout_stop_token_ids,
 )
 from halo.environments.rollouts.engine_wire import reject_unenforceable_thinking_budget
-from halo.environments.rollouts.eval_runner import trajectory_path, write_trajectories_jsonl
+from halo.environments.rollouts.eval_runner import PartialTrajectoryWriter, trajectory_path, write_trajectories_jsonl
 from halo.inference.openai_client import REQUEST_TIMEOUT_SECONDS
 from halo.models.introspection.config_access import config_model_types
 from halo.weight_sync.registry import resolve_weight_sync_client
@@ -145,16 +145,15 @@ def reject_flag_owned_env_kwargs(env_kwargs: dict, flag_owned: tuple[str, ...]) 
 
 def reject_trajectory_flags_without_a_path(args: argparse.Namespace) -> None:
     """An empty ``--save_trajectories`` or ``--trajectory_dir`` reads as unset, so the run would end with no trajectory
-    file, and ``--save_reasoning`` has no file to write into without one of them."""
+    file, and ``--save_reasoning`` and ``--save_partial`` have no file to write into without one of them."""
     for flag in ("save_trajectories", "trajectory_dir"):
         if getattr(args, flag) == "":
             raise SystemExit(
                 f"--{flag} names no path, so the run would write no trajectory file: give it a path or leave it out"
             )
-    if args.save_reasoning and args.save_trajectories is None and args.trajectory_dir is None:
-        raise SystemExit(
-            "--save_reasoning writes into the trajectory file: add --save_trajectories or --trajectory_dir"
-        )
+    for flag in ("save_reasoning", "save_partial"):
+        if getattr(args, flag, False) and args.save_trajectories is None and args.trajectory_dir is None:
+            raise SystemExit(f"--{flag} writes into the trajectory file: add --save_trajectories or --trajectory_dir")
 
 
 def resolve_trajectory_path(args: argparse.Namespace, *parts: str) -> str | None:
@@ -164,6 +163,46 @@ def resolve_trajectory_path(args: argparse.Namespace, *parts: str) -> str | None
     if args.trajectory_dir:
         return trajectory_path(args.trajectory_dir, args.model, *parts)
     return None
+
+
+def build_eval_meta(
+    args: argparse.Namespace,
+    *,
+    env: EnvironmentBase,
+    env_type: str,
+    split: str,
+    rollout: RolloutConfig,
+    num_samples: int,
+    meta_extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The trajectory file's meta line: the run's whole contract plus ``meta_extra``."""
+    return {
+        "model": args.model,
+        "env_type": env_type,
+        "dataset": args.dataset,
+        "config": args.config,
+        "split": split,
+        # The env's resolved cap, not a flag: an omitted --max_turns leaves the env class's own value.
+        "max_turns": env.max_turns,
+        "rollout": asdict(rollout),
+        "training_config": args.training_config,
+        "num_samples": num_samples,
+        "save_reasoning": args.save_reasoning,
+        "seed": args.seed,
+        "system_prompt": env.system_prompt,
+        "tools": env.get_tools_schema(),
+        **(meta_extra or {}),
+    }
+
+
+def build_partial_writer(
+    args: argparse.Namespace, traj_path: str | None, **meta: Any
+) -> PartialTrajectoryWriter | None:
+    """Under ``--save_partial``, a writer appending each episode to ``<traj_path>.partial`` as it ends, its meta line
+    built by :func:`build_eval_meta` from ``meta``; else None."""
+    if not (args.save_partial and traj_path):
+        return None
+    return PartialTrajectoryWriter(f"{traj_path}.partial", build_eval_meta(args, **meta))
 
 
 def write_eval_outputs(
@@ -189,22 +228,10 @@ def write_eval_outputs(
 
     if not traj_path:
         return
-    meta = {
-        "model": args.model,
-        "env_type": env_type,
-        "dataset": args.dataset,
-        "config": args.config,
-        "split": split,
-        # The env's resolved cap, not a flag: an omitted --max_turns leaves the env class's own value.
-        "max_turns": env.max_turns,
-        "rollout": asdict(rollout),
-        "training_config": args.training_config,
-        "num_samples": num_samples,
-        "save_reasoning": args.save_reasoning,
-        "seed": args.seed,
-        "system_prompt": env.system_prompt,
-        "tools": env.get_tools_schema(),
-        **(meta_extra or {}),
-    }
+    meta = build_eval_meta(
+        args, env=env, env_type=env_type, split=split, rollout=rollout, num_samples=num_samples, meta_extra=meta_extra
+    )
     count = write_trajectories_jsonl(traj_path, meta, results)
     logger.info("Wrote %d trajectories to %s", count, traj_path)
+    if args.save_partial and os.path.exists(f"{traj_path}.partial"):
+        os.remove(f"{traj_path}.partial")  # the full file holds every episode now

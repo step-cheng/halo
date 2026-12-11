@@ -117,14 +117,22 @@ def size(meas: dict[str, Any]) -> float | None:
     return max(max(right - left, bottom - top) for left, top, right, bottom in edges) if edges else None
 
 
-def windup_s(meas: dict[str, Any]) -> list[float] | None:
-    ticks = dig(meas, "cycle", "phase_ticks", "WINDUP")
-    return [n * TICK_S for n in ticks] if ticks else None
-
-
 def damage(meas: dict[str, Any]) -> list[int] | None:
     values = sorted(set(dig(meas, "cycle", "damage") or []) | set(dig(meas, "cycle", "shot_damage") or []))
     return values or None
+
+
+def attacked(meas: dict[str, Any]) -> bool:
+    """Whether the probe saw it start an attack, land a hit or fire a shot."""
+    return bool(dig(meas, "cycle", "attacks") or damage(meas) or dig(meas, "cycle", "shot_kinds"))
+
+
+def windup_s(meas: dict[str, Any]) -> list[float] | None:
+    """Each wind-up's length; 0 for a monster that attacks with none ("no wind-up at all" is the fastest wind-up)."""
+    ticks = dig(meas, "cycle", "phase_ticks", "WINDUP")
+    if ticks:
+        return [n * TICK_S for n in ticks]
+    return [0.0] if attacked(meas) else None
 
 
 READERS: dict[str, Callable[[dict[str, Any]], Any]] = {
@@ -192,21 +200,21 @@ def spread(meas: dict[str, Any]) -> tuple[str | None, list[float]]:
     return spread_shape(dig(meas, "cycle", "volley_offsets_deg") or [], TOLERANCE["spread"][0])
 
 
-def attacked(meas: dict[str, Any]) -> bool:
-    """Whether the probe saw it start an attack, land a hit or fire a shot."""
-    return bool(dig(meas, "cycle", "attacks") or damage(meas) or dig(meas, "cycle", "shot_kinds"))
-
-
 def phase_moves(meas: dict[str, Any], phase: str) -> bool | None:
-    """Whether its median speed in ``phase`` is a walking speed: a short hop within the phase does not count. A phase
-    it never enters though it attacks (a shot fired straight from the wind-up, as the troll's) has no time to move in:
-    False. None when the probe failed or never saw it attack."""
+    """Whether its median speed in ``phase`` is a walking speed: a short hop within the phase does not count. An attack
+    fired straight from the wind-up (the troll's shot) is judged by the wind-up; any other phase it never enters though
+    it attacks: False. None when the probe failed or never saw it attack."""
     medians = dig(meas, "phase_moving")
     if not isinstance(medians, dict):
         return None
     if medians.get(phase) is not None:
         return medians[phase] >= MOVING_SPEED
-    return False if attacked(meas) else None
+    if not attacked(meas):
+        return None
+    if phase == "ACTIVE" and medians.get("WINDUP") is not None:
+        # The attack lands at the wind-up's end (the troll's shot): it moves while attacking if it moves up to it.
+        return medians["WINDUP"] >= MOVING_SPEED
+    return False
 
 
 # --------------------------------------------------------------------------- norms

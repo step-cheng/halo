@@ -10,7 +10,15 @@ from typing import Any
 import pytest
 
 from halo.environments.tasks.dungeon import areas  # noqa: F401 - registers the families
-from halo.environments.tasks.dungeon.new_monsters.grading import MOVEMENT, expected_range, spread, verify_base
+from halo.environments.tasks.dungeon.new_monsters.grading import (
+    BANDS,
+    MOVEMENT,
+    expected_range,
+    phase_moves,
+    spread,
+    verify_base,
+    windup_s,
+)
 from halo.environments.tasks.dungeon.new_monsters.measure import collateral
 from halo.environments.tasks.dungeon.task import Change, Task, get_area, get_family
 
@@ -224,6 +232,26 @@ def test_verify_base_rejects_a_game_that_already_has_a_new_monster() -> None:
     verify_base(base)
     with pytest.raises(ValueError):
         verify_base({**base, "new": {"kinds": ["bat"]}})
+
+
+def test_a_monster_that_attacks_with_no_wind_up_reads_as_a_fast_wind_up():
+    """A monster that "slashes with no wind-up at all" has the fastest wind-up: 0 s, in the fast band, not the medium."""
+    no_windup = {"cycle": {"attacks": 3, "damage": [2], "phase_ticks": {"ACTIVE": [3, 3]}}}
+    lo, hi = BANDS["melee_windup"]["fast"]
+    assert windup_s(no_windup) == [0.0] and lo <= 0.0 <= hi
+    assert not BANDS["melee_windup"]["medium"][0] <= 0.0 < BANDS["melee_windup"]["medium"][1]
+    assert windup_s({"cycle": {"phase_ticks": {}}}) is None, "never seen attacking: nothing measured"
+
+
+@pytest.mark.parametrize(
+    ("windup_speed", "moves"),
+    [(150.9, True), (0.0, False)],
+    ids=["saucer-fires-on-the-move", "archer-stands-to-shoot"],
+)
+def test_an_attack_fired_from_the_wind_up_moves_while_attacking_only_if_the_wind_up_moves(windup_speed, moves):
+    meas = {"phase_moving": {"MOVE": 168.1, "WINDUP": windup_speed}, "cycle": {"attacks": 2, "shot_kinds": ["orb"]}}
+    assert phase_moves(meas, "ACTIVE") is moves
+    assert phase_moves({"phase_moving": {"MOVE": 168.1}, "cycle": {"attacks": 2}}, "ACTIVE") is False
 
 
 if __name__ == "__main__":

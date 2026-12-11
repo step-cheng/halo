@@ -1,0 +1,22 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-retry/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 27  tasks 27
+  overall       n=  27 gen_err=  0 success=0.259 mean_score=0.59 score>=0.9=13
+  new_monsters  n=  16 gen_err=  0 success=0.312 mean_score=0.812 score>=0.9=10
+  new_weapons   n=  11 gen_err=  0 success=0.182 mean_score=0.267 score>=0.9=3
+  success@1 (any sample): 7/27
+  tasks solved at least once: ['new_monsters-dairy_cow', 'new_monsters-gym_bro', 'new_monsters-lumberjack', 'new_monsters-mall_santa', 'new_monsters-mortar_gnome', 'new_weapons-bowling_cannon', 'new_weapons-plasma_cannon']
+  grade status: {'failed': 20, 'passed': 7}
+  score histogram (floor to 0.1): {'0.0': 10, '0.7': 1, '0.8': 3, '0.9': 6, '1.0': 7}
+  turns/episode              median 44  mean 43.0  p10 32  p90 53  max 59
+  tool_calls/episode         median 80  mean 78.3  p10 62  p90 89  max 95
+  completion_tokens/episode  median 38523  mean 39023.9  p10 28950  p90 47730  max 73622
+  prompt_tokens/episode      median 2725326  mean 2862229.0  p10 1650191  p90 3863171  max 5081658
+  reasoning_chars/episode    median 61282  mean 66467.7  p10 41572  p90 97972  max 152488
+  reasoning_turns/episode    median 28  mean 26.3  p10 18  p90 32  max 36
+  reasoning chars/turn       median 95  mean 1547.1  p10 0  p90 5011  max 29048  (share of turns with reasoning 0.61)
+  tool mix (all episodes): {'read_file': 1360, 'run_code': 285, 'write_file': 223, 'run_bash_command': 198, 'list_files': 48}
+  solved   n=7 medians {'turns': 46, 'tool_calls': 80, 'completion_tokens': 40716}
+  unsolved n=20 medians {'turns': 42, 'tool_calls': 82, 'completion_tokens': 35555}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 77,280,184  completion 1,053,645  cached 71,586,688
+  cost: $101.08 total, $3.74/episode

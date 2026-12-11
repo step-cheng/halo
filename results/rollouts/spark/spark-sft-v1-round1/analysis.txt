@@ -1,0 +1,22 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-round1/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 22  tasks 22
+  overall       n=  22 gen_err=  0 success=0.636 mean_score=0.925 score>=0.9=19
+  new_monsters  n=  13 gen_err=  0 success=0.692 mean_score=0.963 score>=0.9=11
+  new_weapons   n=   9 gen_err=  0 success=0.556 mean_score=0.87 score>=0.9=8
+  success@1 (any sample): 14/22
+  tasks solved at least once: ['new_monsters-angry_printer', 'new_monsters-cobra', 'new_monsters-crossbowman', 'new_monsters-frog', 'new_monsters-green_slime', 'new_monsters-mummy_cat', 'new_monsters-octopus', 'new_monsters-orc_warlord', 'new_monsters-sunflower_sniper', 'new_weapons-dart_gun', 'new_weapons-denture_launcher', 'new_weapons-fish_cannon', 'new_weapons-poison_staff', 'new_weapons-thorn_wand']
+  grade status: {'passed': 14, 'failed': 8}
+  score histogram (floor to 0.1): {'0.0': 1, '0.8': 2, '0.9': 5, '1.0': 14}
+  turns/episode              median 42  mean 42.4  p10 36  p90 49  max 64
+  tool_calls/episode         median 74  mean 74.7  p10 64  p90 85  max 91
+  completion_tokens/episode  median 40920  mean 38499.8  p10 27346  p90 49188  max 58190
+  prompt_tokens/episode      median 2744108  mean 2720148.2  p10 1796939  p90 3693150  max 4871449
+  reasoning_chars/episode    median 74532  mean 70716.2  p10 41708  p90 110086  max 115103
+  reasoning_turns/episode    median 26  mean 26.1  p10 19  p90 34  max 43
+  reasoning chars/turn       median 90  mean 1667.5  p10 0  p90 4793  max 43290  (share of turns with reasoning 0.62)
+  tool mix (all episodes): {'read_file': 1052, 'write_file': 188, 'run_code': 187, 'run_bash_command': 176, 'list_files': 41}
+  solved   n=14 medians {'turns': 42, 'tool_calls': 74, 'completion_tokens': 40920}
+  unsolved n=8 medians {'turns': 45, 'tool_calls': 74, 'completion_tokens': 45968}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 59,843,260  completion 846,995  cached 55,086,960
+  cost: $78.40 total, $3.56/episode

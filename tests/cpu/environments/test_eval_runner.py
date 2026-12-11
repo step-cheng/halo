@@ -397,6 +397,25 @@ async def test_completed_episode_still_pays_success(monkeypatch):
     assert traj.total_reward == pytest.approx(1.0)
 
 
+def _billed(reply, prompt_tokens: int, cached: int | None):
+    """``reply`` with the input usage a hosted server reports; ``cached=None`` sends no cache details."""
+    data = reply.model_dump()
+    data["usage"]["prompt_tokens"] = prompt_tokens
+    if cached is not None:
+        data["usage"]["prompt_tokens_details"] = {"cached_tokens": cached}
+    return types.SimpleNamespace(model_dump=lambda: data)
+
+
+async def test_episode_stats_sum_the_input_tokens_every_turn_was_billed(monkeypatch):
+    """Each turn resends the whole context, so the episode's input is the sum of its turns' prompt_tokens."""
+    first = _billed(_tool_call_response(), 100, None)
+    final = _billed(chat_reply(answer="done", completion_tokens=2), 250, 90)
+    traj = await _run_scripted_episode(_tooled_env(), [first, final], monkeypatch)
+
+    stats = traj.info["_eval_stats"]
+    assert (stats["prompt_tokens"], stats["cached_prompt_tokens"], stats["completion_tokens"]) == (350, 90, 5)
+
+
 async def test_length_cutoff_is_recovered_offline_exactly_as_online(monkeypatch):
     """Without the engine's ``finish_reason`` in the step context, a cut turn arrives as a text answer and the env
     grades the fragment, diverging from online."""

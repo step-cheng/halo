@@ -89,6 +89,10 @@ class TurnGeneration:
     routing_mask: str | None = None
     routing_prompt_tokens: int | None = None
     prompt_token_ids: list[int] | None = None
+    prompt_tokens: int | None = None
+    """The request's input length as the server billed it (``usage.prompt_tokens``), where it reported one."""
+    cached_prompt_tokens: int | None = None
+    """How many of those the server read from its prefix cache (``usage.prompt_tokens_details.cached_tokens``)."""
 
 
 def describe_exception(exc: BaseException) -> str:

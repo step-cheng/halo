@@ -329,6 +329,9 @@ async def run_episode(
         "generations": len(played.turns),
         "tool_calls": traj.info.get(TOTAL_TOOL_CALLS_KEY, 0),
         "completion_tokens": played.generated,
+        # Input is resent every turn, so it dominates a hosted model's bill.
+        "prompt_tokens": sum(turn.prompt_tokens or 0 for turn in played.turns),
+        "cached_prompt_tokens": sum(turn.cached_prompt_tokens or 0 for turn in played.turns),
         "length_capped": any(turn.finish_reason == FINISH_REASON_LENGTH for turn in played.turns),
         "empty_turns": traj.info.get(EMPTY_TURNS_KEY, 0),
     }

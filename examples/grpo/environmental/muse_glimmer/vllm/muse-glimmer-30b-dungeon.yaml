@@ -1,0 +1,31 @@
+# Environmental GRPO — Muse Glimmer 30B on the dungeon tasks (new_monsters / new_weapons), vLLM rollouts.
+# For now this is the eval contract: scripts/environments/dungeon/eval_glimmer.sbatch passes it to eval_dungeon.py as
+# --training_config, which reads the environment and rollout sections below and ignores the rest. Add the GRPO,
+# training and output sections to train from the same contract, so base and checkpoint evals compare directly.
+# Serve with: start_vllm_for_halo.sh (MODEL=meta-models/Muse-Glimmer-30B: muse_glimmer tool and reasoning parsers,
+#   the chat template pinned below, --moe-backend triton).
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja  # the file the server is started with
+force_chat_template: true
+
+# --- Environment ---
+environment_type: dungeon_swe
+max_turns: 100
+environment_kwargs:
+  hint: agents
+  reasoning_effort: high
+  carry_reasoning: true
+  reasoning_history: all   # needs carry_reasoning; the Muse templates render every turn's reasoning
+
+# --- Rollout Servers ---
+rollout_backend: vllm
+rollout_server_url: http://localhost:8000   # training only; the eval takes --base_url
+
+# --- Rollout Generation ---
+rollout_temperature: 1.0
+rollout_top_p: 0.95
+rollout_top_k: 64
+request_timeout: 600   # s per model turn; 120 cuts long reasoning turns of a dense model under load

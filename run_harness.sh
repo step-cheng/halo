@@ -1,6 +1,6 @@
 #!/bin/bash
 # Game prompts through the dungeon_swe environment (Halo's swe tools, loop and grader).
-# Run inside the Halo image (enter_halo.sh), from anywhere:
+# Run inside the Halo image (enter_halo_ro.sh), from anywhere:
 #   bash scripts/environments/dungeon/run_harness.sh claude [model]           # claude -p on your login (haiku, sonnet, opus)
 #   bash scripts/environments/dungeon/run_harness.sh vllm <base_url> <model> [eval_env flags]  # a served model, e.g. Glimmer
 # Settings from the environment:
@@ -23,7 +23,7 @@
 PROMPT=${PROMPT:-easy/easy0}
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-[ "${HALO_IN_CONTAINER:-}" = 1 ] || { echo "run inside the Halo image (enter_halo.sh)" >&2; exit 1; }
+[ "${HALO_IN_CONTAINER:-}" = 1 ] || { echo "run inside the Halo image (enter_halo_ro.sh)" >&2; exit 1; }
 
 max_turns=${MAX_TURNS:-20}
 run=${RUN:-$PROMPT}

@@ -60,6 +60,9 @@ WALL_SATELLITE_X = 455.0
 REACH_OFFSETS = tuple(float(d) for d in range(18, -1, -1))
 BOUNCE_AIM = Vec2(450, LANE_Y + 104)  # down and right: off the bottom wall, clear of the pillars
 SELF_BLAST_POS = Vec2(416, 220)  # the hero 48 px from where its shot meets the right wall
+# A held trigger this long past the last shot ends a recording: longer than any pause weapons/measure.py reads as
+# a reload (RELOAD_GAP), shorter than the pistol's 1.2 s reload.
+QUIET_SECONDS = 1.0
 
 
 def aimed() -> Any:
@@ -413,8 +416,9 @@ def clear_room(state: Any, cfg: Any) -> None:
 
 
 def record_shots(player: Player, seconds: float, until: int | None = None) -> list[dict[str, Any]]:
-    """Hold fire for ``seconds`` (or until ``until`` trigger pulls), then let go; each frame that new hero
-    projectiles appeared is one shot, with its frame and projectiles."""
+    """Hold fire for up to ``seconds``, stopping at ``until`` trigger pulls or once the trigger has been held
+    QUIET_SECONDS past the last shot (the magazine is out), then let go; each frame that new hero projectiles
+    appeared is one shot, with its frame and projectiles."""
     seen = {p.id for p in hero_projectiles(player.state)}
     shots: list[dict[str, Any]] = []
     player.fire = True
@@ -426,6 +430,8 @@ def record_shots(player: Player, seconds: float, until: int | None = None) -> li
             shots.append({"step": i, "projectiles": [projectile_record(p) for p in new]})
             if until is not None and len(shots) >= until:
                 break
+        elif shots and (i - shots[-1]["step"]) * DT >= QUIET_SECONDS:
+            break
     player.fire = False
     player.frame(steps(0.3))
     return shots

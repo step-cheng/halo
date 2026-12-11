@@ -1,7 +1,7 @@
 """New-monster and new-weapon requests: a spec the task grader reads and a prompt a player might write for it.
 
-    python prompts/build_requests.py                      # check every spec and its coverage, write requests.jsonl
-    python prompts/build_requests.py --tasks runs/x.jsonl --pick 2 --seed 0   # also: task rows for eval_dungeon
+    python prompts/build_requests_cc_opus.py                 # check every spec and its coverage, write requests_cc_opus.jsonl
+    python prompts/build_requests_cc_opus.py --tasks runs/x.jsonl --pick 2 --seed 0   # also: task rows for eval_dungeon
 
 Run in the Halo image from the repo root: each spec is checked by the graders themselves (an unknown attribute or
 band word raises). Pixel-only attributes are worded relative to the hero or the room and stored as a wide range.
@@ -5187,7 +5187,7 @@ def main() -> None:
     if breaches:
         raise SystemExit("coverage bounds broken, nothing written:\n  " + "\n  ".join(breaches))
     for area, (_, reqs) in sets.items():
-        out = HERE / area / "requests.jsonl"
+        out = HERE / area / "requests_cc_opus.jsonl"
         with open(out, "w", encoding="utf-8") as f:
             for r in reqs:
                 f.write(json.dumps({"id": f"{area}-{r['name']}", **r}) + "\n")

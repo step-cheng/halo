@@ -1,0 +1,22 @@
+runs/sft/spark-sft-v1-nebius/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 20  tasks 20
+  overall       n=  20 gen_err=  0 success=0.650 mean_score=0.882 score>=0.9=17
+  new_monsters  n=  10 gen_err=  0 success=0.600 mean_score=0.969 score>=0.9=9
+  new_weapons   n=  10 gen_err=  0 success=0.700 mean_score=0.794 score>=0.9=8
+  success@1 (any sample): 13/20
+  tasks solved at least once: ['new_monsters-dire_wolf', 'new_monsters-gravedigger', 'new_monsters-jousting_knight', 'new_monsters-sentry_turret', 'new_monsters-skeleton_archer', 'new_monsters-spore_shroom', 'new_weapons-ballista', 'new_weapons-bubble_gun', 'new_weapons-freeze_ray', 'new_weapons-hand_crossbow', 'new_weapons-honey_launcher', 'new_weapons-nail_gun', 'new_weapons-throwing_stars']
+  grade status: {'failed': 7, 'passed': 13}
+  score histogram (floor to 0.1): {'0.0': 2, '0.8': 1, '0.9': 4, '1.0': 13}
+  turns/episode              median 42  mean 42.9  p10 34  p90 56  max 62
+  tool_calls/episode         median 74  mean 75.8  p10 68  p90 91  max 99
+  completion_tokens/episode  median 40144  mean 39424.3  p10 28861  p90 51922  max 58789
+  prompt_tokens/episode      median 2491000  mean 2801604.0  p10 1738820  p90 4165289  max 5425193
+  reasoning_chars/episode    median 66636  mean 73775.2  p10 48430  p90 101321  max 124296
+  reasoning_turns/episode    median 26  mean 26.1  p10 18  p90 40  max 43
+  reasoning chars/turn       median 58  mean 1719.7  p10 0  p90 5514  max 37939  (share of turns with reasoning 0.61)
+  tool mix (all episodes): {'read_file': 962, 'run_code': 189, 'write_file': 170, 'run_bash_command': 155, 'list_files': 40}
+  solved   n=13 medians {'turns': 42, 'tool_calls': 74, 'completion_tokens': 39012}
+  unsolved n=7 medians {'turns': 40, 'tool_calls': 73, 'completion_tokens': 40593}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 56,032,079  completion 788,487  cached 52,627,760
+  cost: $73.39 total, $3.67/episode

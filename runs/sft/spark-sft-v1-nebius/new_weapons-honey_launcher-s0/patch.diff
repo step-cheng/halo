@@ -1,0 +1,395 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,9 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    bullet_dot_damage: float = 0.0  # damage per tick of damage-over-time
++    bullet_dot_interval: float = 0.0  # time between DoT ticks
++    bullet_dot_duration: float = 0.0  # total DoT duration
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +135,23 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++HONEY_LAUNCHER = GunConfig(
++    kind="honey_launcher",
++    projectile="honey_glob",
++    fire_cooldown=0.6,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=240.0,
++    bullet_damage=0.5,
++    bullet_lifetime=2.5,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++    bullet_dot_damage=0.25,
++    bullet_dot_interval=0.5,
++    bullet_dot_duration=3.0,
+ )
+ 
+ 
+@@ -309,7 +329,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HONEY_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/honey_glob.py b/src/dungeon/render/assets/honey_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/honey_glob.py
+@@ -0,0 +1,44 @@
++"""The honey launcher's honey glob: sticky amber drops with trailing glint. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++HONEY_GLOB_PALETTE: dict[str, RGBA] = {
++    "a": (255, 175, 35, 255),  # amber base
++    "o": (210, 120, 15, 255),  # darker amber shading
++    "y": (255, 210, 70, 255),  # golden highlight
++    "w": (255, 245, 180, 255),  # bright glint
++}
++
++HONEY_GLOB: Grid = (
++    "...aaa...",
++    "..aaaaa..",
++    ".aaaaaaa.",
++    ".aawaaaa.",
++    ".aaaaaaa.",
++    "..aaaaa..",
++    "...aaa...",
++)
++
++
++class HoneyGlobView(ProjectileView):
++    SPRITES = {"honey_glob": SpriteSpec((HONEY_GLOB,), HONEY_GLOB_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 195, 60)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Amber trail fading behind the glob, then the glob itself."""
++        d = p.vel.normalized()
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 220 - k * 35
++            # amber trail: warm orange fading
++            canvas.set_at(p.pos - d * (k + 2), (shade, int(shade * 0.65), 20))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/honey_launcher.py b/src/dungeon/render/assets/honey_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/honey_launcher.py
+@@ -0,0 +1,38 @@
++"""The honey launcher the hero holds: wooden beehive with golden nozzle. No pygame. Its numbers are HONEY_LAUNCHER in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HONEY_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "w": (142, 92, 46, 255),  # wood brown
++    "d": (90, 60, 28, 255),  # dark wood
++    "y": (250, 210, 60, 255),  # hive yellow
++    "o": (210, 150, 30, 255),  # honey stripe / amber
++    "g": (255, 220, 70, 255),  # gold nozzle
++    "b": (255, 245, 140, 255),  # highlight
++}
++
++# pointing right, beehive body with golden nozzle at the front
++HONEY_LAUNCHER_ART: Grid = (
++    "......yyyyyy.......",
++    "....yyyyyyyyyy.....",
++    "...yyyyyyyyyyyy....",
++    "..yyyyyoooooyyy....",
++    "..yyyyyoooooyyyggg.",
++    "..yyyyyoooooyyggggg",
++    "..yyyyyoooooyyyggg.",
++    "..yyyyyoooooyyy....",
++    "...yyyyyyyyyyyy....",
++    "....yyyyyyyyyy.....",
++    "......yyyyyy.......",
++    "......wwww.........",
++    "......wwww.........",
++    "......wwww.........",
++)
++
++
++class HoneyLauncherView(WeaponView):
++    SPRITES = {"honey_launcher": SpriteSpec((HONEY_LAUNCHER_ART,), HONEY_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (7, 10)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.honey_glob import HoneyGlobView
++from dungeon.render.assets.honey_launcher import HoneyLauncherView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "honey_glob": HoneyGlobView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "honey_launcher": HoneyLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/effects.py b/src/dungeon/render/effects.py
+--- a/src/dungeon/render/effects.py
++++ b/src/dungeon/render/effects.py
+@@ -16,6 +16,7 @@
+ from dungeon.sim.events import (
+     Event,
+     HeroHurt,
++    HoneyTick,
+     MonsterDied,
+     MonsterHurt,
+     ProjectileHitWall,
+@@ -76,6 +77,9 @@
+             elif isinstance(e, MonsterHurt):
+                 self.monster_flash[e.monster_id] = f.monster_flash_time
+                 self._burst(e.pos + Vec2(0, -9), 3, (255, 236, 150), 75.0, 0.15)
++            elif isinstance(e, HoneyTick):
++                self.monster_flash[e.monster_id] = f.monster_flash_time
++                self._burst(e.pos + Vec2(0, -9), 2, (255, 200, 60), 60.0, 0.12)
+             elif isinstance(e, MonsterDied):
+                 self.monster_flash.pop(e.monster_id, None)
+                 color = self.death_colors[e.kind]
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -8,6 +8,7 @@
+ from dungeon.sim.events import (
+     Event,
+     HeroHurt,
++    HoneyTick,
+     MonsterDied,
+     MonsterHurt,
+     ProjectileHitWall,
+@@ -42,31 +43,68 @@
+ 
+ 
+ def damage_hero(
+-    state: GameState, amount: int, source: Monster, cfg: GameConfig, events: list[Event]
++    state: GameState, amount: float, source: Monster, cfg: GameConfig, events: list[Event]
+ ) -> bool:
+     """Apply damage to the hero unless invincible. Returns True if damage was dealt."""
+     hero = state.hero
+     if hero.hp <= 0 or hero_invincible(hero, cfg):
+         return False
+-    hero.hp = max(0, hero.hp - amount)
++    hero.hp = max(0.0, hero.hp - amount)
+     hero.hurt_timer = cfg.hero.hurt_iframes
+     events.append(HeroHurt(amount, hero.hp, source.id, source.kind, hero.pos))
+     return True
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event]
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+-    monster.hp = max(0, monster.hp - amount)
++    monster.hp = max(0.0, monster.hp - amount)
+     d = direction.normalized()
+     monster.knockback = d * cfg.hit_reaction.knockback_speed
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
++
++
++def apply_honey_dot(monster: Monster, cfg: GameConfig) -> None:
++    """Apply or refresh the honey DoT on a monster."""
++    g = cfg.gun
++    if g.bullet_dot_duration <= 0.0:
++        return
++    monster.honey_timer = g.bullet_dot_duration
++    monster.honey_tick = g.bullet_dot_interval
++    monster.honey_damage = g.bullet_dot_damage
++    monster.honey_interval = g.bullet_dot_interval
++
++
++def update_honey_dots(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
++    """Tick honey DoT on all monsters; applies damage when tick expires."""
++    eps = cfg.sim.time_eps
++    for m in state.monsters:
++        if m.hp <= 0 or m.honey_timer <= 0.0:
++            continue
++        m.honey_timer = tick(m.honey_timer, dt, eps)
++        m.honey_tick = tick(m.honey_tick, dt, eps)
++        if m.honey_tick == 0.0:
++            # apply tick damage without knockback, as HoneyTick
++            if m.hp > 0:
++                m.hp = max(0.0, m.hp - m.honey_damage)
++                events.append(HoneyTick(m.id, m.kind, m.honey_damage, m.hp, m.pos))
++                if m.hp == 0:
++                    events.append(MonsterDied(m.id, m.kind, m.pos))
++                    # clear dot on death
++                    m.honey_timer = 0.0
++                    m.honey_tick = 0.0
++                    continue
++            # reset tick if still has duration
++            if m.honey_timer > 0.0:
++                m.honey_tick = m.honey_interval
++            else:
++                m.honey_tick = 0.0
+ 
+ 
+ def knockback_velocity(monster: Monster, cfg: GameConfig) -> Vec2:
+@@ -81,7 +119,7 @@
+     attacker: Monster,
+     attack: AttackInstance,
+     hitbox: AABB,
+-    damage: int,
++    damage: float,
+     cfg: GameConfig,
+     events: list[Event],
+ ) -> bool:
+@@ -118,7 +156,11 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                # apply honey DoT if configured and monster still alive
++                if cfg.gun.bullet_dot_duration > 0.0 and monster.hp > 0:
++                    apply_honey_dot(monster, cfg)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -36,8 +36,8 @@
+ 
+ @dataclass(frozen=True, slots=True)
+ class HeroHurt(Event):
+-    damage: int
+-    hp: int  # hp after the hit
++    damage: float
++    hp: float  # hp after the hit
+     source_id: int
+     source_kind: str  # monster kind that dealt the damage
+     pos: Vec2
+@@ -47,10 +47,21 @@
+ class MonsterHurt(Event):
+     monster_id: int
+     kind: str
+-    damage: int
+-    hp: int  # hp after the hit
++    damage: float
++    hp: float  # hp after the hit
+     pos: Vec2
+     direction: Vec2  # direction of the hit (knockback direction)
++
++
++@dataclass(frozen=True, slots=True)
++class HoneyTick(Event):
++    """Damage over time from honey: trapped bees stinging."""
++
++    monster_id: int
++    kind: str
++    damage: float
++    hp: float
++    pos: Vec2
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -76,7 +76,7 @@
+ class Hero:
+     id: int
+     pos: Vec2
+-    hp: int
++    hp: float
+     gun: GunState
+     vel: Vec2 = ZERO
+     aim: Vec2 = ZERO  # world-space aim point
+@@ -109,7 +109,7 @@
+     id: int
+     kind: str
+     pos: Vec2
+-    hp: int
++    hp: float
+     vel: Vec2 = ZERO
+     facing: Vec2 = RIGHT  # unit vector; wolf bite direction / troll aim
+     intent: Intent = field(default_factory=Intent)
+@@ -119,17 +119,21 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    honey_timer: float = 0.0  # remaining DoT duration from honey
++    honey_tick: float = 0.0  # time until next honey DoT tick
++    honey_damage: float = 0.0  # damage per honey tick
++    honey_interval: float = 0.0  # interval between honey ticks
+ 
+ 
+ @dataclass(slots=True)
+ class Projectile:
+     id: int
+-    kind: str  # "bullet" or "arrow"
++    kind: str  # "bullet" or "arrow" or "honey_glob"
+     team: Team
+     pos: Vec2  # hitbox centre (an arrow's head)
+     vel: Vec2
+     radius: float
+-    damage: int
++    damage: float
+     lifetime: float  # time left
+     origin: Vec2  # where the first sweep starts (gun pivot / bow)
+     source_id: int
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -9,7 +9,7 @@
+ from dungeon.input import InputState
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+-from dungeon.sim.combat import knockback_velocity, update_projectiles
++from dungeon.sim.combat import knockback_velocity, update_honey_dots, update_projectiles
+ from dungeon.sim.events import Event, GameOver, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+@@ -75,6 +75,7 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++        update_honey_dots(state, cfg, dt, events)
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

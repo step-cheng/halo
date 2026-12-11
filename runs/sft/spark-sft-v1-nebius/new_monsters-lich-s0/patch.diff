@@ -1,0 +1,476 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class LichAttackConfig:
++    max_range: float = 320.0  # hero distance that triggers the ring
++    windup: float = 1.1  # long telegraph, staff raised
++    aim_lock: float = 0.15  # facing locks for final part
++    soul_flame_speed: float = 70.0  # very slow drift
++    soul_flame_damage: float = 4  # lethal per flame
++    soul_flame_lifetime: float = 4.0  # fade after 4s
++    soul_flame_radius: float = 3.0
++    soul_flame_count: int = 8  # full ring
++    cooldown: tuple[float, float] = (6.0, 8.0)  # very long rest between attacks
++    initial_cooldown: tuple[float, float] = (2.0, 4.0)  # random at spawn
++    origin_offset: tuple[float, float] = (0.0, -16.0)  # flames spawn around this offset
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | LichAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++LICH = MonsterConfig(
++    kind="lich",
++    hp=18,  # super high (14+)
++    speed=60.0,  # slow, floats steadily
++    body=BoxDef(20, 12, 0, -6),
++    hurt=BoxDef(22, 37, 0, -16.5),  # matches 32x38 sprite painted edges within 1px for both flips
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "follow",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100),
++                ),
++            ),
++        )
++    ),
++    attack=LichAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, LICH)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("lich", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/lich.py b/src/dungeon/render/assets/lich.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/lich.py
+@@ -0,0 +1,176 @@
++"""The lich: a floating skeletal king in purple robes, iron crown, staff with blue gem. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LICH_PALETTE: dict[str, RGBA] = {
++    "p": (108, 58, 130, 255),   # rotting purple robes
++    "d": (68, 36, 84, 255),     # dark purple shading
++    "l": (158, 118, 182, 255),  # light purple highlight
++    "g": (212, 176, 64, 255),   # gold trim
++    "i": (72, 72, 82, 255),     # iron crown / staff metal
++    "k": (36, 36, 44, 255),     # black iron staff
++    "e": (90, 170, 255, 255),   # blue gem
++    "b": (120, 220, 255, 255),  # glowing blue eye sockets
++    "w": (232, 228, 220, 255),  # bone skull
++    "s": (200, 200, 210, 255),  # bone shading
++    "m": (175, 195, 215, 255),  # mist
++    "o": (98, 78, 110, 255),    # darker robe edge
++}
++
++def _pad(grid: Grid) -> Grid:
++    return tuple(row.ljust(32, ".")[:32] for row in grid)
++
++_LICH_IDLE_ROWS: Grid = (
++    "................................",
++    "..............iii.iii.............",
++    ".............iiiiiiiii............",
++    ".............i.......i............",
++    "............i..wwwww..i...........",
++    "............i.wwwwwbw.i...........",
++    ".............iwwb..bwwi...........",
++    ".............iwwb..bww............",
++    "..............wwssssw.............",
++    "..............wwswwsw.............",
++    "...........ggggggggggggg..........",
++    "..........gpppppppppppppg.........",
++    ".........gppplppppppplppg.........",
++    ".........gppdppppppppdppg.k.......",
++    ".........gppdppppppppdppg.k.......",
++    ".........gppdppppppppdppg.k.......",
++    "........gpppdppppppppdpppgk.......",
++    "........gpppdppppppppdpppgk.......",
++    "........gpppdppppppppdpppgke......",
++    "........gpppppppppppppppgkek......",
++    "........gpppppppppppppppgk.k......",
++    "........gpppppppppppppppgk........",
++    "........gpppppppppppppppgk........",
++    "........gppppdppppppdpppgk........",
++    "........gppppdppppppdpppgk........",
++    ".......gpppppdpppppdpppppgk.......",
++    ".......gpppppdpppppdpppppgk.......",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    "......gpppppppppppppppppppg.......",
++    "......gpppdpppppppppdpppg.........",
++    "......g.ppd.m...m....dpp.g.........",
++    ".......g..m..m.m.m...g............",
++    "........g..m.m.m.m..g.............",
++    ".........g.m.m.m.m.g..............",
++    "..........g...m...g...............",
++    "...........ggggggg................",
++)
++
++_LICH_IDLE_B_ROWS: Grid = (
++    "................................",
++    "..............iii.iii.............",
++    ".............iiiiiiiii............",
++    ".............i.......i............",
++    "............i..wwwww..i...........",
++    "............i.wwwwwbw.i...........",
++    ".............iwwb..bwwi...........",
++    ".............iwwb..bww............",
++    "..............wwssssw.............",
++    "..............wwswwsw.............",
++    "...........ggggggggggggg..........",
++    "..........gpppppppppppppg.........",
++    ".........gppplppppppplppg.........",
++    ".........gppdppppppppdppg.k.......",
++    ".........gppdppppppppdppg.k.......",
++    ".........gppdppppppppdppg.k.......",
++    "........gpppdppppppppdpppgk.......",
++    "........gpppdppppppppdpppgk.......",
++    "........gpppdppppppppdpppgke......",
++    "........gpppppppppppppppgkek......",
++    "........gpppppppppppppppgk.k......",
++    "........gpppppppppppppppgk........",
++    "........gpppppppppppppppgk........",
++    "........gppppdppppppdpppgk........",
++    "........gppppdppppppdpppgk........",
++    ".......gpppppdpppppdpppppgk.......",
++    ".......gpppppdpppppdpppppgk.......",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    "......gpppppppppppppppppppg.......",
++    "......gpppdpppppppppdpppg.........",
++    ".......g..m..m.m.m...g............",
++    "........g..m.m.m.m..g.............",
++    ".........g.m.m.m.m.g..............",
++    "..........g...m...g...............",
++    "...........ggggggg................",
++    "................................",
++)
++
++_LICH_RAISED_ROWS: Grid = (
++    "................................",
++    "..............iii.iii...k.........",
++    ".............iiiiiiiii.kek........",
++    ".............i.......i.k.k........",
++    "............i..wwwww..ik..........",
++    "............i.wwwwwbw.ik..........",
++    ".............iwwb..bwwik..........",
++    ".............iwwb..bww.k..........",
++    "..............wwssssw..k..........",
++    "..............wwswwsw.k...........",
++    "...........gggggggggggggk.........",
++    "..........gpppppppppppppgk........",
++    ".........gppplppppppplppgk........",
++    ".........gppdppppppppdppg.........",
++    ".........gppdppppppppdppg.........",
++    ".........gppdppppppppdppg.........",
++    "........gpppdppppppppdpppg........",
++    "........gpppdppppppppdpppg........",
++    "........gpppdppppppppdpppg........",
++    "........gpppppppppppppppg.........",
++    "........gpppppppppppppppg.........",
++    "........gpppppppppppppppg.........",
++    "........gpppppppppppppppg.........",
++    "........gppppdppppppdpppg.........",
++    "........gppppdppppppdpppg.........",
++    ".......gpppppdpppppdpppppg........",
++    ".......gpppppdpppppdpppppg........",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    ".......gpppppppppppppppppg........",
++    "......gpppppppppppppppppppg.......",
++    "......gpppdpppppppppdpppg.........",
++    "......g.ppd.m...m....dpp.g.........",
++    ".......g..m..m.m.m...g............",
++    "........g..m.m.m.m..g.............",
++    ".........g.m.m.m.m.g..............",
++    "..........g...m...g...............",
++    "...........ggggggg................",
++)
++
++_LICH_IDLE = _pad(_LICH_IDLE_ROWS)
++_LICH_IDLE_B = _pad(_LICH_IDLE_B_ROWS)
++_LICH_RAISED = _pad(_LICH_RAISED_ROWS)
++
++LICH_IDLE_FRAMES: tuple[Grid, ...] = (_LICH_IDLE, _LICH_IDLE_B)
++LICH_RAISED: Grid = _LICH_RAISED
++
++
++class LichView(MonsterView):
++    SPRITES = {
++        "lich_idle": SpriteSpec(LICH_IDLE_FRAMES, LICH_PALETTE, outline=True),
++        "lich_raise": SpriteSpec((LICH_RAISED,), LICH_PALETTE, outline=True),
++    }
++    ANCHOR = (16, 36)
++    POOF_COLOR = (140, 140, 255)
++
++    def frame(self, m, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "lich_raise", 0
++        if m.vel.length_sq() > 1.0:
++            return "lich_idle", int(ctx.anim_time * 4 + m.id) % len(LICH_IDLE_FRAMES)
++        return "lich_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,7 +15,9 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.lich import LichView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.soul_flame import SoulFlameView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "lich": LichView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "soul_flame": SoulFlameView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/soul_flame.py b/src/dungeon/render/assets/soul_flame.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/soul_flame.py
+@@ -0,0 +1,35 @@
++"""The lich's soul flame: a small ghostly blue fire projectile. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SOUL_FLAME_PALETTE: dict[str, RGBA] = {
++    "b": (90, 160, 255, 255),   # outer blue
++    "c": (140, 200, 255, 255),  # mid blue
++    "w": (220, 240, 255, 255),  # inner white core
++    "g": (60, 100, 200, 255),   # deeper glow
++}
++
++# small ghostly flame, roughly diamond shape
++SOUL_FLAME: Grid = (
++    "..b..",
++    ".bcb.",
++    "bcwcb",
++    ".cwc.",
++    "..b..",
++)
++
++_SOUL_FLAME_ALT: Grid = (
++    "..c..",
++    ".bwb.",
++    "cwwbc",
++    ".bwb.",
++    "..c..",
++)
++
++
++class SoulFlameView(ProjectileView):
++    SPRITES = {"soul_flame": SpriteSpec((SOUL_FLAME,), SOUL_FLAME_PALETTE, outline=False)}
++    PUFF_COLOR = (90, 160, 255)
+diff --git a/src/dungeon/sim/ai/lich.py b/src/dungeon/sim/ai/lich.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/lich.py
+@@ -0,0 +1,136 @@
++"""Lich brain: floats slowly toward hero, then WINDUP -> ring of soul flames."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, LichAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++WINDUP = AttackPhase.WINDUP
++
++
++def lich_attack_config(mcfg: MonsterConfig) -> LichAttackConfig:
++    if not isinstance(mcfg.attack, LichAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a LichAttackConfig")
++    return mcfg.attack
++
++
++def lich_origin(monster: Monster, attack: LichAttackConfig) -> Vec2:
++    ox, oy = attack.origin_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class LichBrain:
++    """Stateless lich logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = lich_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = lich_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        # distance to hero (centre to centre)
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        origin = lich_origin(monster, a)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # trigger: hero within max_range (ignore LOS for ring)
++            if monster.attack_cooldown <= 0.0 and distance <= a.max_range:
++                monster.attack_phase = WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            # face hero for front view flipping
++            if to_hero.x != 0:
++                # keep facing as left/right unit for rendering flip
++                if to_hero.x < 0:
++                    monster.facing = Vec2(-1, 0)
++                else:
++                    monster.facing = Vec2(1, 0)
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        # optional facing update until lock
++        if monster.attack_timer > a.aim_lock + eps and to_hero.length_sq() > 0.0:
++            if to_hero.x < 0:
++                monster.facing = Vec2(-1, 0)
++            else:
++                monster.facing = Vec2(1, 0)
++        if monster.attack_timer <= 0.0:
++            _fire_ring(state, monster, a, origin, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Lich has no melee hitbox."""
++
++
++def _fire_ring(
++    state: GameState, monster: Monster, a: LichAttackConfig, origin: Vec2, events: list[Event]
++) -> None:
++    # full ring around lich
++    count = a.soul_flame_count
++    # Add small offset outward so ring starts slightly away from lich centre to avoid immediate wall collision
++    spawn_radius = 10.0
++    for i in range(count):
++        angle = (2 * math.pi * i) / count
++        direction = Vec2(math.cos(angle), math.sin(angle))
++        pos = origin + direction * spawn_radius
++        vel = direction * a.soul_flame_speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="soul_flame",
++                team=Team.MONSTER,
++                pos=pos,
++                vel=vel,
++                radius=a.soul_flame_radius,
++                damage=a.soul_flame_damage,
++                lifetime=a.soul_flame_lifetime,
++                origin=pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        # reuse ArrowFired event or emit generic? Use AttackTelegraphStarted already, but for consistency emit no extra
++        # Could emit generic event but not required for tests
++        # We'll emit a generic event via AttackTelegraphStarted? Actually we will emit nothing extra;
++        # but we can add a dummy event if needed for debugging.
++        # Import SoulFlameFired maybe not defined; we will not emit.
++
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.lich import LichBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "lich": LichBrain(),
+     }
+ )
+ 

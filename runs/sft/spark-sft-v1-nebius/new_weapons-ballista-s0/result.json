@@ -1,0 +1,254 @@
+{
+  "id": "new_weapons-ballista",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 4.899999999999995,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "task_id": "new_weapons-ballista",
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'ballista' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "ballista"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "ballista_bolt"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "ballista",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "ballista",
+          "ballista_bolt",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "ballista_bolt"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "ballista",
+          "ballista_bolt",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "ballista"
+        ],
+        "got": "ballista"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "ballista_bolt"
+        ],
+        "got": [
+          "ballista_bolt"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "very_large",
+        "got": 28.0
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "slow",
+        "got": 2.8
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 5,
+        "got": 5.0
+      },
+      {
+        "name": "pierce",
+        "ok": true,
+        "expected": 4,
+        "got": 4
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          800.0
+        ]
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          390,
+          540
+        ],
+        "got": 488.6666666666665
+      },
+      {
+        "name": "projectiles_per_shot",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "aimed",
+        "got": {
+          "shape": "aimed",
+          "gaps": []
+        }
+      },
+      {
+        "name": "knockback",
+        "ok": true,
+        "expected": "large",
+        "got": 18.571
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 488.6666666666665
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 43,
+    "tool_calls": 78,
+    "completion_tokens": 51274,
+    "prompt_tokens": 3194250,
+    "cached_prompt_tokens": 2995776,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

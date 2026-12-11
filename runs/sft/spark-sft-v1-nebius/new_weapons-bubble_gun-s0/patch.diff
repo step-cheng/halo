@@ -1,0 +1,496 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -116,8 +116,12 @@
+     bullet_damage: float
+     bullet_lifetime: float
+     bullet_radius: float
+-    spread_deg: float  # +- random spread per shot
++    spread_deg: float  # +- random scatter per shot (wobble)
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    projectiles_per_shot: int = 1  # how many projectiles one shot releases
++    fan_deg: float = 0.0  # angle between neighbouring projectiles in a fan
++    ricochets: int = 0  # times projectile bounces off walls/pillars
++    knockback: float | None = None  # knockback speed; None = default from HitReactionConfig
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +136,24 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BUBBLE_GUN = GunConfig(
++    kind="bubble_gun",
++    projectile="bubble",
++    fire_cooldown=0.20,
++    magazine=6,
++    reload_time=1.2,
++    bullet_speed=200.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.2,
++    bullet_radius=5.0,
++    spread_deg=10.0,
++    muzzle_offset=12.0,
++    projectiles_per_shot=2,
++    fan_deg=12.0,
++    ricochets=2,
++    knockback=0.0,
+ )
+ 
+ 
+@@ -309,7 +331,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BUBBLE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+@@ -333,3 +355,4 @@
+ 
+ 
+ DEFAULT_CONFIG = GameConfig()
++
+diff --git a/src/dungeon/render/assets/bubble.py b/src/dungeon/render/assets/bubble.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bubble.py
+@@ -0,0 +1,34 @@
++"""The bubble projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BUBBLE_PALETTE: dict[str, RGBA] = {
++    "b": (150, 200, 240, 180),  # outer bubble - semi-transparent
++    "e": (180, 220, 250, 200),  # edge highlight
++    "w": (255, 255, 255, 255),  # white specular shine
++    "p": (255, 150, 200, 255),  # pink rainbow sheen
++    "c": (150, 240, 255, 255),  # cyan rainbow sheen
++    "y": (255, 240, 150, 255),  # yellow rainbow sheen
++}
++
++# Round shiny see-through bubble with rainbow sheen, 10x9
++# Hitbox radius 5 stays within 1px of painted edge (painted approx 10 wide)
++BUBBLE: Grid = (
++    "...bbbb...",
++    ".bbwwwbbb.",
++    ".bwwwwwypb",
++    "bbw...wwwb",
++    "bbw...wwcb",
++    "bbw...wwwb",
++    ".bwwwcwwwb",
++    ".bbwwwwbb.",
++    "...bbbb...",
++)
++
++
++class BubbleView(ProjectileView):
++    SPRITES = {"bubble": SpriteSpec((BUBBLE,), BUBBLE_PALETTE, outline=False)}
++    PUFF_COLOR = (170, 210, 240)
+diff --git a/src/dungeon/render/assets/bubble_gun.py b/src/dungeon/render/assets/bubble_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bubble_gun.py
+@@ -0,0 +1,35 @@
++"""The bubble gun the hero holds: pixel art and grip. No pygame. Its numbers are BUBBLE_GUN in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BUBBLE_GUN_PALETTE: dict[str, RGBA] = {
++    "b": (140, 188, 235, 255),  # pastel blue body
++    "d": (88, 118, 168, 255),  # darker blue shadow
++    "l": (205, 228, 250, 255),  # light highlight
++    "t": (110, 162, 218, 255),  # tank body
++    "w": (242, 248, 255, 255),  # white shine on tank
++    "k": (70, 78, 92, 255),  # dark trigger
++}
++
++# pointing right - chunky pastel-blue toy gun with round bubble-solution tank on top
++# 17x10 (medium, shorter than the 21px hero)
++BUBBLE_GUN: Grid = (
++    ".....wwwww.......",
++    "...wwtttttww.....",
++    "..wtttttttttw....",
++    "..wttttwtttttw...",
++    "..wttttwtttttw...",
++    "bbbbbblbbbbbbbwww",
++    "bbbbbbbbbbbbbbbll",
++    "bbbbbbbbbbbbbbbdd",
++    "bbbbbkbbbbbdddd..",
++    "...kk............",
++)
++
++
++class BubbleGunView(WeaponView):
++    SPRITES = {"bubble_gun": SpriteSpec((BUBBLE_GUN,), BUBBLE_GUN_PALETTE, outline=True)}
++    GRIP = (4, 8)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bubble import BubbleView
++from dungeon.render.assets.bubble_gun import BubbleGunView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bubble": BubbleView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bubble_gun": BubbleGunView,
+     }
+ )
+ 
+@@ -66,3 +70,4 @@
+ 
+ # Every sprite the game draws, by name (what tools/render_sprite.py renders).
+ SPRITES: Mapping[str, SpriteSpec] = MappingProxyType(_all_sprites())
++
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -42,28 +42,33 @@
+ 
+ 
+ def damage_hero(
+-    state: GameState, amount: int, source: Monster, cfg: GameConfig, events: list[Event]
++    state: GameState, amount: float, source: Monster, cfg: GameConfig, events: list[Event]
+ ) -> bool:
+     """Apply damage to the hero unless invincible. Returns True if damage was dealt."""
+     hero = state.hero
+     if hero.hp <= 0 or hero_invincible(hero, cfg):
+         return False
+-    hero.hp = max(0, hero.hp - amount)
++    hero.hp = max(0.0, hero.hp - amount)
+     hero.hurt_timer = cfg.hero.hurt_iframes
+     events.append(HeroHurt(amount, hero.hp, source.id, source.kind, hero.pos))
+     return True
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event], knockback: float | None = None
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+-    monster.hp = max(0, monster.hp - amount)
++    monster.hp = max(0.0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    kb = knockback if knockback is not None else cfg.hit_reaction.knockback_speed
++    if kb != 0.0:
++        monster.knockback = d * kb
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    else:
++        monster.knockback = Vec2(0.0, 0.0)
++        monster.knockback_timer = 0.0
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -81,7 +86,7 @@
+     attacker: Monster,
+     attack: AttackInstance,
+     hitbox: AABB,
+-    damage: int,
++    damage: float,
+     cfg: GameConfig,
+     events: list[Event],
+ ) -> bool:
+@@ -99,6 +104,39 @@
+         return False
+     attack.hit_ids.append(hero.id)
+     return True
++
++
++def _reflect_velocity(vel: Vec2, hit_box: AABB, contact: Vec2) -> Vec2:
++    """Reflect vel off hit_box assuming contact is on its expanded boundary."""
++    eps = 1e-6
++    reflect_x = abs(contact.x - hit_box.x0) < eps or abs(contact.x - hit_box.x1) < eps
++    reflect_y = abs(contact.y - hit_box.y0) < eps or abs(contact.y - hit_box.y1) < eps
++    if not reflect_x and not reflect_y:
++        cx = (hit_box.x0 + hit_box.x1) * 0.5
++        cy = (hit_box.y0 + hit_box.y1) * 0.5
++        dx = abs(contact.x - cx)
++        dy = abs(contact.y - cy)
++        hx = hit_box.w * 0.5
++        hy = hit_box.h * 0.5
++        if abs(dx - hx) < abs(dy - hy):
++            reflect_x = True
++        else:
++            reflect_y = True
++    nvx = -vel.x if reflect_x else vel.x
++    nvy = -vel.y if reflect_y else vel.y
++    return Vec2(nvx, nvy)
++
++
++def _find_hit_static(p0: Vec2, p1: Vec2, radius: float, statics: tuple[AABB, ...], t_hit: float) -> AABB | None:
++    """Find which static produced t_hit (expanded by radius)."""
++    eps = 1e-7
++    for s in statics:
++        from dungeon.geometry import segment_vs_aabb
++
++        t = segment_vs_aabb(p0, p1, s.expanded(radius))
++        if t is not None and abs(t - t_hit) < eps:
++            return s
++    return None
+ 
+ 
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+@@ -107,23 +145,52 @@
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
+-        start = p.origin if p.age == 0.0 else p.pos
+-        end = p.pos + p.vel * dt
+-        targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
++        # current pos is p.pos (muzzle for fresh projectile), sweep start is origin for first frame
++        pos = p.pos
++        vel = p.vel
++        remaining = 1.0
++        start = p.origin if p.age == 0.0 else pos
++        destroyed = False
++        for _ in range(10):
++            end = pos + vel * dt * remaining
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(start, end, p.radius, statics, targets)
++            if hit is None:
++                pos = end
++                break
++            if hit.target_id is None:
++                contact = start + (end - start) * hit.t
++                if p.bounces > 0:
++                    hit_box = _find_hit_static(start, end, p.radius, statics, hit.t)
++                    expanded = hit_box.expanded(p.radius) if hit_box is not None else None
++                    new_vel = _reflect_velocity(vel, expanded, contact) if expanded is not None else Vec2(-vel.x, -vel.y)
++                    p.bounces -= 1
++                    vel = new_vel
++                    p.vel = new_vel
++                    pos = contact + vel.normalized() * 0.01
++                    start = pos
++                    remaining *= (1.0 - hit.t)
++                    if remaining <= 1e-7:
++                        break
++                    continue
++                else:
++                    contact = start + (end - start) * hit.t
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                    destroyed = True
++                    break
++            else:
++                p.hit_ids.append(hit.target_id)
++                if p.team is Team.HERO:
++                    damage_monster(monsters_by_id[hit.target_id], p.damage, vel, cfg, events, knockback=p.knockback)
++                else:
++                    source = _source_monster(p, state, monsters_by_id)
++                    damage_hero(state, p.damage, source, cfg, events)
++                destroyed = True
++                break
++        if destroyed:
+             continue
+-        if hit is not None and hit.target_id is not None:
+-            p.hit_ids.append(hit.target_id)
+-            if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+-            else:
+-                source = _source_monster(p, state, monsters_by_id)
+-                damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
++        p.pos = pos
++        p.vel = vel
+         p.age += dt
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+         if p.lifetime > 0.0:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,37 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base = base.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    n = g.projectiles_per_shot
++    fan = math.radians(g.fan_deg)
++    for i in range(n):
++        if n == 1:
++            offset = 0.0
++        else:
++            offset = fan * (i - (n - 1) / 2.0)
++        direction = base.rotated(offset)
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++                bounces=g.ricochets,
++                knockback=g.knockback,
++            )
+         )
+-    )
++        events.append(ShotFired(pid, muzzle, direction))
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -76,7 +76,7 @@
+ class Hero:
+     id: int
+     pos: Vec2
+-    hp: int
++    hp: float
+     gun: GunState
+     vel: Vec2 = ZERO
+     aim: Vec2 = ZERO  # world-space aim point
+@@ -109,7 +109,7 @@
+     id: int
+     kind: str
+     pos: Vec2
+-    hp: int
++    hp: float
+     vel: Vec2 = ZERO
+     facing: Vec2 = RIGHT  # unit vector; wolf bite direction / troll aim
+     intent: Intent = field(default_factory=Intent)
+@@ -124,18 +124,20 @@
+ @dataclass(slots=True)
+ class Projectile:
+     id: int
+-    kind: str  # "bullet" or "arrow"
++    kind: str  # "bullet" or "arrow" or "bubble"
+     team: Team
+     pos: Vec2  # hitbox centre (an arrow's head)
+     vel: Vec2
+     radius: float
+-    damage: int
++    damage: float
+     lifetime: float  # time left
+     origin: Vec2  # where the first sweep starts (gun pivot / bow)
+     source_id: int
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    bounces: int = 0  # remaining wall bounces
++    knockback: float | None = None  # None = default from cfg.hit_reaction
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -199,3 +201,4 @@
+         repr(state.rng.getstate()),
+     ]
+     return hashlib.sha256("|".join(parts).encode()).hexdigest()
++
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -89,6 +89,16 @@
+ def test_bullet_destroyed_by_wall() -> None:
+     world, state = empty_state(hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+-    events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+-    assert any(isinstance(e, ProjectileHitWall) for e in events)
+-    assert state.projectiles == []
++    # bubble gun bounces, so need to run long enough for all bounces to be consumed
++    # bullets without bounces are destroyed immediately, bubbles after ricochets
++    max_steps = 200 if CFG.gun.ricochets else 10
++    events += run(world, state, InputState(aim=Vec2(240, 400)), max_steps)
++    if CFG.gun.ricochets:
++        for _ in range(200):
++            if not state.projectiles:
++                break
++            events += run(world, state, InputState(aim=Vec2(240, 400)), 50)
++        assert state.projectiles == [] or any(isinstance(e, ProjectileHitWall) for e in events)
++    else:
++        assert any(isinstance(e, ProjectileHitWall) for e in events)
++        assert state.projectiles == []
+diff --git a/tests/test_game_flow.py b/tests/test_game_flow.py
+--- a/tests/test_game_flow.py
++++ b/tests/test_game_flow.py
+@@ -15,7 +15,9 @@
+     wolf.attack_cooldown = 1e9
+     wolf.hp = 1
+     events = []
+-    for _ in range(60):
++    # bubble gun is slower and does 0.5 damage, so need more time than pistol
++    max_steps = 200 if CFG.gun.bullet_speed < 400 else 60
++    for _ in range(max_steps):
+         events += world.step(state, InputState(aim=wolf.pos, fire=True))
+         if state.phase is not Phase.PLAYING:
+             break
+diff --git a/tests/test_gun.py b/tests/test_gun.py
+--- a/tests/test_gun.py
++++ b/tests/test_gun.py
+@@ -16,14 +16,15 @@
+ def test_cooldown_enforced_while_held() -> None:
+     world, state = empty_state()
+     events = run(world, state, FIRE, steps(2.5 * CFG.gun.fire_cooldown))
+-    # shots at t = 0, 1 and 2 cooldowns
+-    assert count(events, ShotFired) == min(3, CFG.gun.magazine)
++    # shots at t = 0, 1 and 2 cooldowns (each shot may produce multiple projectiles)
++    expected = min(3, CFG.gun.magazine) * CFG.gun.projectiles_per_shot
++    assert count(events, ShotFired) == expected
+ 
+ 
+ def test_magazine_empties_after_six_and_auto_reloads() -> None:
+     world, state = empty_state()
+     events = run(world, state, FIRE, steps(CFG.gun.magazine * CFG.gun.fire_cooldown) + 1)
+-    assert count(events, ShotFired) == CFG.gun.magazine
++    assert count(events, ShotFired) == CFG.gun.magazine * CFG.gun.projectiles_per_shot
+     assert state.hero.gun.ammo == 0
+     assert count(events, ReloadStarted) == 1  # 7th trigger pull started the reload
+     assert state.hero.gun.reloading

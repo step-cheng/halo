@@ -1,0 +1,160 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++GHOST_VACUUM = GunConfig(
++    kind="ghost_vacuum",
++    projectile="spirit_ball",
++    fire_cooldown=0.35,
++    magazine=5,
++    reload_time=2.2,
++    bullet_speed=380.0,
++    bullet_damage=2,
++    bullet_lifetime=1.2,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=15.0,
+ )
+ 
+ 
+@@ -333,3 +347,4 @@
+ 
+ 
+ DEFAULT_CONFIG = GameConfig()
++
+diff --git a/src/dungeon/render/assets/ghost_vacuum.py b/src/dungeon/render/assets/ghost_vacuum.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ghost_vacuum.py
+@@ -0,0 +1,38 @@
++"""The ghost vacuum: a bulky backpack hose that spits spirit balls. No pygame. Its numbers are GHOST_VACUUM in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GHOST_VACUUM_PALETTE: dict[str, RGBA] = {
++    "g": (122, 130, 145, 255),
++    "d": (62, 68, 82, 255),
++    "l": (184, 192, 210, 255),
++    "c": (96, 200, 190, 255),
++    "e": (200, 255, 240, 255),
++    "w": (255, 255, 255, 255),
++}
++
++GHOST_VACUUM_ART: Grid = (  # pointing right, bulky backpack with hose
++    "......................",
++    "..llllll..............",
++    "..lllggg..............",
++    "..ggecgg..............",
++    "..ggcwgg..............",
++    "..ggccgg..........dddd",
++    "..ggccggggddddddddgggg",
++    "..ggccgglglglglglgglge",
++    "..ggccggddddddddddgggg",
++    "..ggccgg..........dddd",
++    "..ggccgg..............",
++    "..gggggg..............",
++    "..dddddd..............",
++    "..dddddd..............",
++    "......................",
++)
++
++
++class GhostVacuumView(WeaponView):
++    SPRITES = {"ghost_vacuum": SpriteSpec((GHOST_VACUUM_ART,), GHOST_VACUUM_PALETTE, outline=True)}
++    GRIP = (6, 7)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,10 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.ghost_vacuum import GhostVacuumView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.spirit_ball import SpiritBallView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "spirit_ball": SpiritBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "ghost_vacuum": GhostVacuumView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/spirit_ball.py b/src/dungeon/render/assets/spirit_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/spirit_ball.py
+@@ -0,0 +1,54 @@
++"""The ghost vacuum's spirit ball: trapped spirits as a glowing orb. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SPIRIT_BALL_PALETTE: dict[str, RGBA] = {
++    "e": (160, 190, 230, 255),
++    "b": (110, 160, 220, 255),
++    "c": (160, 220, 255, 255),
++    "w": (255, 255, 255, 255),
++}
++
++SPIRIT_BALL: Grid = (
++    "...eee...",
++    "..ebbbe..",
++    ".ebcccbe.",
++    "ebcwwwcbe",
++    "ebcwwwcbe",
++    "ebcwwwcbe",
++    ".ebcccbe.",
++    "..ebbbe..",
++    "...eee...",
++)
++
++# Alias for tool that looks for *_ART or *_PALETTE? Keep consistent.
++SPIRIT_BALL_ART = SPIRIT_BALL
++
++
++class SpiritBallView(ProjectileView):
++    SPRITES = {"spirit_ball": SpriteSpec((SPIRIT_BALL,), SPIRIT_BALL_PALETTE, outline=True)}
++    PUFF_COLOR = (150, 200, 240)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Spirit ball with a soft trailing glow."""
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            alpha = 0.35 - k * 0.08
++            if alpha <= 0:
++                continue
++            # faint cyan trail behind
++            r = int(160 * alpha + 80)
++            g = int(220 * alpha + 80)
++            b = int(255 * alpha + 100)
++            canvas.set_at(p.pos - d * (k + 2), (r, g, b))
++        super().draw(canvas, p, ctx)

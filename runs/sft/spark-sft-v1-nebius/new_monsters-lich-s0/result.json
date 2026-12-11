@@ -1,0 +1,239 @@
+{
+  "id": "new_monsters-lich",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 4.249999999999993,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-lich",
+    "score": 0.9524,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'lich' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "lich",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "lich"
+        ],
+        "got": "lich"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "soul_flame"
+        ],
+        "got": [
+          "soul_flame"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 37.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "super_high",
+        "got": 18
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "slow",
+        "got": 60.0
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 60.0,
+          "retreat_near": -0.9603275433987987,
+          "moving_fraction": 0.45416666666666666,
+          "directness": 1.0,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 60.0,
+          "retreat_near": -0.9603275433987987,
+          "moving_fraction": 0.45416666666666666,
+          "directness": 1.0,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 8,
+        "got": [
+          8,
+          8
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "ring",
+        "got": {
+          "kind": "ring",
+          "gaps": [
+            45.000000000000014,
+            44.99999999999999,
+            45.0,
+            45.0,
+            45.00000000000001,
+            44.999999999999986,
+            45.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": false,
+        "expected": "slow",
+        "got": [
+          70.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 4,
+        "got": [
+          4.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 4,
+        "got": [
+          4
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.1,
+          1.1
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          7.3667,
+          7.9333
+        ]
+      },
+      {
+        "name": "distinct_poses",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "body": [
+            [
+              "lich_idle",
+              0
+            ],
+            [
+              "lich_idle",
+              1
+            ]
+          ],
+          "windup": [
+            [
+              "lich_raise",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": true,
+        "expected": "<= 1",
+        "got": 1.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 54,
+    "tool_calls": 85,
+    "completion_tokens": 58789,
+    "prompt_tokens": 3916337,
+    "cached_prompt_tokens": 3733056,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

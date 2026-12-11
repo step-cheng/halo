@@ -1,0 +1,339 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,9 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    pierce: int = 1  # how many monsters one projectile can hit before being used up
++    knockback_speed: float = 90.0  # initial knockback impulse for monsters hit
++    knockback_time: float = 0.1  # impulse decays linearly to zero over this time
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +135,26 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++# A very large black cannon, longer than the hero is tall (21), that rolls bowling balls.
++# 2 balls, slow reload, slow rolling ball that plows through up to 6 monsters,
++# does 2 damage each and sends them flying (large knockback). No explosion.
++BOWLING_CANNON = GunConfig(
++    kind="bowling_cannon",
++    projectile="bowling_ball",
++    fire_cooldown=0.5,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=190.0,
++    bullet_damage=2,
++    bullet_lifetime=3.5,
++    bullet_radius=7.0,
++    spread_deg=0.0,
++    muzzle_offset=26.0,
++    pierce=6,
++    knockback_speed=180.0,
++    knockback_time=0.22,
+ )
+ 
+ 
+@@ -333,3 +356,4 @@
+ 
+ 
+ DEFAULT_CONFIG = GameConfig()
++
+diff --git a/src/dungeon/render/assets/bowling_ball.py b/src/dungeon/render/assets/bowling_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bowling_ball.py
+@@ -0,0 +1,46 @@
++"""The bowling ball projectile: a large black ball with finger holes. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BOWLING_BALL_PALETTE: dict[str, RGBA] = {
++    "k": (14, 14, 18, 255),
++    "o": (6, 6, 10, 255),
++    "h": (40, 40, 50, 255),
++    "w": (210, 210, 220, 255),
++}
++
++# 13x13 ball, larger than the bullet (5x5). Circular with three finger holes and a specular highlight.
++BOWLING_BALL: Grid = (
++    ".....kkk.....",
++    "...kkkkkkk...",
++    "..kkkkkkkkk..",
++    ".kkkkkkkkkkk.",
++    ".kkkkkkkkkkk.",
++    "kkkkkkkkkkkkk",
++    "kkkkkhohkkkkk",
++    "kkkkkoookkkkk",
++    "kkkkkkhkkkkkk",
++    ".kkkkkkkkkkk.",
++    ".kkkkkkkwwkk.",
++    "..kkkkkkkkk..",
++    "...kkkkkkk...",
++)
++
++
++class BowlingBallView(ProjectileView):
++    SPRITES = {"bowling_ball": SpriteSpec((BOWLING_BALL,), BOWLING_BALL_PALETTE, outline=True)}
++    PUFF_COLOR = (60, 60, 70)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Centre the ball on p.pos with a slow rolling spin hint."""
++        # Slow rolling ball — no trail, just the ball. Could add rotation, but keep it centred.
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/bowling_cannon.py b/src/dungeon/render/assets/bowling_cannon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bowling_cannon.py
+@@ -0,0 +1,32 @@
++"""The bowling cannon: a very large black cannon. No pygame. Its numbers are BOWLING_CANNON in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOWLING_CANNON_PALETTE: dict[str, RGBA] = {
++    "k": (22, 22, 28, 255),
++    "l": (58, 58, 68, 255),
++    "d": (10, 10, 14, 255),
++    "r": (40, 40, 50, 255),
++}
++
++# Very large: 30 wide, 10 tall — longer than the hero is tall (21) and very large (>=25).
++BOWLING_CANNON_ART: Grid = (
++    "llllllllllllllllllllllllllllll",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "kkkrrrrkkkkkkkkkkkkkkkrrrrkkkk",
++    "kkkrrrrkkkkkkkkkkkkkkkrrrrkkkk",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
++    "dddddddddddddddddddddddddddddd",
++)
++
++
++class BowlingCannonView(WeaponView):
++    SPRITES = {"bowling_cannon": SpriteSpec((BOWLING_CANNON_ART,), BOWLING_CANNON_PALETTE, outline=True)}
++    GRIP = (4, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bowling_ball import BowlingBallView
++from dungeon.render.assets.bowling_cannon import BowlingCannonView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bowling_ball": BowlingBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bowling_cannon": BowlingCannonView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,15 +55,24 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster,
++    amount: int,
++    direction: Vec2,
++    cfg: GameConfig,
++    events: list[Event],
++    knockback_speed: float | None = None,
++    knockback_time: float | None = None,
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    speed = knockback_speed if knockback_speed is not None else cfg.hit_reaction.knockback_speed
++    duration = knockback_time if knockback_time is not None else cfg.hit_reaction.knockback_time
++    monster.knockback = d * speed
++    monster.knockback_timer = duration
++    monster.knockback_duration = duration
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -73,7 +82,11 @@
+     """Current knockback velocity, decaying linearly to zero."""
+     if monster.knockback_timer <= 0.0:
+         return Vec2(0.0, 0.0)
+-    return monster.knockback * (monster.knockback_timer / cfg.hit_reaction.knockback_time)
++    # Use per-monster duration if available, otherwise fall back to config.
++    dur = monster.knockback_duration if monster.knockback_duration > 0 else cfg.hit_reaction.knockback_time
++    if dur <= 0:
++        return Vec2(0.0, 0.0)
++    return monster.knockback * (monster.knockback_timer / dur)
+ 
+ 
+ def melee_hit(
+@@ -107,27 +120,86 @@
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
++        # Segment for this frame
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+-        targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++        # Handle piercing: allow multiple hits along the same segment within one frame
++        # up to pierce hits. Wall always stops the projectile.
++        pos = start
++        remaining_end = end
++        destroyed = False
++        # Loop at most pierce times + 1 for wall check
++        for _ in range(max(1, p.pierce + 1)):
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(pos, remaining_end, p.radius, statics, targets)
++            if hit is None:
++                # No hit along this segment — move to the end
++                p.pos = remaining_end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                destroyed = True
++                break
++            if hit.target_id is None:
++                # Wall / pillar stops the projectile immediately
++                contact = pos + (remaining_end - pos) * hit.t
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                destroyed = True
++                break
++            # Monster hit
++            contact = pos + (remaining_end - pos) * hit.t
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(
++                    monsters_by_id[hit.target_id],
++                    p.damage,
++                    p.vel,
++                    cfg,
++                    events,
++                    knockback_speed=p.knockback_speed,
++                    knockback_time=p.knockback_time,
++                )
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
+-        p.age += dt
+-        p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+-        if p.lifetime > 0.0:
+-            survivors.append(p)
++            # Check if pierce exhausted
++            if len(p.hit_ids) >= p.pierce:
++                destroyed = True
++                break
++            # Otherwise continue along the remaining segment after the contact
++            # Nudge a tiny distance beyond the contact to avoid re-hitting the same expanded box
++            dir_norm = p.vel.normalized()
++            if dir_norm.length_sq() == 0:
++                p.pos = contact
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                destroyed = True
++                break
++            # Move pos just beyond the hit; keep remaining_end unchanged
++            # Use a small epsilon to get past the expanded box edge
++            pos = contact + dir_norm * 0.1
++            # If we have passed the end, finish
++            if pos.distance_to(remaining_end) < 1e-6 or (remaining_end - pos).dot(p.vel) < 0:
++                p.pos = remaining_end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                destroyed = True
++                break
++            # Continue loop to check for next hit along pos->remaining_end
++        if not destroyed:
++            # Loop exhausted without deciding — keep projectile at its last pos
++            # This can happen if pierce is very high and we hit many monsters within one segment
++            # We have already updated hit_ids and damage; keep projectile alive
++            p.pos = pos
++            p.age += dt
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            if p.lifetime > 0.0:
++                survivors.append(p)
+     state.projectiles = survivors
+ 
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,9 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            pierce=g.pierce,
++            knockback_speed=g.knockback_speed,
++            knockback_time=g.knockback_time,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,7 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    knockback_duration: float = 0.0  # total time of current knockback
+ 
+ 
+ @dataclass(slots=True)
+@@ -136,6 +137,9 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    pierce: int = 1  # how many monsters this projectile can hit before being used up
++    knockback_speed: float = 90.0
++    knockback_time: float = 0.1
+ 
+ 
+ @dataclass(frozen=True, slots=True)

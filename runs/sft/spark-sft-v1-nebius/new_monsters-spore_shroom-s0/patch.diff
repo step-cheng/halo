@@ -1,0 +1,421 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SporeShroomAttackConfig:
++    windup: float = 1.0  # swelling time, slow >0.8
++    cooldown: tuple[float, float] = (3.0, 5.0)  # slow 3-5
++    initial_cooldown: tuple[float, float] = (1.0, 2.5)  # random at spawn
++    spore_speed: float = 45.0  # very slow <150
++    spore_damage: float = 1
++    spore_lifetime: float = 6.0
++    spore_radius: float = 9.0
++    spore_count: int = 8
++    origin_offset: tuple[float, float] = (0.0, -12.0)  # puff origin relative to position
++    ring_offset: float = 10.0  # ring start radius from origin
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SporeShroomAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,25 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SPORE_SHROOM = MonsterConfig(
++    kind="spore_shroom",
++    hp=6,
++    speed=0.0,
++    body=BoxDef(14, 8, 0, -4),
++    hurt=BoxDef(19, 18, 0.5, -10),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (IntentOption(IntentKind.STOP, 100),),
++            ),
++        )
++    ),
++    attack=SporeShroomAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +346,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPORE_SHROOM)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("spore_shroom", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.spore_cloud import SporeCloudView
++from dungeon.render.assets.spore_shroom import SporeShroomView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "spore_shroom": SporeShroomView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "spore_cloud": SporeCloudView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/spore_cloud.py b/src/dungeon/render/assets/spore_cloud.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/spore_cloud.py
+@@ -0,0 +1,43 @@
++"""Spore cloud projectile: hazy purple puff nearly as big as hero. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SPORE_CLOUD_PALETTE: dict[str, RGBA] = {
++    "p": (160, 90, 210, 255),  # main purple
++    "l": (200, 150, 235, 255),  # light centre
++    "d": (110, 60, 160, 255),  # darker edge, hazy
++}
++
++# 22x22 grid, painted 19x19, anchor centre via ProjectileView.blit_centered
++SPORE_CLOUD: Grid = (
++    "......................",
++    "......................",
++    "...........ddddd......",
++    "..........ddpppdd.....",
++    ".........ddpppppdd....",
++    "....ddddddpppppppd....",
++    "...ddppppppppppppd....",
++    "..ddpppppppppppppd....",
++    "..dpppppppplpppppd....",
++    "..dpppppplllllpppdd...",
++    "..dpppppplllllppppdd..",
++    "..ddpppplllllllppppdd.",
++    "...ddpppplllllppppppd.",
++    "....ddppplllllppppppd.",
++    ".....dppppplppppppppd.",
++    ".....dpppppppppppppdd.",
++    ".....dppppppppppppdd..",
++    ".....dpppppppdddddd...",
++    ".....ddpppppdd........",
++    "......ddpppdd.........",
++    ".......ddddd..........",
++    "......................",
++)
++
++
++class SporeCloudView(ProjectileView):
++    SPRITES = {"spore_cloud": SpriteSpec((SPORE_CLOUD,), SPORE_CLOUD_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 140, 220)
+diff --git a/src/dungeon/render/assets/spore_shroom.py b/src/dungeon/render/assets/spore_shroom.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/spore_shroom.py
+@@ -0,0 +1,133 @@
++"""Spore shroom: purple mushroom with white spots and stubby stalk. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.spore_shroom import spore_shroom_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SPORE_SHROOM_PALETTE: dict[str, RGBA] = {
++    "p": (150, 80, 195, 255),  # main purple cap
++    "d": (90, 40, 130, 255),  # dark purple (unused but available)
++    "l": (200, 160, 235, 255),  # light highlight (unused)
++    "w": (255, 255, 240, 255),  # white spots
++    "s": (210, 190, 170, 255),  # stalk
++    "b": (160, 150, 130, 255),  # stalk shadow (unused)
++}
++
++# Idle mushroom - 27x22, anchor (13,21), painted 19x18
++_SPORE_SHROOM_IDLE: Grid = (
++    "...........................",
++    "...........................",
++    ".........ppppppppp.........",
++    ".......ppppppppppppp.......",
++    "......ppppppppppppppp......",
++    ".....ppppwpwppppwppppp.....",
++    "....ppppppppppppppppppp....",
++    "....ppppwpppppppppwppp.....",
++    "....ppppppppppppppppppp....",
++    "....ppppppppppppppppppp....",
++    ".....ppppppppppppppppp.....",
++    "......ppppppppppppppp......",
++    ".......ppppppppppppp.......",
++    ".........ssssssssss........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "...........................",
++    "...........................",
++)
++
++# Swell stage 1 - 27x22 dilated once
++_SPORE_SHROOM_SWELL_1: Grid = (
++    "...........................",
++    ".........ppppppppp.........",
++    ".......ppppppppppppp.......",
++    "......ppppppppppppppp......",
++    ".....ppppppppppppppppp.....",
++    "....pppppwpwppppwpppppp....",
++    "...ppppppppppppppppppppp...",
++    "...pppppwpppppppppwpppp....",
++    "...ppppppppppppppppppppp...",
++    "...ppppppppppppppppppppp...",
++    "....ppppppppppppppppppp....",
++    ".....ppppppppppppppppp.....",
++    "......ppppppppppppppp......",
++    ".......ppssssssssssp.......",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "...........................",
++    "...........................",
++)
++
++# Swell stage 2 - biggest, 27x22 dilated twice (27x22 but expanded to edge)
++_SPORE_SHROOM_SWELL_2: Grid = (
++    ".........ppppppppp.........",
++    ".......ppppppppppppp.......",
++    "......ppppppppppppppp......",
++    ".....ppppppppppppppppp.....",
++    "....ppppppppppppppppppp....",
++    "...ppppppwpwppppwppppppp...",
++    "..ppppppppppppppppppppppp..",
++    "..ppppppwpppppppppwppppp...",
++    "..ppppppppppppppppppppppp..",
++    "..ppppppppppppppppppppppp..",
++    "...ppppppppppppppppppppp...",
++    "....ppppppppppppppppppp....",
++    ".....ppppppppppppppppp.....",
++    "......pppsssssssssspp......",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "..........ssssssss.........",
++    "...........................",
++    "...........................",
++)
++
++# For swelling animation we show idle -> swell1 -> swell2 progression.
++SPORE_SHROOM_SWELL_FRAMES: tuple[Grid, ...] = (
++    _SPORE_SHROOM_IDLE,
++    _SPORE_SHROOM_SWELL_1,
++    _SPORE_SHROOM_SWELL_2,
++    _SPORE_SHROOM_SWELL_2,
++)
++
++
++class SporeShroomView(MonsterView):
++    SPRITES = {
++        "spore_shroom_idle": SpriteSpec((_SPORE_SHROOM_IDLE,), SPORE_SHROOM_PALETTE, outline=True),
++        "spore_shroom_swell": SpriteSpec(SPORE_SHROOM_SWELL_FRAMES, SPORE_SHROOM_PALETTE, outline=True),
++    }
++    ANCHOR = (13, 21)
++    POOF_COLOR = (160, 120, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            a = spore_shroom_attack_config(ctx.cfg.monster(m.kind))
++            windup = a.windup
++            if windup > 0:
++                progress = 1.0 - (m.attack_timer / windup)
++                progress = max(0.0, min(1.0, progress))
++            else:
++                progress = 1.0
++            n = len(SPORE_SHROOM_SWELL_FRAMES)
++            idx = int(progress * n)
++            if idx >= n:
++                idx = n - 1
++            return "spore_shroom_swell", idx
++        return "spore_shroom_idle", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.spore_shroom import SporeShroomBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spore_shroom": SporeShroomBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/spore_shroom.py b/src/dungeon/sim/ai/spore_shroom.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/spore_shroom.py
+@@ -0,0 +1,116 @@
++"""Spore shroom brain: never moves, swells (WINDUP) then puffs 8 clouds in a ring."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SporeShroomAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def spore_shroom_attack_config(mcfg: MonsterConfig) -> SporeShroomAttackConfig:
++    if not isinstance(mcfg.attack, SporeShroomAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SporeShroomAttackConfig")
++    return mcfg.attack
++
++
++def spore_origin(monster: Monster, attack: SporeShroomAttackConfig) -> Vec2:
++    ox, oy = attack.origin_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class SporeShroomBrain:
++    """Stateless spore shroom logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = spore_shroom_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++        monster.vel = ZERO
++        # face randomly or default
++        monster.facing = Vec2(1, 0)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spore_shroom_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            monster.vel = ZERO
++            # keep intent updated but never move
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            if monster.attack_cooldown <= 0.0:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++            return
++
++        # WINDUP: swelling
++        if monster.attack_phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            if monster.attack_timer <= 0.0:
++                _fire_spores(state, monster, a)
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_timer = 0.0
++            return
++
++        # Fallback: reset to MOVE if in unexpected phase
++        monster.vel = ZERO
++        monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """No melee hitbox."""
++
++
++def _fire_spores(state: GameState, monster: Monster, a: SporeShroomAttackConfig) -> None:
++    origin = spore_origin(monster, a)
++    # random rotation offset for the ring so each puff is not identical
++    base_angle = state.rng.uniform(0, 2 * math.pi / a.spore_count) if a.spore_count else 0.0
++    # Alternatively use fully random 0-2pi offset
++    # Use base_angle as offset
++    for i in range(a.spore_count):
++        angle = base_angle + (2 * math.pi * i / a.spore_count)
++        direction = Vec2.from_angle(angle)
++        pos = origin + direction * a.ring_offset
++        vel = direction * a.spore_speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="spore_cloud",
++                team=Team.MONSTER,
++                pos=pos,
++                vel=vel,
++                radius=a.spore_radius,
++                damage=a.spore_damage,
++                lifetime=a.spore_lifetime,
++                origin=pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )

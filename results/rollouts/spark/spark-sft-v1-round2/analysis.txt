@@ -1,0 +1,22 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-round2/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 11  tasks 11
+  overall       n=  11 gen_err=  0 success=0.909 mean_score=0.986 score>=0.9=10
+  new_monsters  n=   4 gen_err=  0 success=0.750 mean_score=0.962 score>=0.9=3
+  new_weapons   n=   7 gen_err=  0 success=1.000 mean_score=1.0 score>=0.9=7
+  success@1 (any sample): 10/11
+  tasks solved at least once: ['new_monsters-bagpiper', 'new_monsters-kobold_slinger', 'new_monsters-magma_slime', 'new_weapons-cluster_bomb_launcher', 'new_weapons-crossbow', 'new_weapons-crystal_staff', 'new_weapons-frost_wand', 'new_weapons-lava_launcher', 'new_weapons-pepper_grinder', 'new_weapons-repeating_crossbow']
+  grade status: {'failed': 1, 'passed': 10}
+  score histogram (floor to 0.1): {'0.8': 1, '1.0': 10}
+  turns/episode              median 41  mean 42.0  p10 31  p90 51  max 52
+  tool_calls/episode         median 75  mean 72.7  p10 59  p90 83  max 83
+  completion_tokens/episode  median 39993  mean 39567.9  p10 27339  p90 51835  max 52195
+  prompt_tokens/episode      median 2863788  mean 2714888.9  p10 1463999  p90 3597381  max 4046581
+  reasoning_chars/episode    median 74542  mean 76979.6  p10 49488  p90 108892  max 112551
+  reasoning_turns/episode    median 26  mean 26.9  p10 19  p90 34  max 34
+  reasoning chars/turn       median 109  mean 1832.8  p10 0  p90 5295  max 50165  (share of turns with reasoning 0.64)
+  tool mix (all episodes): {'read_file': 507, 'run_bash_command': 107, 'write_file': 87, 'run_code': 82, 'list_files': 17}
+  solved   n=10 medians {'turns': 41, 'tool_calls': 75, 'completion_tokens': 46889}
+  unsolved n=1 medians {'turns': 51, 'tool_calls': 83, 'completion_tokens': 39993}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 29,863,778  completion 435,247  cached 28,098,240
+  cost: $39.18 total, $3.56/episode

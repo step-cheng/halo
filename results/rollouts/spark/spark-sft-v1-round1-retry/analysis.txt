@@ -1,0 +1,22 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-round1-retry/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 8  tasks 8
+  overall       n=   8 gen_err=  0 success=0.250 mean_score=0.698 score>=0.9=4
+  new_monsters  n=   4 gen_err=  0 success=0.250 mean_score=0.91 score>=0.9=2
+  new_weapons   n=   4 gen_err=  0 success=0.250 mean_score=0.485 score>=0.9=2
+  success@1 (any sample): 2/8
+  tasks solved at least once: ['new_monsters-skeleton_warrior', 'new_weapons-wind_fan']
+  grade status: {'passed': 2, 'failed': 6}
+  score histogram (floor to 0.1): {'0.0': 2, '0.8': 2, '0.9': 2, '1.0': 2}
+  turns/episode              median 39  mean 40.0  p10 34  p90 47  max 47
+  tool_calls/episode         median 77  mean 73.9  p10 61  p90 85  max 85
+  completion_tokens/episode  median 41661  mean 38885.1  p10 31837  p90 44231  max 44231
+  prompt_tokens/episode      median 2477573  mean 2576015.8  p10 1974674  p90 3323258  max 3323258
+  reasoning_chars/episode    median 76737  mean 72066.9  p10 45246  p90 95708  max 95708
+  reasoning_turns/episode    median 26  mean 25.2  p10 19  p90 33  max 33
+  reasoning chars/turn       median 139  mean 1801.7  p10 0  p90 5887  max 36542  (share of turns with reasoning 0.63)
+  tool mix (all episodes): {'read_file': 393, 'write_file': 69, 'run_code': 58, 'run_bash_command': 57, 'list_files': 14}
+  solved   n=2 medians {'turns': 38, 'tool_calls': 77, 'completion_tokens': 43198}
+  unsolved n=6 medians {'turns': 42, 'tool_calls': 79, 'completion_tokens': 41661}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 20,608,126  completion 311,081  cached 19,232,864
+  cost: $27.08 total, $3.39/episode

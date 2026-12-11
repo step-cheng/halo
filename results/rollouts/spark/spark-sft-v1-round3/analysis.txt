@@ -1,0 +1,21 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-round3/trajectories.jsonl
+model meta-models/muse-spark-open  episodes 4  tasks 4
+  overall       n=   4 gen_err=  0 success=0.500 mean_score=0.5 score>=0.9=2
+  new_weapons   n=   4 gen_err=  0 success=0.500 mean_score=0.5 score>=0.9=2
+  success@1 (any sample): 2/4
+  tasks solved at least once: ['new_weapons-boombox', 'new_weapons-hockey_stick']
+  grade status: {'failed': 2, 'passed': 2}
+  score histogram (floor to 0.1): {'0.0': 2, '1.0': 2}
+  turns/episode              median 55  mean 50.0  p10 37  p90 63  max 63
+  tool_calls/episode         median 91  mean 81.2  p10 65  p90 95  max 95
+  completion_tokens/episode  median 45646  mean 41254.5  p10 27810  p90 55906  max 55906
+  prompt_tokens/episode      median 4185278  mean 3473694.0  p10 1852281  p90 5259492  max 5259492
+  reasoning_chars/episode    median 78583  mean 83074.5  p10 61961  p90 125382  max 125382
+  reasoning_turns/episode    median 30  mean 32.5  p10 23  p90 50  max 50
+  reasoning chars/turn       median 168  mean 1661.5  p10 0  p90 4070  max 28567  (share of turns with reasoning 0.65)
+  tool mix (all episodes): {'read_file': 188, 'run_bash_command': 56, 'run_code': 38, 'write_file': 36, 'list_files': 7}
+  solved   n=2 medians {'turns': 63, 'tool_calls': 95, 'completion_tokens': 55906}
+  unsolved n=2 medians {'turns': 45, 'tool_calls': 74, 'completion_tokens': 35656}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 13,894,776  completion 165,018  cached 13,561,184
+  cost: $18.07 total, $4.52/episode

@@ -52,35 +52,39 @@
 {"id": "new_monsters-flying_saucer", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-nebius-extra", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-giant_scorpion", "area": "new_monsters", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-nebius-extra", "sample_index": 0, "score": 0.9333, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-retry", "sample_index": 0, "score": 0.8667, "solved": false, "outcome": "unsolved"}]}
 {"id": "new_monsters-crossbowman", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_monsters-skeleton_warrior", "area": "new_monsters", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9375, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-skeleton_warrior", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9375, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-octopus", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-mummy_cat", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-sunflower_sniper", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_monsters-werewolf", "area": "new_monsters", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.8235, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-werewolf", "area": "new_monsters", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.8235, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.8824, "solved": false, "outcome": "unsolved"}]}
 {"id": "new_monsters-green_slime", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-cobra", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-frog", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-orc_warlord", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_monsters-angry_printer", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_monsters-robot_butler", "area": "new_monsters", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.8182, "solved": false, "outcome": "unsolved"}]}
-{"id": "new_monsters-popcorn_machine", "area": "new_monsters", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}]}
-{"id": "new_weapons-wind_fan", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9444, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-robot_butler", "area": "new_monsters", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.8182, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.8182, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-popcorn_machine", "area": "new_monsters", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_weapons-wind_fan", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9444, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_weapons-dart_gun", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_weapons-missile_pod", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_weapons-missile_pod", "area": "new_weapons", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}]}
 {"id": "new_weapons-thorn_wand", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_weapons-rivet_driver", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_weapons-rivet_driver", "area": "new_weapons", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.9412, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}]}
 {"id": "new_weapons-poison_staff", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_weapons-denture_launcher", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
 {"id": "new_weapons-fish_cannon", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
-{"id": "new_weapons-laser_pointer", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}]}
-{"id": "new_monsters-grumpy_old_man", "area": "new_monsters", "state": "untried", "attempts": []}
-{"id": "new_monsters-bagpiper", "area": "new_monsters", "state": "untried", "attempts": []}
-{"id": "new_monsters-magma_slime", "area": "new_monsters", "state": "untried", "attempts": []}
-{"id": "new_monsters-kobold_slinger", "area": "new_monsters", "state": "untried", "attempts": []}
-{"id": "new_weapons-crossbow", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-cluster_bomb_launcher", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-crystal_staff", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-frost_wand", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-lava_launcher", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-pepper_grinder", "area": "new_weapons", "state": "untried", "attempts": []}
-{"id": "new_weapons-repeating_crossbow", "area": "new_weapons", "state": "untried", "attempts": []}
+{"id": "new_weapons-laser_pointer", "area": "new_weapons", "state": "failed x2", "attempts": [{"run": "spark-sft-v1-round1", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}, {"run": "spark-sft-v1-round1-retry", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-grumpy_old_man", "area": "new_monsters", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 0.8462, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_monsters-bagpiper", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_monsters-magma_slime", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_monsters-kobold_slinger", "area": "new_monsters", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-crossbow", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-cluster_bomb_launcher", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-crystal_staff", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-frost_wand", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-lava_launcher", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-pepper_grinder", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-repeating_crossbow", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round2", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-revolver", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round3", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_weapons-boot_catapult", "area": "new_weapons", "state": "failed x1", "attempts": [{"run": "spark-sft-v1-round3", "sample_index": 0, "score": 0.0, "solved": false, "outcome": "unsolved"}]}
+{"id": "new_weapons-hockey_stick", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round3", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}
+{"id": "new_weapons-boombox", "area": "new_weapons", "state": "solved", "attempts": [{"run": "spark-sft-v1-round3", "sample_index": 0, "score": 1.0, "solved": true, "outcome": "solved"}]}

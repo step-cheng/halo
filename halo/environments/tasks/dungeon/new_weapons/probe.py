@@ -303,6 +303,17 @@ def projectile_art(kind: str, radius: float) -> dict[str, Any] | None:
     return drawn_extent(canvas)
 
 
+def gun_art() -> dict[str, Any] | None:
+    """The painted width and height of the gun the hero holds, as its view draws it pointing right."""
+    view_cls = WEAPON_VIEWS.get(getattr(getattr(CFG, "gun", None), "kind", None))
+    if view_cls is None:
+        return None
+    canvas = FakeCanvas()
+    context = DrawContext(CFG, World(CFG).reset(0), 0.0, ())
+    view_cls(fake_frames(view_cls)).draw(canvas, Vec2(240.0, 160.0), Vec2(1.0, 0.0), context)
+    return drawn_extent(canvas)
+
+
 # --------------------------------------------------------------------------- what a hit does
 def pierce(reach: float, turn: float) -> dict[str, Any]:
     """PIERCE_TARGETS thin targets in a row along the shot: how many the projectile hurts on steps it flies on
@@ -485,7 +496,7 @@ def guarded(fn: Callable[..., Any], *args: Any) -> Any:
 def weapon() -> dict[str, Any]:
     """Firing first, then one projectile at a time: its aim turned so the projectile closest to the aim flies down
     the lane, and every target placed within the range it was measured to fly."""
-    out: dict[str, Any] = {"firing": guarded(firing)}
+    out: dict[str, Any] = {"firing": guarded(firing), "gun_art": guarded(gun_art)}
     shots = (out["firing"].get("tap") or {}).get("shots") if "error" not in out["firing"] else None
     first = shots[0]["projectiles"] if shots else []
     turn = -min((p["offset"] for p in first), key=abs) if first else 0.0

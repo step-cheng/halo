@@ -113,9 +113,16 @@ _BALL: Grid = (
 _FACE = ((0, 0), (1, 0), (0, 1), (1, 1))  # the head peeking out of the ball
 
 HERO_ROLL: tuple[Grid, ...] = (
-    stamp(_BALL, [(x, 14, "s") for x in range(3, 21)] + [(8 + dx, 9 + dy, "h") for dx, dy in _FACE]),
-    stamp(_BALL, [(5 + i, 20 - i, "s") for i in range(13)] + [(15 + dx, 10 + dy, "h") for dx, dy in _FACE]),
-    stamp(_BALL, [(11, y, "s") for y in range(6, 22)] + [(14 + dx, 16 + dy, "h") for dx, dy in _FACE]),
+    stamp(
+        _BALL, [(x, 14, "s") for x in range(3, 21)] + [(8 + dx, 9 + dy, "h") for dx, dy in _FACE]
+    ),
+    stamp(
+        _BALL,
+        [(5 + i, 20 - i, "s") for i in range(13)] + [(15 + dx, 10 + dy, "h") for dx, dy in _FACE],
+    ),
+    stamp(
+        _BALL, [(11, y, "s") for y in range(6, 22)] + [(14 + dx, 16 + dy, "h") for dx, dy in _FACE]
+    ),
 )
 
 
@@ -143,20 +150,11 @@ class HeroView:
         return "hero_idle", 0
 
     def draw(self, canvas: Canvas, ctx: DrawContext) -> None:
-        """The hero, flickering while invincible after a hit; no gun while rolling."""
+        """The hero, flickering after a hit, with the gun drawn over it; no gun while rolling."""
         hero = ctx.state.hero
         if hero.hurt_timer > 0.0 and int(hero.hurt_timer * 20) % 2 == 0:
             return
         name, index = self.frame(hero, ctx)
-        sprite = self.frames[name][index].pick(hero.facing < 0)
-        if hero.roll.active:
-            canvas.blit(sprite, hero.pos, self.ANCHOR)
-            return
-        aim = aim_direction(hero, ctx.cfg)
-        hand = gun_pivot(hero, ctx.cfg)
-        if aim.y < 0.0:  # aiming up: the gun is behind the body
-            self.weapon.draw(canvas, hand, aim, ctx)
-            canvas.blit(sprite, hero.pos, self.ANCHOR)
-        else:
-            canvas.blit(sprite, hero.pos, self.ANCHOR)
-            self.weapon.draw(canvas, hand, aim, ctx)
+        canvas.blit(self.frames[name][index].pick(hero.facing < 0), hero.pos, self.ANCHOR)
+        if not hero.roll.active:
+            self.weapon.draw(canvas, gun_pivot(hero, ctx.cfg), aim_direction(hero, ctx.cfg), ctx)

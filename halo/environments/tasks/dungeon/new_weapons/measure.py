@@ -95,6 +95,8 @@ def readings(w: dict[str, Any]) -> dict[str, Any]:
     out["range"] = (flight.get("travel") if flight.get("vanished") else math.inf) if flight.get("fired") else None
     out["hit_radius"] = dig(w, "hit_radius")
     out["projectile_art"] = {k: v for k, v in (dig(w, "projectile_art") or {}).items() if isinstance(v, dict)}
+    art = dig(w, "gun_art")
+    out["size"] = max(art["width"], art["height"]) if isinstance(art, dict) and "error" not in art else None
     pierce = dig(w, "pierce")
     out["pierce"] = pierce["flew_through"] + pierce["stopped_on_hit"] if pierce and pierce["fired"] else None
     out["knockback"] = dig(w, "knockback", "pushed") if dig(w, "knockback", "hit") else None

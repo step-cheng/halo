@@ -27,6 +27,7 @@ from halo.environments.tasks.dungeon.weapons.grading import GUN_SHOT_COUNTING_TE
 
 # The scales of weapon_design.md, as inclusive ranges.
 BANDS: dict[str, dict[str, tuple[float, float]]] = {
+    "size": {"small": (0, 15), "medium": (15, 20), "large": (20, 25), "very_large": (25, INF)},
     "ammo": {"low": (1, 3), "medium": (4, 6), "high": (7, INF)},
     "reload_time": {"fast": (0, 1.5), "medium": (1.5, 2.5), "slow": (2.5, INF)},
     "projectile_speed": {"slow": (0, 300), "medium": (300, 450), "fast": (450, INF)},
@@ -36,6 +37,7 @@ BANDS: dict[str, dict[str, tuple[float, float]]] = {
 # How far a reading may sit outside its expected range and still pass: (absolute, relative). A band word of
 # EXACT_BANDS takes no slack: its edges are strict, and the push is read to float precision.
 TOLERANCE: dict[str, tuple[float, float]] = {
+    "size": (0, 0),
     "ammo": (0, 0),
     "reload_time": (1.5 * TICK_S, 0),
     "time_between_shots": (1.5 * TICK_S, 0),
@@ -58,6 +60,7 @@ AIM_SLACK = 2.0  # degrees the middle of the shots may sit off the aim, plus AIM
 AIM_SCATTER_SHARE = 0.3
 NORMS = ("limited_range", "projectile_hitbox_matches_sprite", "never_hurts_hero", "centred_on_aim")
 PISTOL = {
+    "size": 14.0,
     "ammo": 6,
     "reload_time": 1.2,
     "time_between_shots": 0.2,
@@ -127,6 +130,7 @@ def close(got: Any, want: float, slack: tuple[float, float]) -> bool | None:
 
 
 READERS: dict[str, Callable[[dict[str, Any]], Any]] = {
+    "size": lambda w: w.get("size"),
     "ammo": lambda w: w.get("ammo"),
     "reload_time": lambda w: w.get("reload_time"),
     "time_between_shots": lambda w: w.get("time_between_shots"),

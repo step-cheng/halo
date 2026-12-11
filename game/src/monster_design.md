@@ -19,7 +19,7 @@ Naming conventions for monsters in the codebase:
 |---|---|
 | Health | tiny 1-2, low 3-4, medium 5-8, high 9-13, super high 14 or more |
 | Move speed | very slow under 60, slow 60-112.5, medium 112.5-165, fast 165-225, very fast over 225 (the hero moves at 180) |
-| Size: the longer side of the painted sprite | small up to 18, medium 19-27, large 28-39, very large 40 or more (the hero is 21). Monsters come in many shapes, so size is judged loosely. |
+| Size: the longer side of the painted sprite | small up to 18, medium 19-27, large 28-39, very large 40 or more (the hero is 21). Monsters come in many shapes, so the shorter side can vary. |
 
 **Hurtbox.** The area the monster can take damage stays within +/- 1 pixels of its painted edge on every side. The
 painted edge is the sprite's coloured pixels, not the dark outline drawn around them. The hurtbox is measured

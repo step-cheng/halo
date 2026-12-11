@@ -5,7 +5,7 @@
 #   python prompts/build_requests.py --tasks runs/<run>/tasks.jsonl     # in the image: pick the task rows
 #   TASKS=runs/<run>/tasks.jsonl RUN=<run> sbatch scripts/environments/dungeon/eval_hosted.sbatch
 # Settings (defaults in brackets): MODEL [meta-models/muse-spark-open], BASE_URL [Nebius Token Factory],
-# KEY_VAR [NEBIUS_API_KEY], MAX_TURNS [100], NUM_SAMPLES [2], TEMPERATURE [1.0], TOP_P [1.0], EFFORT [high],
+# KEY_VAR [NEBIUS_API_KEY], OUT [runs], MAX_TURNS [100], NUM_SAMPLES [2], TEMPERATURE [1.0], TOP_P [1.0], EFFORT [high],
 # HINT [agents], REASONING_HISTORY [all], MAX_WORKERS [8].
 #SBATCH --job-name=dungeon-hosted
 #SBATCH --account=csd-sarahwie
@@ -20,7 +20,8 @@ set -euo pipefail
 ROOT=/nfshomes/scheng03/halo-competition
 MAIN=$ROOT/halo-private
 TASKS=${TASKS:?set TASKS to a task-row JSONL under runs/ or prompts/}
-RUN=${RUN:?set RUN, the output folder under runs/}
+RUN=${RUN:?set RUN, the output folder under OUT}
+OUT=${OUT:-runs}  # runs or eval: the repo folder results go to
 MODEL=${MODEL:-meta-models/muse-spark-open}
 BASE_URL=${BASE_URL:-https://api.tokenfactory.nebius.com/v1}
 KEY_VAR=${KEY_VAR:-NEBIUS_API_KEY}
@@ -31,7 +32,9 @@ export APPTAINERENV_VLLM_API_KEY=$key  # passes --cleanenv without showing on th
 
 env_kwargs=$(printf '{"hint": "%s", "reasoning_effort": "%s", "carry_reasoning": true, "reasoning_history": "%s"}' \
     "${HINT:-agents}" "${EFFORT:-high}" "${REASONING_HISTORY:-all}")
-echo "node $(hostname)  model $MODEL  tasks $TASKS  run runs/$RUN  env $env_kwargs"
+mkdir -p "$MAIN/$OUT"
+[ ! -e "$MAIN/$OUT/$RUN" ] || { echo "$OUT/$RUN exists; pick another RUN" >&2; exit 1; }
+echo "node $(hostname)  model $MODEL  tasks $TASKS  run $OUT/$RUN  env $env_kwargs"
 
 # Landlock keeps the model's commands inside their episode folder; the read-only repo and writable runs/ are a
 # second wall, as in eval_vllm.sbatch.
@@ -39,9 +42,9 @@ work=$(mktemp -d "/tmp/halo-hosted-$SLURM_JOB_ID-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
     --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env HF_HOME=/tmp/hf --env PYTHONPATH=/workspace \
-    --bind "$MAIN:/workspace:ro" --bind "$MAIN/runs:/workspace/runs" --pwd /workspace \
+    --bind "$MAIN:/workspace:ro" --bind "$MAIN/$OUT:/workspace/$OUT" --pwd /workspace \
     /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
     python scripts/environments/dungeon/eval_dungeon.py --tasks "$TASKS" \
     --base_url "$BASE_URL" --model "$MODEL" --max_turns "${MAX_TURNS:-100}" --env_kwargs "$env_kwargs" \
     --temperature "${TEMPERATURE:-1.0}" --top_p "${TOP_P:-1.0}" --num_samples "${NUM_SAMPLES:-2}" \
-    --save_reasoning --max_workers "${MAX_WORKERS:-8}" --patch_dir "runs/$RUN"
+    --save_reasoning --max_workers "${MAX_WORKERS:-8}" --patch_dir "$OUT/$RUN"

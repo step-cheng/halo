@@ -16,6 +16,12 @@ Naming conventions for weapons in the codebase:
 
 ## Attributes of a weapon
 
+### Body
+
+| Attribute | Scale |
+|---|---|
+| Size: the longer side of the painted sprite | small up to 15, medium 15-20, large 20-25, very large 25 or more (the hero is 21). Weapons come in many shapes, so the shorter side can vary. |
+
 ### Firing
 
 | Attribute | Scale |
@@ -58,6 +64,7 @@ The hero starts with a pistol.
 
 | Attribute | Value | In words |
 |---|---|---|
+| Size | 14 wide, 6 tall | small |
 | Ammo | 6 | medium |
 | Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
 | Time between shots | 0.2 s | |

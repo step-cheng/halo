@@ -11,13 +11,14 @@ import pytest
 
 from halo.environments.tasks.dungeon import areas  # noqa: F401 - registers the families
 from halo.environments.tasks.dungeon.new_weapons.grading import ON_AIM_TEST, PISTOL, expected_range, verify_base
-from halo.environments.tasks.dungeon.new_weapons.measure import blast, firing, over_time
+from halo.environments.tasks.dungeon.new_weapons.measure import blast, firing, over_time, readings
 from halo.environments.tasks.dungeon.task import Change, Task, get_area, get_family
 from halo.environments.tasks.dungeon.weapons.grading import GUN_SHOT_COUNTING_TESTS, ONE_HIT_PER_SHOT_TEST
 
 # A burning shotgun as the probe would read it: 5 pellets 10 degrees apart, a small blast, a burn after each hit.
 SHOTGUN: dict[str, Any] = {
     "errors": {},
+    "size": 18.0,
     "ammo": 2,
     "reload_time": 3.0,
     "time_between_shots": 0.8,
@@ -54,6 +55,7 @@ SPEC = {
     "names": ["shotgun"],
     "projectile_names": ["pellet"],
     "attributes": {
+        "size": "medium",
         "ammo": "low",
         "reload_time": "slow",
         "time_between_shots": 0.8,
@@ -95,6 +97,7 @@ def test_the_pistol_is_not_a_new_weapon() -> None:
 @pytest.mark.parametrize(
     ("key", "value", "failing"),
     [
+        ("size", 22.0, "size"),
         ("ammo", 4, "ammo"),
         ("reload_time", 2.0, "reload_time"),
         ("time_between_shots", 0.6, "time_between_shots"),
@@ -166,6 +169,16 @@ def test_firing_reads_bursts_reloads_and_scatter() -> None:
     assert out["scatter"] == 4.0
 
 
+def test_size_is_the_longer_side_of_the_held_gun() -> None:
+    def size(art: Any) -> Any:
+        return readings({"firing": {"error": "not fired"}, "gun_art": art})["size"]
+
+    assert size({"width": 14.0, "height": 6.0}) == 14.0
+    assert size({"width": 9.0, "height": 21.0}) == 21.0
+    assert size(None) is None  # no view registered for the gun
+    assert size({"error": "KeyError: 'shotgun'"}) is None
+
+
 def test_blast_and_burn_readings() -> None:
     assert blast({"satellites": [[12.0, 2.0], [15.0, 2.0], [18.0, 0.0]], "edge": 16.4}) == {
         "radius": 16.4,
@@ -209,6 +222,7 @@ def test_verify_base_wants_the_pistol() -> None:
     ("attr", "word", "number", "reading", "wrong"),
     [
         ("reload_time", "medium", 2.0, 2.0, 1.2),  # "a 2 second reload" or "a medium reload"
+        ("size", "large", 22, 22.0, 14.0),
         ("ammo", "low", 2, 2, 6),
         ("projectile_speed", "medium", 375, [375.0] * 5, [900.0] * 5),
         ("knockback", "large", 11.25, 11.25, 3.75),

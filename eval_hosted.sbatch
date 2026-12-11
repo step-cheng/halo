@@ -7,7 +7,9 @@
 # Settings (defaults in brackets): MODEL [meta-models/muse-spark-open], BASE_URL [Nebius Token Factory],
 # KEY_VAR [NEBIUS_API_KEY], OUT [runs], MAX_TURNS [100], NUM_SAMPLES [2], TEMPERATURE [1.0], TOP_P [1.0], EFFORT [high],
 # HINT [agents], REASONING_HISTORY [all], MAX_WORKERS [8], SAVE_PARTIAL [1: append each finished episode to
-# <OUT>/<RUN>/trajectories.jsonl.partial, so a cancelled job keeps what was paid for; 0: off].
+# <OUT>/<RUN>/trajectories.jsonl.partial, so a cancelled job keeps what was paid for; 0: off], MAX_RETRIES [8] and
+# RETRY_BASE_WAIT [5 s]: a rate-limited turn waits about 5, 10, 20 ... s (jittered) instead of ending its episode,
+# which a per-minute token limit (Baseten: 500k tokens/min) needs.
 #SBATCH --job-name=dungeon-hosted
 #SBATCH --account=csd-sarahwie
 #SBATCH --partition=csd-h200-cml
@@ -48,4 +50,5 @@ apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
     python scripts/environments/dungeon/eval_dungeon.py --tasks "$TASKS" \
     --base_url "$BASE_URL" --model "$MODEL" --max_turns "${MAX_TURNS:-100}" --env_kwargs "$env_kwargs" \
     --temperature "${TEMPERATURE:-1.0}" --top_p "${TOP_P:-1.0}" --num_samples "${NUM_SAMPLES:-2}" \
-    --save_reasoning $([ "${SAVE_PARTIAL:-1}" = 0 ] || echo --save_partial) --max_workers "${MAX_WORKERS:-8}" --patch_dir "$OUT/$RUN"
+    --save_reasoning $([ "${SAVE_PARTIAL:-1}" = 0 ] || echo --save_partial) --max_workers "${MAX_WORKERS:-8}" \
+    --max_retries "${MAX_RETRIES:-8}" --retry_base_wait "${RETRY_BASE_WAIT:-5}" --patch_dir "$OUT/$RUN"

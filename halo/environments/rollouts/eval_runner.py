@@ -46,7 +46,7 @@ from halo.environments.rollouts.episode_loop import (
     play_episode,
 )
 from halo.environments.tools.accounting import TOTAL_TOOL_CALLS_KEY
-from halo.inference.openai_client import chat_completion
+from halo.inference.openai_client import TRANSIENT_CLIENT_ERROR_CODES, chat_completion
 from halo.inference.response import FINISH_REASON_LENGTH
 from halo.rewards.samples import CUT_TOOL_CALLS_KEY
 
@@ -153,9 +153,12 @@ def reject_answerless_examples(env: EnvironmentBase, examples: list[dict[str, An
 
 
 def _is_terminal_for_eval(exc: BaseException) -> bool:
-    """Everything but an engine fault, the one failure the OpenAI client's own transport retries cannot tell from a
+    """Everything but a transient status (a rate limit, a request timeout) and an engine fault: the OpenAI client's own
+    transport retries spend a hosted endpoint's per-minute window in seconds, and cannot tell an engine fault from a
     client error."""
-    return not (isinstance(exc, APIStatusError) and is_engine_fault(exc.status_code, exc.message))
+    if not isinstance(exc, APIStatusError):
+        return True
+    return not (exc.status_code in TRANSIENT_CLIENT_ERROR_CODES or is_engine_fault(exc.status_code, exc.message))
 
 
 async def _detokenize(client: AsyncOpenAI, rollout: RolloutConfig, ids: list[int]) -> str:

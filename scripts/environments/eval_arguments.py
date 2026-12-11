@@ -41,6 +41,20 @@ def add_eval_args(parser: argparse.ArgumentParser) -> None:
         f"--training_config, else {REQUEST_TIMEOUT_SECONDS:.0f}; raise it when running many concurrent "
         f"episodes so long reasoning turns are not cut off.",
     )
+    parser.add_argument(
+        "--max_retries",
+        type=int,
+        default=None,
+        help=f"Retries of a turn after a rate limit, request timeout or engine fault. Default: the training config's "
+        f"max_retries under --training_config, else {RolloutConfig.max_retries}.",
+    )
+    parser.add_argument(
+        "--retry_base_wait",
+        type=float,
+        default=None,
+        help=f"First backoff (s) between those retries, doubling each time; a hosted endpoint's per-minute limit "
+        f"wants several seconds. Default: the training config's retry_base_wait, else {RolloutConfig.retry_base_wait}.",
+    )
     parser.add_argument("--output_path", default=None, help="Optional JSON file to dump per-example results to.")
     trajectories = parser.add_mutually_exclusive_group()
     trajectories.add_argument(

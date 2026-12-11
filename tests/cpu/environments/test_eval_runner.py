@@ -24,6 +24,7 @@ from openai import (
     AuthenticationError,
     BadRequestError,
     NotFoundError,
+    RateLimitError,
 )
 
 import halo.environments.rollouts.eval_runner as eval_runner
@@ -880,6 +881,27 @@ async def test_an_engine_serialization_fault_is_retried_like_a_training_rollout(
     assert calls == 2
     assert EPISODE_ERROR_KEY not in traj.info
     assert traj.info["completed"] is True and traj.total_reward == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(("error_cls", "status"), [(RateLimitError, 429), (APIStatusError, 408)])
+async def test_a_rate_limit_or_request_timeout_is_waited_out_not_the_end_of_the_episode(
+    monkeypatch, error_cls, status
+):
+    """A hosted endpoint's per-minute limit outlasts the client's own retries; the episode resumes once it clears."""
+    limited = _status_error(error_cls, status, "Rate limit exceeded")
+    traj, calls = await _episode_under_retries(_tooled_env(), [limited, limited, _final()], monkeypatch)
+
+    assert calls == 3
+    assert EPISODE_ERROR_KEY not in traj.info
+    assert traj.info["completed"] is True and traj.total_reward == pytest.approx(1.0)
+
+
+async def test_a_rate_limit_past_the_retry_budget_ends_the_episode(monkeypatch):
+    limited = _status_error(RateLimitError, 429, "Rate limit exceeded")
+    traj, calls = await _episode_under_retries(_tooled_env(), [limited] * 3 + [_final()], monkeypatch)
+
+    assert calls == 3, "max_retries=2 allows three attempts"
+    assert "RateLimitError" in traj.info[EPISODE_ERROR_KEY]
 
 
 async def test_an_engine_abort_is_re_issued_not_stepped(monkeypatch):

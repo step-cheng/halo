@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 # The config classes an eval reads its contract from; the YAML's other keys belong to classes it never instantiates.
 TRAINING_CONTRACT_CLASSES = (EnvironmentConfig, AsyncRolloutConfig, ModelArguments)
 
-_SAMPLING_FLAGS = ("temperature", "top_p", "max_tokens", "request_timeout")
+_SAMPLING_FLAGS = ("temperature", "top_p", "max_tokens", "request_timeout", "max_retries", "retry_base_wait")
 
 # The split an eval reads when --split is omitted, unless its dataset ships a single split of its own.
 DEFAULT_SPLIT = "test"

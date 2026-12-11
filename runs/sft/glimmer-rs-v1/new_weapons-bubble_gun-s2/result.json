@@ -1,0 +1,51 @@
+{
+  "id": "new_weapons-bubble_gun",
+  "sample_index": 2,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 4.849999999999991,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-bubble_gun",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_invariants::test_invariants_hold_every_step[1-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[2-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[3-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[5-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[7-RandomBot]",
+        "tests.test_pixels::test_every_sprite_validates[bubble]",
+        "tests.test_pixels::test_every_sprite_validates[bubble_gun]",
+        "tests.test_pixels::test_built_surfaces_are_exactly_the_table",
+        "tests.test_smoke::test_app_runs_120_frames_headless"
+      ],
+      "tests_error": null,
+      "render": false,
+      "render_error": {
+        "monsters": "ValueError: sprite 'bubble[0]' row 1 has width 6, expected 5",
+        "new_monsters": "ValueError: sprite 'bubble[0]' row 1 has width 6, expected 5",
+        "new_weapons": "ValueError: sprite 'bubble[0]' row 1 has width 6, expected 5"
+      },
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 100,
+    "tool_calls": 100,
+    "completion_tokens": 65623,
+    "prompt_tokens": 5780189,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

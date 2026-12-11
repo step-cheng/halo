@@ -1,0 +1,180 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++SOCK_SLINGSHOT = GunConfig(
++    kind="sock_slingshot",
++    projectile="sock",
++    fire_cooldown=0.30,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=350.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.7,
++    bullet_radius=4.0,
++    spread_deg=8.0,
++    muzzle_offset=16.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = SOCK_SLINGSHOT
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.sock import SockView
++from dungeon.render.assets.sock_slingshot import SockSlingshotView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "sock": SockView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "sock_slingshot": SockSlingshotView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/sock.py b/src/dungeon/render/assets/sock.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/sock.py
+@@ -0,0 +1,24 @@
++"""The hero's sock projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SOCK_PALETTE: dict[str, RGBA] = {
++    "s": (180, 180, 180, 255),
++    "d": (120, 120, 120, 255),
++}
++
++SOCK_ART: Grid = (
++    "..s..",
++    ".sss.",
++    "sssss",
++    ".sss.",
++    "..s..",
++)
++
++
++class SockView(ProjectileView):
++    SPRITES = {"sock": SpriteSpec((SOCK_ART,), SOCK_PALETTE, outline=False)}
++    PUFF_COLOR = (200, 200, 200)
+diff --git a/src/dungeon/render/assets/sock_slingshot.py b/src/dungeon/render/assets/sock_slingshot.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/sock_slingshot.py
+@@ -0,0 +1,27 @@
++"""The sock slingshot the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SOCK_SLINGSHOT_PALETTE: dict[str, RGBA] = {
++    "s": (150, 120, 90, 255),
++    "b": (220, 60, 60, 255),
++}
++
++SOCK_SLINGSHOT_ART: Grid = (
++    "................",
++    "......ssss......",
++    "....ss....ss....",
++    "...s......s.....",
++    "...s..bb..s.....",
++    "...s......s.....",
++    "....ss....ss....",
++    "......ssss......",
++)
++
++
++class SockSlingshotView(WeaponView):
++    SPRITES = {"sock_slingshot": SpriteSpec((SOCK_SLINGSHOT_ART,), SOCK_SLINGSHOT_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,11 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                if p.kind == "sock":
++                    monster.dot_remaining = 3.0
++                    monster.dot_cooldown = 0.5
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_remaining: float = 0.0  # time left for damage-over-time effect
++    dot_cooldown: float = 0.0  # time until next DOT tick
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -10,7 +10,7 @@
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+ from dungeon.sim.combat import knockback_velocity, update_projectiles
+-from dungeon.sim.events import Event, GameOver, Victory
++from dungeon.sim.events import Event, GameOver, MonsterDied, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+ from dungeon.sim.state import GameState, GunState, Hero, Monster, Phase, box_at
+@@ -75,6 +75,18 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++
++        # apply damage-over-time for stinky socks
++        for m in state.monsters:
++            if m.dot_remaining > 0.0:
++                m.dot_remaining = tick(m.dot_remaining, dt, cfg.sim.time_eps)
++                m.dot_cooldown = tick(m.dot_cooldown, dt, cfg.sim.time_eps)
++                if m.dot_cooldown <= 0.0 and m.dot_remaining > 0.0 and m.hp > 0:
++                    m.hp = max(0.0, m.hp - 0.5)
++                    if m.hp == 0:
++                        events.append(MonsterDied(m.id, m.kind, m.pos))
++                    m.dot_cooldown = 0.5
++
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

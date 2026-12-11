@@ -1,0 +1,195 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    projectiles_per_shot: int = 1
++    fan_angle_deg: float = 0.0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++THROWING_STARS = GunConfig(
++    kind="throwing_stars",
++    projectile="throwing_star",
++    fire_cooldown=0.20,
++    magazine=5,
++    reload_time=1.0,
++    bullet_speed=600.0,
++    bullet_damage=1,
++    bullet_lifetime=1.5,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++    projectiles_per_shot=3,
++    fan_angle_deg=8.0,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = THROWING_STARS
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.throwing_star import ThrowingStarView
++from dungeon.render.assets.throwing_stars import ThrowingStarsView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "throwing_star": ThrowingStarView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "throwing_stars": ThrowingStarsView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/throwing_star.py b/src/dungeon/render/assets/throwing_star.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/throwing_star.py
+@@ -0,0 +1,24 @@
++"""The hero's throwing star: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++THROWING_STAR_PALETTE: dict[str, RGBA] = {
++    "s": (210, 210, 220, 255),
++    "d": (140, 140, 150, 255),
++}
++
++THROWING_STAR: Grid = (
++    "..s..",
++    ".s.s.",
++    "s...s",
++    ".s.s.",
++    "..s..",
++)
++
++
++class ThrowingStarView(ProjectileView):
++    SPRITES = {"throwing_star": SpriteSpec((THROWING_STAR,), THROWING_STAR_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 210, 220)
+diff --git a/src/dungeon/render/assets/throwing_stars.py b/src/dungeon/render/assets/throwing_stars.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/throwing_stars.py
+@@ -0,0 +1,28 @@
++"""The throwing stars the hero holds: a stack of steel ninja stars. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++THROWING_STARS_PALETTE: dict[str, RGBA] = {
++    "s": (200, 200, 210, 255),
++    "d": (120, 120, 130, 255),
++    "l": (230, 230, 240, 255),
++}
++
++THROWING_STARS_ART: Grid = (
++    ".........",
++    "....s....",
++    "...s.s...",
++    "..s...s..",
++    ".s.....s.",
++    "..s...s..",
++    "...s.s...",
++    ".........",
++)
++
++
++class ThrowingStarsView(WeaponView):
++    SPRITES = {"throwing_stars": SpriteSpec((THROWING_STARS_ART,), THROWING_STARS_PALETTE, outline=True)}
++    GRIP = (4, 4)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,39 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base_dir = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base_dir = base_dir.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    n = max(1, g.projectiles_per_shot)
++    first_pid = None
++    first_muzzle = None
++    first_dir = None
++    for i in range(n):
++        offset_deg = (i - (n - 1) / 2.0) * g.fan_angle_deg
++        direction = base_dir.rotated(math.radians(offset_deg))
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
+         )
+-    )
++        if first_pid is None:
++            first_pid = pid
++            first_muzzle = muzzle
++            first_dir = direction
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    if first_pid is not None and first_muzzle is not None and first_dir is not None:
++        events.append(ShotFired(first_pid, first_muzzle, first_dir))

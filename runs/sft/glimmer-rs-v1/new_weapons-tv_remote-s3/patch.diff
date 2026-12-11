@@ -1,0 +1,120 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++TV_REMOTE = GunConfig(
++    kind="tv_remote",
++    projectile="static_zap",
++    fire_cooldown=0.25,
++    magazine=5,
++    reload_time=1.0,
++    bullet_speed=600.0,
++    bullet_damage=1,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=3.0,
++    muzzle_offset=10.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TV_REMOTE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.static_zap import StaticZapView
++from dungeon.render.assets.tv_remote import TvRemoteView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "static_zap": StaticZapView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tv_remote": TvRemoteView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/static_zap.py b/src/dungeon/render/assets/static_zap.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/static_zap.py
+@@ -0,0 +1,24 @@
++"""The hero's static zap projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++STATIC_ZAP_PALETTE: dict[str, RGBA] = {
++    "c": (180, 220, 255, 255),
++    "w": (255, 255, 255, 255),
++}
++
++STATIC_ZAP: Grid = (
++    "..c..",
++    ".cwc.",
++    "cwwwc",
++    ".cwc.",
++    "..c..",
++)
++
++class StaticZapView(ProjectileView):
++    SPRITES = {"static_zap": SpriteSpec((STATIC_ZAP,), STATIC_ZAP_PALETTE, outline=False)}
++    PUFF_COLOR = (200, 230, 255)
+diff --git a/src/dungeon/render/assets/tv_remote.py b/src/dungeon/render/assets/tv_remote.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tv_remote.py
+@@ -0,0 +1,26 @@
++"""The TV remote the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TV_REMOTE_PALETTE: dict[str, RGBA] = {
++    "r": (80, 84, 96, 255),
++    "d": (50, 52, 60, 255),
++    "b": (200, 60, 60, 255),
++    "l": (140, 148, 164, 255),
++}
++
++TV_REMOTE_ART: Grid = (
++    "......rrrrr...",
++    "...rrrbbbrrr..",
++    "..rrrrrrrrrrr.",
++    "..rrrrrrrrrrr.",
++    "...rrrrrrrrr..",
++    "......rrrr....",
++)
++
++class TvRemoteView(WeaponView):
++    SPRITES = {"tv_remote": SpriteSpec((TV_REMOTE_ART,), TV_REMOTE_PALETTE, outline=True)}
++    GRIP = (1, 3)

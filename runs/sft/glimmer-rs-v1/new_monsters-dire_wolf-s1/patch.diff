@@ -1,0 +1,275 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -229,6 +229,42 @@
+     attack=WolfAttackConfig(),
+ )
+ 
++DIRE_WOLF = MonsterConfig(
++    kind="dire_wolf",
++    hp=6,
++    speed=195.0,
++    body=BoxDef(24, 12, 0, -6),
++    hurt=BoxDef(30, 18, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=35),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=45.0,
++        windup=0.5,
++        facing_lock=0.15,
++        lunge_time=0.135,
++        lunge_distance=48.0,
++        recover=0.3,
++        cooldown=0.9,
++        damage=2,
++        bite=BoxDef(18, 14),
++        bite_reach=18.0,
++        mouth_offset=(0.0, -9.0),
++    ),
++)
++
+ TROLL = MonsterConfig(
+     kind="troll",
+     hp=8,
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, DIRE_WOLF, TROLL)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("dire_wolf", 2), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/dire_wolf.py b/src/dungeon/render/assets/dire_wolf.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/dire_wolf.py
+@@ -0,0 +1,162 @@
++"""Dire wolf: pixel art, larger black wolf with red eyes."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++DIRE_WOLF_PALETTE: dict[str, RGBA] = {
++    "g": (30, 30, 32, 255),   # fur black
++    "d": (15, 15, 18, 255),   # darker fur
++    "l": (70, 70, 78, 255),   # ruff light
++    "e": (210, 40, 40, 255),  # red eyes
++    "t": (245, 245, 240, 255),# teeth
++    "n": (60, 20, 20, 255),   # scarred nose/muzzle
++    "s": (120, 30, 30, 255),  # scar
++}
++
++# Reuse wolf shape but with scarred muzzle. For simplicity, copy wolf grids.
++_DIRE_TOP: Grid = (
++    "..............................",
++    "..............................",
++    ".....................d..d.....",
++    "....................dd.dd.....",
++    "..l.................gggggg....",
++    "..dd...............ggggegg....",
++    "...dg..............gggggggg...",
++    "....gllllllllllllllgggggggggn.",
++    "....ggggggggggggggggggggllll..",
++    "....ggggggggggggggggggglll....",
++    "....gddgggggggggggglllgg......",
++    "....gddggggggggggllgggg.......",
++    "....dgggggggggggggggggd.......",
++    ".....ddddddddddddddddd........",
++)
++
++_DIRE_LEGS_STRETCHED: Grid = (
++    ".....ddd.........ddd..........",
++    "....ddd...........ddd.........",
++    "...ddd.............ddd........",
++    "..ddd...............ddd.......",
++    "..............................",
++    "..............................",
++    "..............................",
++)
++
++_DIRE_LEGS_GATHERED: Grid = (
++    ".......ddd......ddd...........",
++    ".......ddd......ddd...........",
++    ".......ddd......ddd...........",
++    "......dddd.....dddd...........",
++    "..............................",
++    "..............................",
++    "..............................",
++)
++
++DIRE_WOLF_RUN: tuple[Grid, ...] = ((*_DIRE_TOP, *_DIRE_LEGS_STRETCHED), (*_DIRE_TOP, *_DIRE_LEGS_GATHERED))
++
++DIRE_WOLF_CROUCH: Grid = (
++    *("." * 30,) * 5,
++    *_DIRE_TOP[2:],
++    "....dddd.........dddd.........",
++    *("." * 30,) * 3,
++)
++
++DIRE_WOLF_BITE: Grid = (
++    *_DIRE_TOP[:5],
++    "..dd...............ggggeggg...",
++    "...dg..............ggggggggg..",
++    "....gllllllllllllllggggggnt.t.",
++    "....ggggggggggggggggggg.......",
++    "....gggggggggggggggggllllll...",
++    "....gggggggggggggggggggt.t....",
++    *_DIRE_TOP[11:],
++    *_DIRE_LEGS_STRETCHED,
++)
++
++DIRE_WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "p": (200, 214, 230, 255),
++}
++
++DIRE_WOLF_BITE_ARC: Grid = (
++        "pp........",
++        "ppp.......",
++        ".ppp......",
++        "..ppp.....",
++        "..www.....",
++        "...www....",
++        "...www....",
++        "....www...",
++        "....www...",
++        "....www...",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        "....www...",
++        "....www...",
++        "....www...",
++        "...www....",
++        "...www....",
++        "..www.....",
++        "..ppp.....",
++        ".ppp......",
++        "ppp.......",
++        "pp........",
++)
++
++
++class DireWolfView(MonsterView):
++    SPRITES = {
++        "dire_wolf_run": SpriteSpec(DIRE_WOLF_RUN, DIRE_WOLF_PALETTE, outline=True),
++        "dire_wolf_crouch": SpriteSpec((DIRE_WOLF_CROUCH,), DIRE_WOLF_PALETTE, outline=True),
++        "dire_wolf_bite": SpriteSpec((DIRE_WOLF_BITE,), DIRE_WOLF_PALETTE, outline=True),
++        "dire_wolf_bite_arc": SpriteSpec((DIRE_WOLF_BITE_ARC,), DIRE_WOLF_BITE_ARC_PALETTE, outline=False),
++    }
++    ANCHOR = (17, 20)
++    POOF_COLOR = (190, 190, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "dire_wolf_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "dire_wolf_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "dire_wolf_run", int(ctx.anim_time * 9 + m.id) % len(DIRE_WOLF_RUN)
++        return "dire_wolf_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 13.5)
++        arc = self.frames["dire_wolf_bite_arc"][0].normal
++        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bite_hitbox(m, wolf_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.dire_wolf import DireWolfView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -23,6 +24,7 @@
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
++        "dire_wolf": DireWolfView,
+         "troll": TrollView,
+     }
+ )
+diff --git a/src/dungeon/sim/ai/dire_wolf.py b/src/dungeon/sim/ai/dire_wolf.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/dire_wolf.py
+@@ -0,0 +1,9 @@
++"""Dire wolf brain: same logic as wolf, with its own config."""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++class DireWolfBrain(WolfBrain):
++    """Dire wolf uses the same melee lunge logic as the wolf."""
++    pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,12 +6,14 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.dire_wolf import DireWolfBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
++        "dire_wolf": DireWolfBrain(),
+         "troll": TrollBrain(),
+     }
+ )

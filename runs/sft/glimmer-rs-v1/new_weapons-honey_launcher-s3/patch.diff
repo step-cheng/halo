@@ -1,0 +1,193 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -121,15 +121,15 @@
+ 
+ 
+ PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
+-    bullet_radius=3.0,
++    kind="honey_launcher",
++    projectile="honey_glob",
++    fire_cooldown=0.6,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=240.0,
++    bullet_damage=0.5,
++    bullet_lifetime=2.0,
++    bullet_radius=5.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
+diff --git a/src/dungeon/render/assets/honey_glob.py b/src/dungeon/render/assets/honey_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/honey_glob.py
+@@ -0,0 +1,27 @@
++"""The hero's honey glob: pixel art and puff particles. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++HONEY_GLOB_PALETTE: dict[str, RGBA] = {
++    "a": (255, 191, 0, 255),
++    "d": (200, 150, 0, 255),
++}
++
++HONEY_GLOB_ART: Grid = (
++    "..a..",
++    ".aaa.",
++    "aaaaa",
++    ".aaa.",
++    "..a..",
++)
++
++class HoneyGlobView(ProjectileView):
++    SPRITES = {"honey_glob": SpriteSpec((HONEY_GLOB_ART,), HONEY_GLOB_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 200, 80)
++
++    def draw(self, canvas, p: Projectile, ctx: DrawContext) -> None:
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/honey_launcher.py b/src/dungeon/render/assets/honey_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/honey_launcher.py
+@@ -0,0 +1,27 @@
++"""The honey launcher the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HONEY_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "w": (139, 69, 19, 255),
++    "d": (101, 67, 33, 255),
++    "g": (218, 165, 32, 255),
++    "l": (160, 120, 80, 255),
++}
++
++HONEY_LAUNCHER_ART: Grid = (
++    "......www......",
++    ".....wwwww.....",
++    "....wwwwwww....",
++    "...wwwwwwwww...",
++    "..wwwwwwwwwww..",
++    ".wwwwwgggwww...",
++    "....wwwwwww....",
++)
++
++class HoneyLauncherView(WeaponView):
++    SPRITES = {"honey_launcher": SpriteSpec((HONEY_LAUNCHER_ART,), HONEY_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (3, 5)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.honey_glob import HoneyGlobView
++from dungeon.render.assets.honey_launcher import HoneyLauncherView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "honey_glob": HoneyGlobView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "honey_launcher": HoneyLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,11 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                if p.kind == "honey_glob":
++                    monster.honey_sting_timer = 3.0
++                    monster.honey_sting_tick_timer = 0.5
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -129,6 +133,25 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++def update_honey_stings(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
++    """Apply honey sting damage over time to monsters."""
++    eps = cfg.sim.time_eps
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if m.honey_sting_timer > 0.0:
++            m.honey_sting_timer = tick(m.honey_sting_timer, dt, eps)
++            m.honey_sting_tick_timer = tick(m.honey_sting_tick_timer, dt, eps)
++            if m.honey_sting_tick_timer <= 0.0:
++                # Apply sting damage without emitting MonsterHurt to keep hit counts sane
++                if m.hp > 0:
++                    m.hp = max(0.0, m.hp - 0.25)
++                    if m.hp == 0:
++                        events.append(MonsterDied(m.id, m.kind, m.pos))
++                if m.honey_sting_timer > 0.0:
++                    m.honey_sting_tick_timer = 0.5
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    honey_sting_timer: float = 0.0  # remaining DoT duration from honey
++    honey_sting_tick_timer: float = 0.0  # time until next sting tick
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -9,7 +9,7 @@
+ from dungeon.input import InputState
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+-from dungeon.sim.combat import knockback_velocity, update_projectiles
++from dungeon.sim.combat import knockback_velocity, update_honey_stings, update_projectiles
+ from dungeon.sim.events import Event, GameOver, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+@@ -75,6 +75,7 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++        update_honey_stings(state, cfg, dt, events)
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

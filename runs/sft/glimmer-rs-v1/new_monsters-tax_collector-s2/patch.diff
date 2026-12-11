@@ -1,0 +1,363 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class TaxCollectorAttackConfig:
++    trigger_range: float = 45.0
++    windup: float = 1.0
++    facing_lock: float = 0.2
++    lunge_time: float = 0.15
++    lunge_distance: float = 0.0
++    recover: float = 0.0
++    cooldown: float = 5.0
++    damage: float = 2
++    bite: BoxDef = BoxDef(22, 14)
++    bite_reach: float = 18.0
++    mouth_offset: tuple[float, float] = (10.0, -8.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | TaxCollectorAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++TAX_COLLECTOR = MonsterConfig(
++    kind="tax_collector",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(22, 26, 0, -13),
++    hurt=BoxDef(22, 26, 0, -13),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "chase",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100),
++                ),
++            ),
++        )
++    ),
++    attack=TaxCollectorAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TAX_COLLECTOR)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("tax_collector", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tax_collector import TaxCollectorView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "tax_collector": TaxCollectorView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tax_collector.py b/src/dungeon/render/assets/tax_collector.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tax_collector.py
+@@ -0,0 +1,58 @@
++"""Tax collector view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TAX_PALETTE: dict[str, RGBA] = {
++    "g": (130, 130, 140, 255),
++    "d": (90, 90, 100, 255),
++    "l": (170, 170, 180, 255),
++    "e": (240, 240, 220, 255),
++    "b": (70, 70, 80, 255),
++}
++
++def _make_frame(fill_rows, char="g", width=28, height=24):
++    return tuple(
++        "." * 9 + char * 10 + "." * 9 if i in fill_rows else "." * width
++        for i in range(height)
++    )
++
++TAX_RUN1 = _make_frame(range(8, 17), "g")
++TAX_RUN2 = _make_frame(range(9, 18), "g")
++TAX_WINDUP = _make_frame(range(6, 18), "d")
++TAX_SWING = _make_frame(range(6, 18), "l")
++
++TAX_RUN = (TAX_RUN1, TAX_RUN2)
++
++
++class TaxCollectorView(MonsterView):
++    SPRITES = {
++        "tax_collector_run": SpriteSpec(TAX_RUN, TAX_PALETTE, outline=True),
++        "tax_collector_windup": SpriteSpec((TAX_WINDUP,), TAX_PALETTE, outline=True),
++        "tax_collector_swing": SpriteSpec((TAX_SWING,), TAX_PALETTE, outline=True),
++    }
++    ANCHOR = (14, 18)
++    POOF_COLOR = (180, 180, 190)
++
++    def frame(self, m: Monster, ctx: DrawContext):
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "tax_collector_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "tax_collector_swing", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "tax_collector_run", int(ctx.anim_time * 9 + m.id) % len(TAX_RUN)
++        return "tax_collector_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        pass
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.tax_collector import TaxCollectorBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "tax_collector": TaxCollectorBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/tax_collector.py b/src/dungeon/sim/ai/tax_collector.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/tax_collector.py
+@@ -0,0 +1,107 @@
++"""Tax collector brain: chase the hero, wind up briefcase, swing for damage, then paperwork cooldown."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TaxCollectorAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++SWING = AttackPhase.ACTIVE
++
++
++def tax_collector_attack_config(mcfg: MonsterConfig) -> TaxCollectorAttackConfig:
++    if not isinstance(mcfg.attack, TaxCollectorAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TaxCollectorAttackConfig")
++    return mcfg.attack
++
++
++def swing_hitbox(monster: Monster, attack: TaxCollectorAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class TaxCollectorBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = tax_collector_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = SWING
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                # No lunge movement: lunge_distance is zero
++                monster.vel = monster.facing * (a.lunge_distance / max(a.lunge_time, 1e-6))
++        elif phase is SWING:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / max(a.lunge_time, 1e-6))
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not SWING or monster.attack is None:
++            return
++        a = tax_collector_attack_config(mcfg)
++        hitbox = swing_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/tax_collector_run.png b/tax_collector_run.png
+new file mode 100644
+--- /dev/null
++++ b/tax_collector_run.png
+@@ -0,0 +1,59 @@
++�PNG
++
++   
++IHDR  �   �   ���3  IDATx��ۻ��0EQ����1
++LO�	R,2B|V�heWo�o(����"�{�s�����8�s�9�H�9�|x � �s���
++$�sn 9�s�9眏��s�9w��9�H�9��@r�9羃�s�]�r�9��s�97��sι� 9�sW��sι��s�
++$�s�;H?�sW�~ �9��@r�9��s�9�
+\ No newline at end of file
++$�ss�97��sι��s�}�9眻b�s�
++$�sn 9�s�Ar�9�X9�s��sn �@�sι� 9�sW��sι��s�
++$�s�;H�9��+�sn 9�s�9���s�9w��9�H�9��@r�9羃�p�9�X9�s�9�H�9��w��sι+V�9��@r�9��s�9�
+\ No newline at end of file
++�[|�/��}q�]�H�@r�
++���
+\ No newline at end of file
++$��@H�@r�}����垿/ι+V�Hι�4����H�Hι� 
+\ No newline at end of file
++�����K<G<��#:W��3��@Hi =�
++��4��3��@H�A:�1�w� �#:Gt�X
++��(7��@H�@ri 
++���
+\ No newline at end of file
++$7��w��t<G:\��t�*@	��S�R� ק>�i (@�O}��w��t
+\ No newline at end of file
++�p}z�t�*@r}z�4� ק�O)@r}�S���t��`�S��t�*@�O}H
++P�\��4�� �>��;HG �# �O}�b�'@�O}Hz��ԧ�� ���O�A:�# �O}��� �����@
++P�\��>
++� �����w�� 
+\ No newline at end of file
++p}jL��X(@�O}��@
++P���S�R�4\���
+\ No newline at end of file
++�# :��ԧ+Vz��ԧ��'@�O}Hz��ԧ� 
+\ No newline at end of file
++�� ק>]�
++P���ԧ>
++� ���O}H
++���ӧ� 
+\ No newline at end of file
++8�����U�����i (@�O}��@
++P�\��ԧ� 
+\ No newline at end of file
++80\��t�*@
++��S�R� ק>
++� =r}��w�� <G \��t�*@O�\��4�� �>�i (@r}�S���t����ӧ+V
++���ӧ�� �>=}H
++���ӧ� 
+\ No newline at end of file
++8��ԧ>]�
++P���S�R�4\��4�� �>��;HG �# �O}�b�'@�O}Hz��ԧ��'@�O}��� 
+\ No newline at end of file
++p}�S��X(@�O}��@
++P�\��>
++� �����w�� 
+\ No newline at end of file
++p}z�t�*@r}�S�R���ԧ>
++� h �>��;�o
+\ No newline at end of file
++	x���
+\ No newline at end of file
++�8�q�*P�@ri 
++�@
++����@H�H�
++��ԯ� �<����;�q��U�����@H�H�
++��4�5��H�_�Ar�
+\ No newline at end of file
++�y�p\�r�
++�g 
++$��@z�@r�
++�g }�9��
+\ No newline at end of file
++ѹb�si 
++$�Hi 9��@H�Ar�9�X9�s�9�H�9��w�~0�9��+�sn 9�s�9���s�9w��9�H�9��@r�9羃�s�]�r�9��s�97��sι� 9�sW�~ �9���9�H�9��w��sι+V�9��@r�9��s�9�
+\ No newline at end of file
++$�ss�97��sι��s�}�9眻b�s�
++$�sn �@�s�
++��s�9w��9�H�9��@r�9羃�s�]�r�9��s�97��s��C}�H#]�
++    IEND�B`�
+\ No newline at end of file

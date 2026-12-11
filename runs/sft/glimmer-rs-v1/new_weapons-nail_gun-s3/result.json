@@ -1,0 +1,239 @@
+{
+  "id": "new_weapons-nail_gun",
+  "sample_index": 3,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.4499999999999993,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-nail_gun",
+    "score": 0.9444,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'nail_gun' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "nail_gun"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "nail"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "nail_gun",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "nail",
+          "nail_gun",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "nail"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "nail",
+          "nail_gun",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "nail_gun"
+        ],
+        "got": "nail_gun"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "nail"
+        ],
+        "got": [
+          "nail"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "medium",
+        "got": 12.0
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "medium",
+        "got": 2.0
+      },
+      {
+        "name": "time_between_shots",
+        "ok": true,
+        "expected": 0.08,
+        "got": 0.08333333333333333
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 5,
+        "got": 4.989
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          700.0
+        ]
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          90,
+          165
+        ],
+        "got": 132.66666666666666
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 132.66666666666666
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.204
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 53,
+    "tool_calls": 52,
+    "completion_tokens": 27103,
+    "prompt_tokens": 1505417,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

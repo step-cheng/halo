@@ -1,0 +1,234 @@
+{
+  "id": "new_weapons-toast_launcher",
+  "sample_index": 0,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.6999999999999984,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-toast_launcher",
+    "score": 0.7857,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'toast_launcher' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "toast_launcher"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "toast"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "toast_launcher",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "toast",
+          "toast_launcher",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "toast"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "toast",
+          "toast_launcher",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "toast_launcher"
+        ],
+        "got": "toast_launcher"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "toast"
+        ],
+        "got": [
+          "toast"
+        ]
+      },
+      {
+        "name": "burst",
+        "ok": false,
+        "expected": {
+          "count": 2,
+          "gap": 0.15
+        },
+        "got": {
+          "count": 1,
+          "gap": null
+        }
+      },
+      {
+        "name": "ammo",
+        "ok": false,
+        "expected": "low",
+        "got": 6
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "fast",
+        "got": 1.0
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          195,
+          285
+        ],
+        "got": 249.0
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 249.0
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "toast": [
+            4.0,
+            {
+              "width": 5.0,
+              "height": 5.0
+            }
+          ],
+          "measured hit radius": [
+            4.008,
+            {
+              "width": 5.0,
+              "height": 5.0
+            }
+          ]
+        }
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 55,
+    "tool_calls": 54,
+    "completion_tokens": 27943,
+    "prompt_tokens": 1704286,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

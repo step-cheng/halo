@@ -1,0 +1,126 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -130,6 +130,20 @@
+     bullet_damage=1,
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++CHAMPAGNE_BOTTLE = GunConfig(
++    kind="champagne_bottle",
++    projectile="cork",
++    fire_cooldown=0.20,
++    magazine=1,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=3,
++    bullet_lifetime=1.5,
++    bullet_radius=4.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = CHAMPAGNE_BOTTLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/champagne_bottle.py b/src/dungeon/render/assets/champagne_bottle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/champagne_bottle.py
+@@ -0,0 +1,32 @@
++"""The champagne bottle the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOTTLE_PALETTE: dict[str, RGBA] = {
++    "g": (45, 80, 45, 255),   # dark green glass
++    "l": (90, 140, 90, 255),  # lighter green highlight
++    "y": (210, 180, 40, 255), # gold label
++    "b": (30, 50, 30, 255),   # shadow
++}
++
++BOTTLE_ART: Grid = (
++    ".......ggggg......",
++    "......ggggggg.....",
++    ".....ggggggggg....",
++    "....ggggggggggg...",
++    "....gggllyyygg....",
++    "....gggllyyygg....",
++    "....gggllyyygg....",
++    "....ggggggggggg...",
++    ".....ggggggggg....",
++    "......ggggggg.....",
++    ".......ggggg......",
++    "........ggg.......",
++)
++
++class ChampagneBottleView(WeaponView):
++    SPRITES = {"champagne_bottle": SpriteSpec((BOTTLE_ART,), BOTTLE_PALETTE, outline=True)}
++    GRIP = (2, 8)
+diff --git a/src/dungeon/render/assets/cork.py b/src/dungeon/render/assets/cork.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cork.py
+@@ -0,0 +1,24 @@
++"""The hero's cork projectile: pixel art and puff."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++CORK_PALETTE: dict[str, RGBA] = {
++    "b": (140, 80, 40, 255),
++    "d": (90, 50, 25, 255),
++}
++
++CORK_ART: Grid = (
++    "..bbb..",
++    ".bbbbb.",
++    "bbbbbbb",
++    "bbbbbbb",
++    ".bbbbb.",
++    "..bbb..",
++)
++
++class CorkView(ProjectileView):
++    SPRITES = {"cork": SpriteSpec((CORK_ART,), CORK_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 110, 60)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.champagne_bottle import ChampagneBottleView
++from dungeon.render.assets.cork import CorkView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "cork": CorkView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "champagne_bottle": ChampagneBottleView,
+     }
+ )
+ 

@@ -1,0 +1,302 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,42 @@
+ )
+ 
+ 
++
++TRAFFIC_CONE = MonsterConfig(
++    kind="traffic_cone",
++    hp=2,
++    speed=45.0,
++    body=BoxDef(10, 12, 0, -6),
++    hurt=BoxDef(12, 16, 0, -8),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "waddle",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=22.0,
++        windup=0.45,
++        facing_lock=0.15,
++        lunge_time=0.08,
++        lunge_distance=10.0,
++        recover=0.3,
++        cooldown=1.8,
++        damage=1,
++        bite=BoxDef(10, 8),
++        bite_reach=8.0,
++        mouth_offset=(0.0, -4.0),
++    ),
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TRAFFIC_CONE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("traffic_cone", 4))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.traffic_cone import TrafficConeView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "traffic_cone": TrafficConeView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/traffic_cone.py b/src/dungeon/render/assets/traffic_cone.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/traffic_cone.py
+@@ -0,0 +1,48 @@
++"""Traffic cone: small orange cone with white stripes and tiny feet."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++CONE_PALETTE: dict[str, RGBA] = {
++    "o": (255, 130, 0, 255),  # orange
++    "w": (255, 255, 255, 255),  # white stripe
++    "f": (40, 40, 40, 255),  # tiny feet
++}
++
++_CONE_GRID: Grid = (
++    ".............",
++    ".............",
++    "......o......",
++    ".....ooo.....",
++    "....ooooo....",
++    "...ooooooo...",
++    "...oowoooo...",
++    "..ooooowooo..",
++    "..ooooowooo..",
++    ".ooooooooooo.",
++    ".ooooowooooo.",
++    ".ooooooooooo.",
++    "..ooooooo....",
++    "..ooooooo....",
++    "...ooooo.....",
++    "....ooo......",
++    ".....o.......",
++    "....f...f....",
++)
++
++CONE_IDLE = SpriteSpec((_CONE_GRID,), CONE_PALETTE, outline=True)
++
++
++class TrafficConeView(MonsterView):
++    SPRITES = {
++        "traffic_cone": CONE_IDLE,
++    }
++    ANCHOR = (6, 16)
++    POOF_COLOR = (255, 150, 80)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Same sprite for all phases; the engine handles wind-up pulse red.
++        return "traffic_cone", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.traffic_cone import ConeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "traffic_cone": ConeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/traffic_cone.py b/src/dungeon/sim/ai/traffic_cone.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/traffic_cone.py
+@@ -0,0 +1,110 @@
++"""Traffic cone brain: waddle slowly toward hero, then wind-up and bonk."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE  # the cone's name for its active phase
++
++
++def cone_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    """The traffic cone attack config, checked."""
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    """The bonk AABB, in front of the cone along the locked facing."""
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class ConeBrain:
++    """Stateless traffic cone logic: slow waddle, wind-up, bonk."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = cone_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = cone_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/traffic_cone.png b/traffic_cone.png
+new file mode 100644
+--- /dev/null
++++ b/traffic_cone.png
+@@ -0,0 +1,21 @@
++�PNG
++
++   
++IHDR   h   �   ��.�  �IDATx��ݻQ�@@Q�Q��
+\ No newline at end of file
++���L
++r��y��̋��I�J�t\���=����8
+\ No newline at end of file
++{��@�
+\ No newline at end of file
++�Ȃ�>��:U��>?�nG��}Ю㯀T
+\ No newline at end of file
++ @� �튀��q;�# @�:U��U  @s�A� ��=" �3P��
++4�� ��>(�zD Pg��P=" �3���
+\ No newline at end of file
++� �hzd�@� �
+\ No newline at end of file
++�>^��8@� �4�� h�>��F4x5" �3P���Ɂ�+ @�
++� @�A"A�h��/
+\ No newline at end of file
++f���� �T틍�  @� d 2� d ���@
+\ No newline at end of file
++������
++� �
+\ No newline at end of file
++䡱�@~� ��@"!���* @��DB�CcU
+\ No newline at end of file
++ @�&y�zlx
+\ No newline at end of file
++$ @�&y�zlx
+\ No newline at end of file
++$ @�&�>a4`��^q� �h�	�ey{�Pb���
++���fP��A����f��A��y���;v����l@� j|?hu������l@� ڷ~?���M}��`    IEND�B`�
+\ No newline at end of file

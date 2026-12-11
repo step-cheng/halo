@@ -1,0 +1,239 @@
+{
+  "id": "new_weapons-sock_slingshot",
+  "sample_index": 1,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.799999999999998,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-sock_slingshot",
+    "score": 0.8824,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'sock_slingshot' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "sock_slingshot"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "sock"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "sock_slingshot",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "sock",
+          "sock_slingshot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "sock"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "sock",
+          "sock_slingshot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "sock_slingshot"
+        ],
+        "got": "sock_slingshot"
+      },
+      {
+        "name": "projectile name",
+        "ok": false,
+        "expected": [
+          "stinky_sock"
+        ],
+        "got": [
+          "sock"
+        ]
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 8,
+        "got": 7.982
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "medium",
+        "got": 14.0
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "damage_over_time",
+        "ok": true,
+        "expected": {
+          "damage": 0.5,
+          "interval": 0.5,
+          "duration": 3
+        },
+        "got": {
+          "damage": 0.5,
+          "interval": 0.5,
+          "duration": 2.9833
+        }
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          195,
+          285
+        ],
+        "got": 255.16666666666669
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": "medium",
+        "got": 5
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "medium",
+        "got": 2.0
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 255.16666666666669
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": -0.7104999999999999
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 57,
+    "tool_calls": 56,
+    "completion_tokens": 21555,
+    "prompt_tokens": 1628904,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

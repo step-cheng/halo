@@ -1,0 +1,364 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,60 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++SKELETON_ARCHER = MonsterConfig(
++    kind="skeleton_archer",
++    hp=3,
++    speed=135.0,
++    body=BoxDef(18, 22, 0, -11),
++    hurt=BoxDef(20, 24, 0, -12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                150.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                150.0,
++                240.0,
++                (
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.STOP, 30),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                240.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=TrollAttackConfig(
++        max_range=240.0,
++        draw_time=0.6,
++        aim_lock=0.15,
++        arrow_speed=500.0,
++        arrow_damage=1,
++        arrow_lifetime=2.5,
++        arrow_radius=3.0,
++        cooldown=(1.8, 2.6),
++        initial_cooldown=(0.5, 2.5),
++        bow_offset=(0.0, -12.0),
++    ),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +367,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SKELETON_ARCHER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("skeleton_archer", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bone_arrow.py b/src/dungeon/render/assets/bone_arrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bone_arrow.py
+@@ -0,0 +1,35 @@
++"""Bone arrow projectile."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BONE_ARROW_PALETTE: dict[str, RGBA] = {
++    "w": (245, 245, 240, 255),
++    "b": (220, 220, 220, 255),
++}
++
++BONE_ARROW: Grid = (
++    "w..........",
++    "ww.........",
++    "wwwwwwwww..",
++    "ww.........",
++    "w..........",
++)
++
++class BoneArrowView(ProjectileView):
++    SPRITES = {"bone_arrow": SpriteSpec((BONE_ARROW,), BONE_ARROW_PALETTE, outline=False)}
++    PUFF_COLOR = (230, 230, 220)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["bone_arrow"][0].normal
++        canvas.blit_rotated(sprite, p.pos - d * 5.5, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bone_arrow import BoneArrowView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.skeleton_archer import SkeletonArcherView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "skeleton_archer": SkeletonArcherView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bone_arrow": BoneArrowView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/skeleton_archer.py b/src/dungeon/render/assets/skeleton_archer.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/skeleton_archer.py
+@@ -0,0 +1,75 @@
++"""Skeleton archer pixel art."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.skeleton_archer import skeleton_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++SKELETON_PALETTE: dict[str, RGBA] = {
++    "w": (245, 245, 240, 255),
++    "d": (210, 210, 200, 255),
++    "h": (90, 70, 70, 255),
++    "b": (140, 110, 80, 255),
++    "s": (240, 240, 240, 255),
++}
++
++WIDTH = 21
++DOT = "."
++def row(chars: str) -> str:
++    # pad to WIDTH
++    if len(chars) > WIDTH:
++        chars = chars[:WIDTH]
++    return chars + DOT * (WIDTH - len(chars))
++
++BASE_ROWS = [
++    DOT * WIDTH,
++    DOT * WIDTH,
++    DOT * WIDTH,
++    DOT * WIDTH,
++    DOT * WIDTH,
++    "..........w..........",
++    ".........www.........",
++    "........w.h.w........",
++    ".........www.........",
++    "..........w..........",
++    "..........w..........",
++    "........w...w........",
++    "........w...w........",
++    ".........w.w.........",
++    ".........w.w.........",
++    "..........w..........",
++    "..........w..........",
++    "........w...w........",
++    "........w...w........",
++    "..........w..........",
++    "..........w..........",
++    DOT * WIDTH,
++    DOT * WIDTH,
++]
++
++BASE = tuple(BASE_ROWS)
++
++# Second walk frame with slightly darker bones
++WALK_B = tuple(r.replace("w", "d").replace("h", "h") for r in BASE)
++
++RAISED = BASE
++DRAWN = BASE
++
++class SkeletonArcherView(MonsterView):
++    SPRITES = {
++        "skeleton_archer_walk": SpriteSpec((BASE, WALK_B), SKELETON_PALETTE, outline=True),
++        "skeleton_archer_raised": SpriteSpec((RAISED,), SKELETON_PALETTE, outline=True),
++        "skeleton_archer_drawn": SpriteSpec((DRAWN,), SKELETON_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 22)
++    POOF_COLOR = (230, 230, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            draw_time = skeleton_attack_config(ctx.cfg.monster(m.kind)).draw_time
++            return ("skeleton_archer_raised" if m.attack_timer > draw_time / 2 else "skeleton_archer_drawn"), 0
++        if m.vel.length_sq() > 25.0:
++            return "skeleton_archer_walk", int(ctx.anim_time * 8 + m.id) % 2
++        return "skeleton_archer_walk", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.skeleton_archer import SkeletonArcherBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "skeleton_archer": SkeletonArcherBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/skeleton_archer.py b/src/dungeon/sim/ai/skeleton_archer.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/skeleton_archer.py
+@@ -0,0 +1,114 @@
++"""Skeleton archer brain: keep distance, draw bow, fire bone arrows."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrollAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++DRAW = AttackPhase.WINDUP
++
++
++def skeleton_attack_config(mcfg: MonsterConfig) -> TrollAttackConfig:
++    if not isinstance(mcfg.attack, TrollAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrollAttackConfig")
++    return mcfg.attack
++
++
++def bow_position(monster: Monster, attack: TrollAttackConfig) -> Vec2:
++    bx, by = attack.bow_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class SkeletonArcherBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = skeleton_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = skeleton_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        bow = bow_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - bow).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and bow.distance_to(target) <= a.max_range
++                and segment_clear(bow, target, state.room.statics)
++            ):
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_bone_arrow(state, monster, a, bow, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_bone_arrow(
++    state: GameState, monster: Monster, a: TrollAttackConfig, bow: Vec2, events: list[Event]
++) -> None:
++    from dungeon.sim.events import ArrowFired
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="bone_arrow",
++            team=Team.MONSTER,
++            pos=bow,
++            vel=monster.facing * a.arrow_speed,
++            radius=a.arrow_radius,
++            damage=a.arrow_damage,
++            lifetime=a.arrow_lifetime,
++            origin=bow,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(ArrowFired(monster.id, pid, bow, monster.facing))

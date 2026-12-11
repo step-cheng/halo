@@ -1,0 +1,368 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,24 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class LanternGhostAttackConfig:
++    max_range: float = 360.0
++    windup: float = 0.4
++    aim_lock: float = 0.15
++    projectile_speed: float = 120.0
++    projectile_damage: float = 1
++    projectile_lifetime: float = 3.0
++    projectile_radius: float = 9.0
++    cooldown: tuple[float, float] = (1.8, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    projectile_offset: tuple[float, float] = (0.0, -12.0)
++    projectile_count: int = 2
++    spread_deg: float = 30.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | LanternGhostAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +288,30 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++
++LANTERN_GHOST = MonsterConfig(
++    kind="lantern_ghost",
++    hp=3,
++    speed=45.0,
++    body=BoxDef(22, 12, 0, -6),
++    hurt=BoxDef(26, 30, 0, -15),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=LanternGhostAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +354,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, LANTERN_GHOST)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("lantern_ghost", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ghost_fire.py b/src/dungeon/render/assets/ghost_fire.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ghost_fire.py
+@@ -0,0 +1,35 @@
++"""Ghost fire projectile: blue flame ball."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GHOST_FIRE_PALETTE: dict[str, RGBA] = {
++    "b": (80, 180, 255, 255),
++    "l": (140, 220, 255, 255),
++    "o": (200, 240, 255, 180),
++}
++
++GHOST_FIRE_GRID: Grid = (
++    "...lll...",
++    "..lllll..",
++    ".lllllll.",
++    ".lllllll.",
++    "llllll",
++    ".lllllll.",
++    ".lllllll.",
++    "..lllll..",
++    "...lll...",
++)
++
++# Pad rows to same width
++width = max(len(r) for r in GHOST_FIRE_GRID)
++GHOST_FIRE_GRID = tuple(r.ljust(width, ".") for r in GHOST_FIRE_GRID)
++
++
++class GhostFireView(ProjectileView):
++    SPRITES = {
++        "ghost_fire": SpriteSpec((GHOST_FIRE_GRID,), GHOST_FIRE_PALETTE, outline=False),
++    }
++    PUFF_COLOR = (120, 200, 255)
+diff --git a/src/dungeon/render/assets/lantern_ghost.py b/src/dungeon/render/assets/lantern_ghost.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/lantern_ghost.py
+@@ -0,0 +1,65 @@
++"""Lantern ghost view: pale see-through ghost with lantern, same pose always."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++LANTERN_GHOST_PALETTE: dict[str, RGBA] = {
++    "g": (220, 230, 240, 180),  # ghost pale semi-transparent
++    "d": (200, 210, 220, 160),  # darker ghost
++    "i": (120, 110, 100, 255),  # iron lantern
++    "f": (80, 180, 255, 255),   # blue flame
++    "b": (60, 140, 210, 255),   # flame inner
++}
++
++# Simple 24x28 ghost with lantern
++LANTERN_GHOST_GRID: Grid = (
++    ".......................",
++    ".......................",
++    "...........g...........",
++    "..........ggg..........",
++    ".........ggggg.........",
++    "........ggggggg........",
++    ".......ggggggggg.......",
++    "......ggggggggggg......",
++    ".....ggggggggggggg.....",
++    "....ggggggggggggggg....",
++    "...ggggggggggggggggg...",
++    "..ggggggggggggggggggg..",
++    ".ggggggggggggggggggggg.",
++    "ggggggggggggggggggggggg",
++    "ggggggggggggggggggggggg",
++    "ggggggggggggggggggggggg",
++    ".....iiiifiiiii........",
++    ".....iiiiibiii.........",
++    ".....iiiiifiiiii.......",
++    ".....iiiiiiiiii........",
++    ".....iiiiiiiiii........",
++    "......iiiiiiii.........",
++    ".......iiiiii..........",
++    "........ii............",
++    ".......................",
++    ".......................",
++    ".......................",
++)
++
++# Ensure all rows same length (pad)
++def _pad(grid: Grid) -> Grid:
++    width = max(len(row) for row in grid)
++    return tuple(row.ljust(width, ".") for row in grid)
++
++LANTERN_GHOST_GRID = _pad(LANTERN_GHOST_GRID)
++
++
++class LanternGhostView(MonsterView):
++    SPRITES = {
++        "lantern_ghost": SpriteSpec((LANTERN_GHOST_GRID,), LANTERN_GHOST_PALETTE, outline=True),
++    }
++    ANCHOR = (11, 26)
++    POOF_COLOR = (220, 230, 240)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # same floating pose always
++        return "lantern_ghost", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,7 +14,9 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.ghost_fire import GhostFireView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.lantern_ghost import LanternGhostView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "lantern_ghost": LanternGhostView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ghost_fire": GhostFireView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/lantern_ghost.py b/src/dungeon/sim/ai/lantern_ghost.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/lantern_ghost.py
+@@ -0,0 +1,134 @@
++"""Lantern ghost brain: drifts randomly, wind-up while drifting, fires two ghost fireballs."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, LanternGhostAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def lantern_attack_config(mcfg: MonsterConfig) -> LanternGhostAttackConfig:
++    if not isinstance(mcfg.attack, LanternGhostAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a LanternGhostAttackConfig")
++    return mcfg.attack
++
++
++def projectile_origin(monster: Monster, attack: LanternGhostAttackConfig) -> Vec2:
++    ox, oy = attack.projectile_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class LanternGhostBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = lantern_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = lantern_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        origin = projectile_origin(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - origin)
++        aim_len = aim.length()
++        aim_norm = aim.normalized() if aim_len > 0 else ZERO
++        distance = origin.distance_to(target)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and distance <= a.max_range
++                and segment_clear(origin, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                # keep current velocity – drift while winding up
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                if aim_len > 0:
++                    monster.facing = aim_norm
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim_len > 0:
++                monster.facing = aim_norm
++            return
++
++        # WINDUP – keep drifting
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim_len > 0:
++            monster.facing = aim_norm
++        if monster.attack_timer <= 0.0:
++            _fire_ghost_fire(state, monster, a, origin, aim_norm, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_ghost_fire(
++    state: GameState,
++    monster: Monster,
++    a: LanternGhostAttackConfig,
++    origin: Vec2,
++    aim_norm: Vec2,
++    events: list[Event],
++) -> None:
++    speed = a.projectile_speed
++    spread = math.radians(a.spread_deg)
++    # fire two projectiles symmetrically about aim
++    for sign in (-1, 1):
++        angle = sign * spread / 2.0
++        # rotate aim_norm by angle
++        cos_a = math.cos(angle)
++        sin_a = math.sin(angle)
++        dir_x = aim_norm.x * cos_a - aim_norm.y * sin_a
++        dir_y = aim_norm.x * sin_a + aim_norm.y * cos_a
++        vel = Vec2(dir_x, dir_y) * speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="ghost_fire",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=vel,
++                radius=a.projectile_radius,
++                damage=a.projectile_damage,
++                lifetime=a.projectile_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        # event for debugging / tests
++        # using generic event; we can reuse ArrowFired? We'll create simple custom event later if needed.
++        # For now just fire projectile.
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.lantern_ghost import LanternGhostBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "lantern_ghost": LanternGhostBrain(),
+     }
+ )
+ 

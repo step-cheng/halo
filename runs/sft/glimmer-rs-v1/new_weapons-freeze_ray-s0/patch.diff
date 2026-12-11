@@ -1,0 +1,133 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,18 +120,18 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++FREEZE_RAY = GunConfig(
++    kind="freeze_ray",
++    projectile="freeze_pulse",
++    fire_cooldown=0.05,
++    magazine=30,
++    reload_time=3.5,
++    bullet_speed=375.0,
++    bullet_damage=0.25,
++    bullet_lifetime=0.34,
+     bullet_radius=3.0,
+-    spread_deg=0.0,
+-    muzzle_offset=13.5,
++    spread_deg=3.0,
++    muzzle_offset=16.0,
+ )
+ 
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = FREEZE_RAY
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/freeze_pulse.py b/src/dungeon/render/assets/freeze_pulse.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/freeze_pulse.py
+@@ -0,0 +1,25 @@
++"""The freeze pulse projectile: tiny pale blue ring."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FREEZE_PULSE_PALETTE: dict[str, RGBA] = {
++    "b": (180, 230, 255, 255),
++    "i": (240, 250, 255, 255),
++}
++
++FREEZE_PULSE_ART: Grid = (
++    "..bbb..",
++    ".b...b.",
++    "b.....b",
++    "b.i.i.b",
++    "b.....b",
++    ".b...b.",
++    "..bbb..",
++)
++
++class FreezePulseView(ProjectileView):
++    SPRITES = {"freeze_pulse": SpriteSpec((FREEZE_PULSE_ART,), FREEZE_PULSE_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 230, 255)
+diff --git a/src/dungeon/render/assets/freeze_ray.py b/src/dungeon/render/assets/freeze_ray.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/freeze_ray.py
+@@ -0,0 +1,28 @@
++"""The freeze ray the hero holds: retro silver ray gun with dish emitter and blue coils."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FREEZE_RAY_PALETTE: dict[str, RGBA] = {
++    "s": (180, 190, 210, 255),  # silver
++    "d": (120, 130, 150, 255),  # dark silver
++    "b": (60, 160, 255, 255),   # blue coils
++    "c": (220, 240, 255, 255),  # dish highlight
++}
++
++FREEZE_RAY_ART: Grid = (  # pointing right
++    "..............",
++    "....ssssssss..",
++    "....s....s....",
++    "...s..bb..s...",
++    "...s..bb..s...",
++    "....s....s....",
++    "....ssssssss..",
++    "......cc......",
++)
++
++class FreezeRayView(WeaponView):
++    SPRITES = {"freeze_ray": SpriteSpec((FREEZE_RAY_ART,), FREEZE_RAY_PALETTE, outline=True)}
++    GRIP = (3, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.freeze_pulse import FreezePulseView
++from dungeon.render.assets.freeze_ray import FreezeRayView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -30,6 +32,7 @@
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+         "bullet": BulletView,
++        "freeze_pulse": FreezePulseView,
+         "arrow": ArrowView,
+     }
+ )
+@@ -37,6 +40,7 @@
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "freeze_ray": FreezeRayView,
+     }
+ )
+ 

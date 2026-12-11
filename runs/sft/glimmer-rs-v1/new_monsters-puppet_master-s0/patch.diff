@@ -1,0 +1,355 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,23 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class PuppetMasterAttackConfig:
++    max_range: float = 400.0
++    windup: float = 0.6
++    aim_lock: float = 0.15
++    doll_speed: float = 180.0
++    doll_damage: float = 1
++    doll_lifetime: float = 3.0
++    doll_radius: float = 6.0
++    cooldown: tuple[float, float] = (1.5, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    hand_offset: tuple[float, float] = (0.0, -12.0)
++    projectile_count: int = 2
++    spread_deg: float = 40.0
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | PuppetMasterAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +287,51 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++
++PUPPET_MASTER = MonsterConfig(
++    kind="puppet_master",
++    hp=6,
++    speed=90.0,
++    body=BoxDef(26, 20, 0, -10),
++    hurt=BoxDef(28, 30, 0, -15),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                200.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=35),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "medium",
++                200.0,
++                350.0,
++                (
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.STOP, 30),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                350.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                    IntentOption(IntentKind.STOP, 30),
++                ),
++            ),
++        )
++    ),
++    attack=PuppetMasterAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/src/dungeon/render/assets/puppet_doll.py b/src/dungeon/render/assets/puppet_doll.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/puppet_doll.py
+@@ -0,0 +1,26 @@
++"""Puppet doll projectile view: small cloth doll."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++DOLL_PALETTE: dict[str, RGBA] = {
++    "r": (180, 60, 60, 255),
++    "b": (110, 80, 50, 255),
++    "s": (200, 200, 200, 255),
++}
++
++DOLL_GRID: Grid = (
++    ".....",
++    ".rrr.",
++    "rbrbr",
++    ".rrr.",
++    ".....",
++)
++
++class PuppetDollView(ProjectileView):
++    SPRITES = {
++        "puppet_doll": SpriteSpec((DOLL_GRID,), DOLL_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (180, 120, 120)
+diff --git a/src/dungeon/render/assets/puppet_master.py b/src/dungeon/render/assets/puppet_master.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/puppet_master.py
+@@ -0,0 +1,56 @@
++"""Puppet master view: dark cloak with wooden bar. Minimal placeholder."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++PUPPET_PALETTE: dict[str, RGBA] = {
++    "c": (40, 40, 60, 255),
++    "d": (20, 20, 30, 255),
++    "l": (70, 70, 90, 255),
++    "b": (110, 80, 50, 255),
++    "s": (180, 170, 150, 255),
++}
++
++WIDTH = 30
++HEIGHT = 30
++
++def make_base_grid() -> Grid:
++    rows = []
++    for y in range(HEIGHT):
++        if 4 <= y <= 22:
++            # body column
++            left = "." * 8 + "c" * 14 + "." * 8
++        elif 18 <= y <= 20:
++            # wooden bar
++            left = "." * 8 + "c" * 3 + "b" * 5 + "c" * 6 + "." * 8
++        else:
++            left = "." * WIDTH
++        rows.append(left[:WIDTH])
++    return tuple(rows)
++
++BASE = make_base_grid()
++WINDUP = make_base_grid()  # same placeholder
++
++class PuppetMasterView(MonsterView):
++    SPRITES = {
++        "puppet_master_stand": SpriteSpec((BASE,), PUPPET_PALETTE, outline=True),
++        "puppet_master_windup": SpriteSpec((WINDUP,), PUPPET_PALETTE, outline=True),
++    }
++    ANCHOR = (15, 20)
++    POOF_COLOR = (80, 80, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "puppet_master_windup", 0
++        return "puppet_master_stand", 0
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        pass
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,9 +14,11 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.puppet_doll import PuppetDollView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.puppet_master import PuppetMasterView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "puppet_master": PuppetMasterView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "puppet_doll": PuppetDollView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/puppet_master.py b/src/dungeon/sim/ai/puppet_master.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/puppet_master.py
+@@ -0,0 +1,129 @@
++"""Puppet master brain: retreats, winds up, then throws two slow dolls."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, PuppetMasterAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def puppet_attack_config(mcfg: MonsterConfig) -> PuppetMasterAttackConfig:
++    if not isinstance(mcfg.attack, PuppetMasterAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a PuppetMasterAttackConfig")
++    return mcfg.attack
++
++
++def hand_position(monster: Monster, attack: PuppetMasterAttackConfig) -> Vec2:
++    hx, hy = attack.hand_offset
++    return Vec2(monster.pos.x + hx, monster.pos.y + hy)
++
++
++class PuppetMasterBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = puppet_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = puppet_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        hand = hand_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - hand)
++        aim_len = aim.length()
++        if aim_len > 1e-9:
++            aim = aim * (1.0 / aim_len)
++        else:
++            aim = ZERO
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and hand.distance_to(target) <= a.max_range
++                and segment_clear(hand, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_dolls(state, monster, a, hand)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_dolls(state: GameState, monster: Monster, a: PuppetMasterAttackConfig, hand: Vec2) -> None:
++    count = a.projectile_count
++    spread = math.radians(a.spread_deg)
++    # distribute symmetrically around facing
++    for i in range(count):
++        if count == 1:
++            angle_offset = 0.0
++        else:
++            # -spread/2 .. +spread/2
++            t = (i / (count - 1)) if count > 1 else 0.0
++            angle_offset = (t - 0.5) * spread
++        direction = monster.facing.rotated(angle_offset)
++        if direction.length_sq() < 1e-9:
++            direction = Vec2(1.0, 0.0)
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="puppet_doll",
++                team=Team.MONSTER,
++                pos=hand,
++                vel=direction * a.doll_speed,
++                radius=a.doll_radius,
++                damage=a.doll_damage,
++                lifetime=a.doll_lifetime,
++                origin=hand,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.puppet_master import PuppetMasterBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "puppet_master": PuppetMasterBrain(),
+     }
+ )
+ 

@@ -1,0 +1,175 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -133,6 +133,21 @@
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
++
++BLENDER = GunConfig(
++    kind="blender",
++    projectile="splash",
++    fire_cooldown=0.05,
++    magazine=120,
++    reload_time=1.5,
++    bullet_speed=1000.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.12,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=0.0,
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BLENDER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/blender.py b/src/dungeon/render/assets/blender.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/blender.py
+@@ -0,0 +1,27 @@
++"""The blender the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BLENDER_PALETTE: dict[str, RGBA] = {
++    "s": (120, 128, 146, 255),
++    "d": (70, 74, 88, 255),
++    "l": (180, 188, 204, 255),
++}
++
++BLENDER_ART: Grid = (
++    "...............",
++    "...sssssssss...",
++    "..sssssssssss..",
++    "..sssssssssss..",
++    "...sssssssss...",
++    ".....sssss.....",
++    ".......s.......",
++)
++
++
++class BlenderView(WeaponView):
++    SPRITES = {"blender": SpriteSpec((BLENDER_ART,), BLENDER_PALETTE, outline=True)}
++    GRIP = (7, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -12,6 +12,8 @@
+ 
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
++from dungeon.render.assets.blender import BlenderView
++from dungeon.render.assets.splash import SplashView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "splash": SplashView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "blender": BlenderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/splash.py b/src/dungeon/render/assets/splash.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/splash.py
+@@ -0,0 +1,24 @@
++"""Smoothie splash projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SPLASH_PALETTE: dict[str, RGBA] = {
++    "g": (100, 200, 100, 255),
++    "l": (180, 255, 180, 255),
++}
++
++SPLASH: Grid = (
++    "..g..",
++    ".glg.",
++    "glggg",
++    ".glg.",
++    "..g..",
++)
++
++
++class SplashView(ProjectileView):
++    SPRITES = {"splash": SpriteSpec((SPLASH,), SPLASH_PALETTE, outline=False)}
++    PUFF_COLOR = (150, 255, 150)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -56,6 +56,7 @@
+     events.append(ReloadStarted())
+ 
+ 
++
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+@@ -63,6 +64,36 @@
+     if g.spread_deg > 0.0:
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
++    # Blender special case: spray 10 splashes radially around hero
++    if g.kind == "blender":
++        origin = Vec2(hero.pos.x, hero.pos.y)
++        first_pid = None
++        for i in range(10):
++            angle = 2 * math.pi * i / 10 + math.pi / 10
++            vel_dir = Vec2(math.cos(angle), math.sin(angle))
++            pid = state.new_id()
++            if first_pid is None:
++                first_pid = pid
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind=g.projectile,
++                    team=Team.HERO,
++                    pos=origin,
++                    vel=vel_dir * g.bullet_speed,
++                    radius=g.bullet_radius,
++                    damage=g.bullet_damage,
++                    lifetime=g.bullet_lifetime,
++                    origin=origin,
++                    source_id=hero.id,
++                    source_kind="hero",
++                )
++            )
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        # Use first projectile id for event, muzzle at origin, direction zero
++        events.append(ShotFired(first_pid, origin, Vec2(0.0, 0.0)))
++        return
+     muzzle = pivot + direction * g.muzzle_offset
+     pid = state.new_id()
+     state.projectiles.append(
+@@ -83,3 +114,4 @@
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+     events.append(ShotFired(pid, muzzle, direction))
++

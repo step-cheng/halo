@@ -1,0 +1,443 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class MechWalkerAttackConfig:
++    max_range: float = 480.0
++    windup: float = 1.5
++    aim_lock: float = 0.3
++    cannon_speed: float = 350.0
++    cannon_damage: float = 6.0
++    cannon_lifetime: float = 4.0
++    cannon_radius: float = 7.0
++    cooldown: tuple[float, float] = (6.0, 8.0)
++    initial_cooldown: tuple[float, float] = (2.0, 4.0)
++    cannon_offset: tuple[float, float] = (0.0, -22.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | MechWalkerAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++MECH_WALKER = MonsterConfig(
++    kind="mech_walker",
++    hp=16,
++    speed=45.0,
++    body=BoxDef(30, 16, 0, -8),
++    hurt=BoxDef(34, 44, 0, -22),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "stomp",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=MechWalkerAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, MECH_WALKER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("mech_walker", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cannon_shell.py b/src/dungeon/render/assets/cannon_shell.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cannon_shell.py
+@@ -0,0 +1,33 @@
++"""Cannon shell projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++CANNON_SHELL_PALETTE: dict[str, RGBA] = {
++    "g": (160, 160, 170, 255),
++    "d": (110, 110, 120, 255),
++}
++
++CANNON_SHELL: Grid = (
++    ".......d......",
++    "....dddgddd...",
++    "..ddgggggggdd.",
++    ".ddgggggggggdd",
++    ".dgggggggggggd",
++    ".dgggggggggggd",
++    "dggggggggggggg",
++    ".dgggggggggggd",
++    ".dgggggggggggd",
++    ".ddgggggggggdd",
++    "..ddgggggggdd.",
++    "....dddgddd...",
++)
++
++
++class CannonShellView(ProjectileView):
++    SPRITES = {
++        "cannon_shell": SpriteSpec((CANNON_SHELL,), CANNON_SHELL_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (180, 180, 190)
+diff --git a/src/dungeon/render/assets/mech_walker.py b/src/dungeon/render/assets/mech_walker.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/mech_walker.py
+@@ -0,0 +1,168 @@
++"""Mech walker: pixel art and view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++MECH_PALETTE: dict[str, RGBA] = {
++    "s": (120, 120, 130, 255),
++    "d": (80, 80, 90, 255),
++    "r": (220, 50, 50, 255),
++    "y": (240, 200, 50, 255),
++    "b": (30, 30, 30, 255),
++    "p": (180, 180, 190, 255),
++    "c": (150, 150, 160, 255),
++}
++
++# Base body grid 34x40
++_MECH_BASE: Grid = (
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    "............ssssssssss............",
++    "............ssssssssss............",
++    "............ssssrsrsss............",
++    "............ssssssssss............",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    ".........bbb..........bbb.........",
++    ".........bbb..........bbb.........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    "...........p............p.........",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++)
++
++# Walk frames: slight leg shift
++_MECH_WALK_A: Grid = _MECH_BASE
++_MECH_WALK_B: Grid = (
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    "............ssssssssss............",
++    "............ssssssssss............",
++    "............ssssrsrsss............",
++    "............ssssssssss............",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    ".........bbb..........bbb.........",
++    ".........bbb..........bbb.........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    "..........s............s..........",
++    "..........sp...........sp.........",
++    "...........p............p.........",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++)
++
++MECH_WALK: tuple[Grid, ...] = (_MECH_WALK_A, _MECH_WALK_B)
++
++# Braced firing pose for wind-up
++_MECH_BRAced: Grid = (
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    ".................s................",
++    "............ssssssssss............",
++    "............ssssssssss............",
++    "............ssssrsrsss............",
++    "............ssssssssss............",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    ".........bbb..........bbb.........",
++    ".........bbb..........bbb.........",
++    ".........yyy..........yyy.........",
++    ".........yyy..........yyy.........",
++    "..........sp...........sp.........",
++    "..........s............s..........",
++    "...........p............p.........",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++    "..................................",
++)
++
++
++class MechWalkerView(MonsterView):
++    SPRITES = {
++        "mech_walker_walk": SpriteSpec(MECH_WALK, MECH_PALETTE, outline=True),
++        "mech_walker_braced": SpriteSpec((_MECH_BRAced,), MECH_PALETTE, outline=True),
++    }
++    ANCHOR = (17, 38)
++    POOF_COLOR = (190, 190, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "mech_walker_braced", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "mech_walker_walk", int(ctx.anim_time * 6 + m.id) % len(MECH_WALK)
++        return "mech_walker_walk", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,7 +14,9 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.cannon_shell import CannonShellView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.mech_walker import MechWalkerView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "mech_walker": MechWalkerView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "cannon_shell": CannonShellView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/mech_walker.py b/src/dungeon/sim/ai/mech_walker.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/mech_walker.py
+@@ -0,0 +1,112 @@
++"""Mech walker brain: stomp toward hero, brace then fire a cannon shell."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MechWalkerAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def mech_attack_config(mcfg: MonsterConfig) -> MechWalkerAttackConfig:
++    if not isinstance(mcfg.attack, MechWalkerAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a MechWalkerAttackConfig")
++    return mcfg.attack
++
++
++def cannon_position(monster: Monster, attack: MechWalkerAttackConfig) -> Vec2:
++    ox, oy = attack.cannon_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class MechWalkerBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = mech_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = mech_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        cannon = cannon_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - cannon).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and cannon.distance_to(target) <= a.max_range
++                and segment_clear(cannon, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP / brace
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_cannon(state, monster, a, cannon, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_cannon(
++    state: GameState, monster: Monster, a: MechWalkerAttackConfig, origin: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="cannon_shell",
++            team=Team.MONSTER,
++            pos=origin,
++            vel=monster.facing * a.cannon_speed,
++            radius=a.cannon_radius,
++            damage=a.cannon_damage,
++            lifetime=a.cannon_lifetime,
++            origin=origin,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.mech_walker import MechWalkerBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "mech_walker": MechWalkerBrain(),
+     }
+ )
+ 

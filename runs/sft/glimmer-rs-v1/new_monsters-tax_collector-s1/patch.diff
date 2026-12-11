@@ -1,0 +1,166 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,41 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++TAX_COLLECTOR_ATTACK = WolfAttackConfig(
++    trigger_range=40.0,
++    windup=1.0,
++    facing_lock=0.2,
++    lunge_time=0.15,
++    lunge_distance=0.0,
++    recover=0.0,
++    cooldown=5.0,
++    damage=2,
++    bite=BoxDef(18, 14),
++    bite_reach=18.0,
++    mouth_offset=(0.0, -8.0),
++)
++
++TAX_COLLECTOR = MonsterConfig(
++    kind="tax_collector",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(22, 14, 0, -7),
++    hurt=BoxDef(26, 28, 0, -14),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "chase",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100, jitter_deg=0),
++                ),
++            ),
++        )
++    ),
++    attack=TAX_COLLECTOR_ATTACK,
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +348,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TAX_COLLECTOR)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("tax_collector", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tax_collector import TaxCollectorView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "tax_collector": TaxCollectorView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tax_collector.py b/src/dungeon/render/assets/tax_collector.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tax_collector.py
+@@ -0,0 +1,75 @@
++"""Tax collector: grey suit, round glasses, bulging briefcase."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TAX_PALETTE: dict[str, RGBA] = {
++    "g": (120, 120, 120, 255),
++    "d": (90, 90, 90, 255),
++    "l": (170, 170, 170, 255),
++    "s": (235, 210, 185, 255),
++    "e": (0, 0, 0, 255),
++    "b": (101, 67, 33, 255),
++    "h": (40, 40, 40, 255),
++}
++
++_TAX_BASE: Grid = (
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "..........hhhhh.........",
++    ".........hsssssh........",
++    ".........se..es.........",
++    ".........shhhhhs........",
++    ".........gggggggg.......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........bggggggggg......",
++    "........bggggggggg......",
++    "........bggggggggg......",
++    "........bggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........gggggggggg......",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++)
++
++TAX_WALK: tuple[Grid, ...] = (_TAX_BASE, _TAX_BASE)
++TAX_WINDUP: Grid = _TAX_BASE
++TAX_SWING: Grid = _TAX_BASE
++
++
++class TaxCollectorView(MonsterView):
++    SPRITES = {
++        "tax_walk": SpriteSpec(TAX_WALK, TAX_PALETTE, outline=True),
++        "tax_windup": SpriteSpec((TAX_WINDUP,), TAX_PALETTE, outline=True),
++        "tax_swing": SpriteSpec((TAX_SWING,), TAX_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 20)
++    POOF_COLOR = (180, 180, 180)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "tax_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "tax_swing", 0
++        if m.vel.length_sq() > 25.0:
++            return "tax_walk", int(ctx.anim_time * 6 + m.id) % len(TAX_WALK)
++        return "tax_walk", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "tax_collector": WolfBrain(),
+     }
+ )
+ 

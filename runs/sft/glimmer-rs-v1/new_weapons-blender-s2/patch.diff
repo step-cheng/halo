@@ -1,0 +1,203 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BLENDER = GunConfig(
++    kind="blender",
++    projectile="smoothie_splash",
++    fire_cooldown=5/60,
++    magazine=12,
++    reload_time=1.5,
++    bullet_speed=400.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.3,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=0.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BLENDER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/blender.py b/src/dungeon/render/assets/blender.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/blender.py
+@@ -0,0 +1,25 @@
++"""The blender the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BLENDER_PALETTE: dict[str, RGBA] = {
++    "b": (170, 175, 185, 255),
++    "s": (90, 110, 130, 255),
++}
++
++BLENDER_ART: Grid = (
++    ".......bbb.....",
++    "......bbbbb....",
++    ".....bbbbbbb...",
++    "....bbbbbbbbbb.",
++    "....bbbbbbbbbb.",
++    ".....bbbbbbb...",
++)
++
++
++class BlenderView(WeaponView):
++    SPRITES = {"blender": SpriteSpec((BLENDER_ART,), BLENDER_PALETTE, outline=True)}
++    GRIP = (7, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.blender import BlenderView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.smoothie_splash import SmoothieSplashView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "smoothie_splash": SmoothieSplashView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "blender": BlenderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/smoothie_splash.py b/src/dungeon/render/assets/smoothie_splash.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smoothie_splash.py
+@@ -0,0 +1,33 @@
++"""The hero's smoothie splash projectile: pixel art."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SPLASH_PALETTE: dict[str, RGBA] = {
++    "g": (100, 220, 150, 255),
++    "w": (240, 255, 240, 255),
++}
++
++SPLASH: Grid = (
++    "..g..",
++    ".ggg.",
++    "ggggg",
++    ".ggg.",
++    "..g..",
++)
++
++
++class SmoothieSplashView(ProjectileView):
++    SPRITES = {"smoothie_splash": SpriteSpec((SPLASH,), SPLASH_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 230, 170)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Draw splash without trail."""
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,6 +59,37 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
++    # Special case for blender: spray 10 splashes all around the hero
++    if g.kind == "blender":
++        origin = Vec2(hero.pos.x, hero.pos.y)
++        # spawn 10 projectiles in a full circle
++        for i in range(10):
++            angle = 2.0 * math.pi * i / 10.0
++            direction = Vec2(math.cos(angle), math.sin(angle))
++            vel = direction * g.bullet_speed
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind=g.projectile,
++                    team=Team.HERO,
++                    pos=origin,
++                    vel=vel,
++                    radius=g.bullet_radius,
++                    damage=g.bullet_damage,
++                    lifetime=g.bullet_lifetime,
++                    origin=origin,
++                    source_id=hero.id,
++                    source_kind="hero",
++                )
++            )
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        # Emit a shot fired event for the first projectile for compatibility
++        # Use origin as muzzle and zero direction placeholder
++        events.append(ShotFired(pid, origin, direction))
++        return
++
+     direction = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -2,7 +2,7 @@
+ 
+ import pytest
+ 
+-from dungeon.config import BoxDef
++from dungeon.config import BoxDef, PISTOL
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.input import InputState
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies, sweep_circle
+@@ -78,7 +78,7 @@
+ 
+ 
+ def test_very_fast_bullet_hits_target_in_world() -> None:
+-    cfg = frozen_monsters_config(replace(CFG, gun=replace(CFG.gun, bullet_speed=50_000.0)))
++    cfg = frozen_monsters_config(replace(CFG, gun=replace(PISTOL, bullet_speed=50_000.0)))
+     world, state = empty_state(cfg, hero_pos=Vec2(240, 280))
+     wolf = add_monster(state, cfg, "wolf", Vec2(240, 150))
+     wolf.attack_cooldown = 1e9
+@@ -87,7 +87,8 @@
+ 
+ 
+ def test_bullet_destroyed_by_wall() -> None:
+-    world, state = empty_state(hero_pos=Vec2(240, 280))
++    cfg_pistol = replace(CFG, gun=PISTOL)
++    world, state = empty_state(cfg_pistol, hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)

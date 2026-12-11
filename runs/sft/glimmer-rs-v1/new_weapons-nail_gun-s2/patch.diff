@@ -1,0 +1,161 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++NAIL_GUN = GunConfig(
++    kind="nail_gun",
++    projectile="nail",
++    fire_cooldown=5/60,  # ~0.0833 s, close to 0.08 s, aligns to 60 Hz
++    magazine=15,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.25,
++    bullet_radius=2.0,
++    spread_deg=5.0,
++    muzzle_offset=14.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = NAIL_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/nail.py b/src/dungeon/render/assets/nail.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/nail.py
+@@ -0,0 +1,24 @@
++"""The hero's nail projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++NAIL_PALETTE: dict[str, RGBA] = {
++    "s": (190, 190, 200, 255),  # silver
++    "d": (140, 140, 150, 255),  # dark silver
++}
++
++NAIL_ART: Grid = (
++    "..s..",
++    ".ss..",
++    "sdds.",
++    ".ss..",
++    "..s..",
++)
++
++
++class NailView(ProjectileView):
++    SPRITES = {"nail": SpriteSpec((NAIL_ART,), NAIL_PALETTE, outline=False)}
++    PUFF_COLOR = (190, 190, 200)
+diff --git a/src/dungeon/render/assets/nail_gun.py b/src/dungeon/render/assets/nail_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/nail_gun.py
+@@ -0,0 +1,29 @@
++"""The nail gun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++NAIL_GUN_PALETTE: dict[str, RGBA] = {
++    "y": (240, 220, 40, 255),   # yellow body
++    "k": (30, 30, 30, 255),     # black
++    "g": (120, 130, 140, 255),  # hose/grey
++}
++
++NAIL_GUN_ART: Grid = (  # pointing right, medium size
++    "..................",
++    "..gggggggg........",
++    ".kkyyyyyyyyg......",
++    ".kkyyyyyyyyg......",
++    ".kkyyyyyyyyg......",
++    ".kkyyyyyyyyg......",
++    "..kkyyyyyyyk......",
++    "....gggggggg......",
++    "..................",
++)
++
++
++class NailGunView(WeaponView):
++    SPRITES = {"nail_gun": SpriteSpec((NAIL_GUN_ART,), NAIL_GUN_PALETTE, outline=True)}
++    GRIP = (3, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.nail import NailView
++from dungeon.render.assets.nail_gun import NailGunView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "nail": NailView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "nail_gun": NailGunView,
+     }
+ )
+ 
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,21 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a nail gun.
+ 
+-### Pistol
++### Nail gun
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
++| Size | ~18 wide, 9 tall | medium |
++| Ammo | 15 | high |
++| Reload time | 2.0 s, started by hand or by firing an empty magazine | medium |
++| Time between shots | 0.083 s (~0.08 s) | |
++| Projectiles per shot | 1, straight at the aim, with up to 5° scatter | |
++| Damage | 0.5 per nail | |
++| Projectile speed | 600 | fast |
++| Range | ~150 px: a nail disappears after 0.25 s (~¼ of the room) | |
++| Knockback | none | |
+ | Pierce, ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a medium-sized yellow and black power-tool nail gun with a coiled air hose, somewhat shorter than the hero. Its `nail` is a small silver nail, and its hitbox is a circle of radius 2.

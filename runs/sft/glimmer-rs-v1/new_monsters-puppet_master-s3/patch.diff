@@ -1,0 +1,450 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,23 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class PuppetAttackConfig:
++    max_range: float = 360.0
++    windup: float = 0.6
++    aim_lock: float = 0.15
++    doll_speed: float = 180.0
++    doll_damage: float = 1
++    doll_lifetime: float = 3.0
++    doll_radius: float = 6.0
++    cooldown: tuple[float, float] = (2.0, 3.0)
++    initial_cooldown: tuple[float, float] = (0.5, 2.0)
++    throw_offset: tuple[float, float] = (0.0, -16.0)
++    spread_deg: float = 40.0
++    projectile_count: int = 2
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | PuppetAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +286,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++PUPPET_MASTER = MonsterConfig(
++    kind="puppet_master",
++    hp=7,
++    speed=90.0,
++    body=BoxDef(26, 14, 0, -7),
++    hurt=BoxDef(30, 28, 0, -14),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "mid",
++                180.0,
++                350.0,
++                (
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.STOP, 30),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                350.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=PuppetAttackConfig(),
+ )
+ 
+ 
+@@ -313,7 +372,7 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, PUPPET_MASTER)
+     spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+diff --git a/src/dungeon/render/assets/puppet_doll.py b/src/dungeon/render/assets/puppet_doll.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/puppet_doll.py
+@@ -0,0 +1,42 @@
++"""Puppet doll projectile."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++DOLL_PALETTE: dict[str, RGBA] = {
++    "p": (220, 180, 180, 255),
++    "d": (140, 100, 100, 255),
++    "s": (200, 200, 200, 255),
++    "e": (240, 220, 120, 255),
++}
++
++DOLL: Grid = (
++    ".....p.....",
++    "...ppppp...",
++    "..ppdddpp..",
++    ".pdddddddp.",
++    ".pdddssddp.",
++    ".pdddssddp.",
++    ".ppddssddp.",
++    "...pddddd..",
++    "....pppp...",
++    ".....p.....",
++)
++
++class PuppetDollView(ProjectileView):
++    SPRITES = {"puppet_doll": SpriteSpec((DOLL,), DOLL_PALETTE, outline=True)}
++    PUFF_COLOR = (210, 180, 180)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["puppet_doll"][0].normal
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/puppet_master.py b/src/dungeon/render/assets/puppet_master.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/puppet_master.py
+@@ -0,0 +1,139 @@
++"""Puppet master: dark cloak, wooden control bar, dangling strings."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++PUPPET_PALETTE: dict[str, RGBA] = {
++    "k": (30, 28, 34, 255),   # cloak dark
++    "d": (50, 46, 60, 255),   # cloak shadow
++    "w": (210, 200, 180, 255),  # face
++    "e": (240, 220, 120, 255),  # eye
++    "b": (110, 80, 50, 255),   # wooden bar
++    "s": (180, 170, 150, 255), # strings
++    "r": (120, 40, 40, 255),   # red accent
++}
++
++# Simple 24x32 sprite placeholder
++PUPPET_BASE: Grid = (
++    "........................",
++    "........................",
++    "............k.k.........",
++    "...........kkkkk........",
++    "..........kkkkkkk.......",
++    ".........kkkkkkkkk......",
++    "........kkkkkkkkkkk.....",
++    ".......kkkkkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkk...",
++    ".....kkkkkkkkkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkkkk.",
++    "....kkkkkwwwwkkkkkkkkk..",
++    "....kkkkkweewkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkk...",
++    "....kkkkkkbbbbbbbbk.....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkkkkkkkkkkk.....",
++    ".....kkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkk......",
++    ".......kkkkkkkkkk.......",
++    "........kkkkkkkk........",
++    ".........kkkkkk.........",
++    "..........kkkk..........",
++    "...........kk...........",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++)
++
++PUPPET_WINDUP: Grid = (
++    "........................",
++    "........................",
++    "............k.k.........",
++    "...........kkkkk........",
++    "..........kkkkkkk.......",
++    ".........kkkkkkkkk......",
++    "........kkkkkkkkkkk.....",
++    ".......kkkkkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkk...",
++    ".....kkkkkkkkkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkkkk.",
++    "....kkkkkwwwwkkkkkkkkk..",
++    "....kkkkkweewkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkk...",
++    "....kkkkkkbbbbbbbbk.....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkkkkkkkkkkk.....",
++    ".....kkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkk......",
++    ".......kkkkkkkkkk.......",
++    "........kkkkkkkk........",
++    ".........kkkkkk.........",
++    "..........kkkk..........",
++    "...........kk...........",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++)
++
++PUPPET_THROW: Grid = (
++    "........................",
++    "........................",
++    "............k.k.........",
++    "...........kkkkk........",
++    "..........kkkkkkk.......",
++    ".........kkkkkkkkk......",
++    "........kkkkkkkkkkk.....",
++    ".......kkkkkkkkkkkkk....",
++    "......kkkkkkkkkkkkkkk...",
++    ".....kkkkkkkkkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkkkk.",
++    "....kkkkkwwwwkkkkkkkkk..",
++    "....kkkkkweewkkkkkkkkk..",
++    "....kkkkkkkkkkkkkkkkk...",
++    "....kkkkkkbbbbbbbbk.....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkbsbbbbbsbkk....",
++    "....kkkkkkkkkkkkkkk.....",
++    ".....kkkkkkkkkkkkkk.....",
++    "......kkkkkkkkkkkk......",
++    ".......kkkkkkkkkk.......",
++    "........kkkkkkkk........",
++    ".........kkkkkk.........",
++    "..........kkkk..........",
++    "...........kk...........",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++)
++
++class PuppetMasterView(MonsterView):
++    SPRITES = {
++        "puppet_master_idle": SpriteSpec((PUPPET_BASE,), PUPPET_PALETTE, outline=True),
++        "puppet_master_windup": SpriteSpec((PUPPET_WINDUP,), PUPPET_PALETTE, outline=True),
++        "puppet_master_throw": SpriteSpec((PUPPET_THROW,), PUPPET_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 28)
++    POOF_COLOR = (80, 70, 90)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "puppet_master_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "puppet_master_throw", 0
++        return "puppet_master_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.puppet_doll import PuppetDollView
++from dungeon.render.assets.puppet_master import PuppetMasterView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "puppet_master": PuppetMasterView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "puppet_doll": PuppetDollView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/puppet_master.py b/src/dungeon/sim/ai/puppet_master.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/puppet_master.py
+@@ -0,0 +1,120 @@
++"""Puppet master brain: retreats, wind-up telegraph, then throws two dolls 40° apart."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, PuppetAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def puppet_attack_config(mcfg: MonsterConfig) -> PuppetAttackConfig:
++    if not isinstance(mcfg.attack, PuppetAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a PuppetAttackConfig")
++    return mcfg.attack
++
++
++def throw_position(monster: Monster, attack: PuppetAttackConfig) -> Vec2:
++    tx, ty = attack.throw_offset
++    return Vec2(monster.pos.x + tx, monster.pos.y + ty)
++
++
++class PuppetBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = puppet_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = puppet_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        throw = throw_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - throw).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and throw.distance_to(target) <= a.max_range
++                and segment_clear(throw, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_dolls(state, monster, a, throw, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_dolls(
++    state: GameState, monster: Monster, a: PuppetAttackConfig, throw: Vec2, events: list[Event]
++) -> None:
++    base = monster.facing
++    if base.length_sq() < 1e-12:
++        base = Vec2(1, 0)
++    spread_rad = math.radians(a.spread_deg)
++    half = spread_rad / 2.0
++    angles = [-half, half]
++    for ang in angles:
++        dir_vec = base.rotated(ang)
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="puppet_doll",
++                team=Team.MONSTER,
++                pos=throw,
++                vel=dir_vec * a.doll_speed,
++                radius=a.doll_radius,
++                damage=a.doll_damage,
++                lifetime=a.doll_lifetime,
++                origin=throw,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.puppet_master import PuppetBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "puppet_master": PuppetBrain(),
+     }
+ )
+ 

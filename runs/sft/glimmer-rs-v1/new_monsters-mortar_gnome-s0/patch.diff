@@ -1,0 +1,422 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class GnomeAttackConfig:
++    max_range: float = 350.0
++    windup: float = 1.1
++    aim_lock: float = 0.2
++    bomb_speed: float = 120.0
++    bomb_damage: float = 3
++    bomb_lifetime: float = 4.0
++    bomb_radius: float = 6.0
++    cooldown: tuple[float, float] = (4.0, 6.0)
++    initial_cooldown: tuple[float, float] = (1.0, 3.0)
++    cannon_offset: tuple[float, float] = (0.0, -5.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | GnomeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++MORTAR_GNOME = MonsterConfig(
++    kind="mortar_gnome",
++    hp=3,
++    speed=70.0,
++    body=BoxDef(14, 10, 0, -5),
++    hurt=BoxDef(15, 11, 0, -5.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                180.0,
++                280.0,
++                (
++                    IntentOption(IntentKind.WANDER, 30),
++                    IntentOption(IntentKind.STOP, 50),
++                    IntentOption(IntentKind.STRAFE, 20),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                280.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=GnomeAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +370,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, MORTAR_GNOME)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("mortar_gnome", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/gnome_bomb.py b/src/dungeon/render/assets/gnome_bomb.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gnome_bomb.py
+@@ -0,0 +1,40 @@
++"""Gnome bomb projectile."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BOMB_PALETTE: dict[str, RGBA] = {
++    "b": (60, 40, 20, 255),
++    "d": (40, 25, 10, 255),
++}
++
++BOMB: Grid = (
++    "....b....",
++    "...bbb...",
++    "..bbbbb..",
++    ".bbbbbbb.",
++    ".bbbbbbb.",
++    ".bbbbbbb.",
++    "..bbbbb..",
++    "...bbb...",
++    "....b....",
++)
++
++
++class GnomeBombView(ProjectileView):
++    SPRITES = {"gnome_bomb": SpriteSpec((BOMB,), BOMB_PALETTE, outline=False)}
++    PUFF_COLOR = (90, 60, 30)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["gnome_bomb"][0].normal
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/mortar_gnome.py b/src/dungeon/render/assets/mortar_gnome.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/mortar_gnome.py
+@@ -0,0 +1,98 @@
++"""Mortar gnome: small garden gnome with red hat and tiny cannon."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.mortar_gnome import gnome_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++GNOME_PALETTE: dict[str, RGBA] = {
++    "r": (210, 30, 30, 255),
++    "b": (140, 90, 50, 255),
++    "s": (240, 210, 180, 255),
++    "g": (120, 120, 130, 255),
++    "e": (250, 250, 240, 255),
++}
++
++GNOME_BODY: Grid = (
++    "......r......",
++    ".....rrr.....",
++    "....rrrrr....",
++    "...rrrrrrr...",
++    "...rsssssr...",
++    "...rsbbbsr...",
++    "...rsbbbbsr..",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbgbr....",
++    "...rbbgbr....",
++    ".....bbb.....",
++    "....bbbbb....",
++    "....bbbbb....",
++)
++
++GNOME_WINDUP: Grid = (
++    "......r......",
++    ".....rrr.....",
++    "....rrrrr....",
++    "...rrrrrrr...",
++    "...rsssssr...",
++    "...rsbbbsr...",
++    "...rsbbbbsr..",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbgbr....",
++    "...rbbgbr....",
++    ".....bbb.....",
++    "....bbbbb....",
++    "....bbbbb....",
++)
++
++GNOME_FIRE: Grid = (
++    "......r......",
++    ".....rrr.....",
++    "....rrrrr....",
++    "...rrrrrrr...",
++    "...rsssssr...",
++    "...rsbbbsr...",
++    "...rsbbbbsr..",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbbbbr...",
++    "...rbbgbr....",
++    "...rbbgbr....",
++    ".....bbb.....",
++    "....bbbbb....",
++    "....bbbbb....",
++)
++
++GNOME_RUN = (GNOME_BODY, GNOME_BODY)
++
++
++class GnomeView(MonsterView):
++    SPRITES = {
++        "gnome_run": SpriteSpec(GNOME_RUN, GNOME_PALETTE, outline=True),
++        "gnome_windup": SpriteSpec((GNOME_WINDUP,), GNOME_PALETTE, outline=True),
++        "gnome_fire": SpriteSpec((GNOME_FIRE,), GNOME_PALETTE, outline=True),
++    }
++    ANCHOR = (6, 14)
++    POOF_COLOR = (190, 170, 150)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "gnome_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "gnome_fire", 0
++        if m.vel.length_sq() > 25.0:
++            return "gnome_run", int(ctx.anim_time * 6 + m.id) % len(GNOME_RUN)
++        return "gnome_run", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,7 +14,9 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gnome_bomb import GnomeBombView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.mortar_gnome import GnomeView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "mortar_gnome": GnomeView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "gnome_bomb": GnomeBombView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/mortar_gnome.py b/src/dungeon/sim/ai/mortar_gnome.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/mortar_gnome.py
+@@ -0,0 +1,116 @@
++"""Mortar gnome brain: keep distance, long wind-up, very slow heavy bomb."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, GnomeAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event, GnomeBombFired
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def gnome_attack_config(mcfg: MonsterConfig) -> GnomeAttackConfig:
++    if not isinstance(mcfg.attack, GnomeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a GnomeAttackConfig")
++    return mcfg.attack
++
++
++def cannon_position(monster: Monster, attack: GnomeAttackConfig) -> Vec2:
++    cx, cy = attack.cannon_offset
++    return Vec2(monster.pos.x + cx, monster.pos.y + cy)
++
++
++class MortarGnomeBrain:
++    """Stateless mortar gnome logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = gnome_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = gnome_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        cannon = cannon_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - cannon).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            dist = cannon.distance_to(target)
++            if (
++                monster.attack_cooldown <= 0.0
++                and dist <= a.max_range
++                and segment_clear(cannon, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_bomb(state, monster, a, cannon, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """No melee hitbox."""
++
++
++def _fire_bomb(
++    state: GameState, monster: Monster, a: GnomeAttackConfig, cannon: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="gnome_bomb",
++            team=Team.MONSTER,
++            pos=cannon,
++            vel=monster.facing * a.bomb_speed,
++            radius=a.bomb_radius,
++            damage=a.bomb_damage,
++            lifetime=a.bomb_lifetime,
++            origin=cannon,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(GnomeBombFired(monster.id, pid, cannon, monster.facing))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.mortar_gnome import MortarGnomeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "mortar_gnome": MortarGnomeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class GnomeBombFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-paparazzi_camera",
+  "sample_index": 2,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.8999999999999977,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-paparazzi_camera",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_architecture::test_sim_env_bots_assets_do_not_import_pygame"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 62,
+    "tool_calls": 61,
+    "completion_tokens": 31304,
+    "prompt_tokens": 2243742,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

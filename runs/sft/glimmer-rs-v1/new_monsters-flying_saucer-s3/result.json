@@ -1,0 +1,187 @@
+{
+  "id": "new_monsters-flying_saucer",
+  "sample_index": 3,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 3.7499999999999947,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-flying_saucer",
+    "score": 0.6875,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'flying_saucer' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "flying_saucer",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "flying_saucer"
+        ],
+        "got": "flying_saucer"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "alien_orb"
+        ],
+        "got": [
+          "alien_orb"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "fast",
+        "got": 240.0000000000001
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "large",
+        "got": 19.0
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.0000000000001,
+          "retreat_near": 0.3248803189947281,
+          "moving_fraction": 0.9119791666666667,
+          "directness": -0.004904728454736085,
+          "backoff_near": 0.6694444444444444
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 8,
+        "got": [
+          8,
+          8
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "ring",
+        "got": {
+          "kind": "ring",
+          "gaps": [
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          375.0
+        ]
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "MOVE": 204.4078583886508,
+          "WINDUP": 217.53861752876668
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 8.98828125
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "alien_orb": [
+            4.0,
+            {
+              "width": 5.0,
+              "height": 5.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 71,
+    "tool_calls": 75,
+    "completion_tokens": 30869,
+    "prompt_tokens": 2976849,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

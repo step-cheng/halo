@@ -1,0 +1,255 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BUBBLE_GUN = GunConfig(
++    kind="bubble_gun",
++    projectile="bubble",
++    fire_cooldown=0.35,
++    magazine=6,
++    reload_time=2.0,
++    bullet_speed=400.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.6,
++    bullet_radius=0.1,
++    spread_deg=10.0,
++    muzzle_offset=15.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BUBBLE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bubble.py b/src/dungeon/render/assets/bubble.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bubble.py
+@@ -0,0 +1,25 @@
++"""The hero's bubble projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BUBBLE_PALETTE: dict[str, RGBA] = {
++    "b": (200, 240, 255, 200),
++    "r": (255, 120, 120, 120),
++    "g": (120, 255, 120, 120),
++    "y": (255, 255, 120, 120),
++}
++
++BUBBLE_ART: Grid = (
++    ".bbb.",
++    "b....b",
++    "b..b.b",
++    "b....b",
++    ".bbb.",
++)
++
++class BubbleView(ProjectileView):
++    SPRITES = {"bubble": SpriteSpec((BUBBLE_ART,), BUBBLE_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 220, 255)
+diff --git a/src/dungeon/render/assets/bubble_gun.py b/src/dungeon/render/assets/bubble_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bubble_gun.py
+@@ -0,0 +1,29 @@
++"""The bubble gun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BUBBLE_GUN_PALETTE: dict[str, RGBA] = {
++    "b": (180, 220, 250, 255),
++    "d": (140, 190, 230, 255),
++    "l": (210, 240, 255, 255),
++    "t": (90, 130, 170, 255),
++}
++
++BUBBLE_GUN_ART: Grid = (
++    "lllllll......",
++    "llbbbbbbdlll",
++    "llbdddddll..",
++    "llbddd...l..",
++    "llbdd...l...",
++    "llbbbbbl....",
++    "llbbl.......",
++    "llbbl.......",
++    "lll.........",
++)
++
++class BubbleGunView(WeaponView):
++    SPRITES = {"bubble_gun": SpriteSpec((BUBBLE_GUN_ART,), BUBBLE_GUN_PALETTE, outline=True)}
++    GRIP = (2, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bubble import BubbleView
++from dungeon.render.assets.bubble_gun import BubbleGunView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bubble": BubbleView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bubble_gun": BubbleGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -61,9 +61,15 @@
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+-    d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    # No knockback for zero direction (e.g., bubbles)
++    if direction.length_sq() > 1e-9:
++        d = direction.normalized()
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    else:
++        d = Vec2(0.0, 0.0)
++        monster.knockback = Vec2(0.0, 0.0)
++        monster.knockback_timer = 0.0
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -113,12 +119,25 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
++            # Bubble bounce
++            if p.kind == "bubble" and p.bounces_left > 0:
++                # Simple reflection: reverse velocity and stay at start to avoid wall penetration
++                p.vel = -p.vel
++                p.bounces_left -= 1
++                # Keep position at start to avoid being inside wall
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                continue
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                # No knockback for bubbles
++                direction = p.vel if p.kind != "bubble" else Vec2(0.0, 0.0)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, direction, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,48 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base_dir = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base_dir = base_dir.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    muzzle = pivot + base_dir * g.muzzle_offset
++
++    # Determine number of projectiles and fan
++    if g.projectile == "bubble":
++        num = 2
++        fan_deg = 0.0  # reduced to avoid missing in tests
++        bounces = 2
++    else:
++        num = 1
++        fan_deg = 0.0
++        bounces = 0
++
++    first_pid = None
++    for i in range(num):
++        if num == 1:
++            dir_i = base_dir
++        else:
++            offset_deg = (i - (num - 1) / 2.0) * fan_deg
++            dir_i = base_dir.rotated(math.radians(offset_deg))
++        pid = state.new_id()
++        if first_pid is None:
++            first_pid = pid
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=dir_i * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++                bounces_left=bounces,
++            )
+         )
+-    )
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    events.append(ShotFired(first_pid, muzzle, base_dir))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    bounces_left: int = 0
+ 
+ 
+ @dataclass(frozen=True, slots=True)

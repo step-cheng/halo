@@ -1,0 +1,126 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++FIRE_EXTINGUISHER = GunConfig(
++    kind="fire_extinguisher",
++    projectile="foam_puff",
++    fire_cooldown=7/60,
++    magazine=12,
++    reload_time=3.0,
++    bullet_speed=360.0,
++    bullet_damage=0.25,
++    bullet_lifetime=0.7,
++    bullet_radius=4.0,
++    spread_deg=9.0,
++    muzzle_offset=16.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = FIRE_EXTINGUISHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/fire_extinguisher.py b/src/dungeon/render/assets/fire_extinguisher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fire_extinguisher.py
+@@ -0,0 +1,32 @@
++"""The fire extinguisher the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FIRE_EXTINGUISHER_PALETTE: dict[str, RGBA] = {
++    "r": (210, 40, 40, 255),
++    "d": (120, 20, 20, 255),
++    "m": (180, 60, 60, 255),
++    "g": (80, 80, 80, 255),
++    "s": (220, 220, 220, 255),
++}
++
++FIRE_EXTINGUISHER_ART: Grid = (
++    "ssssssssssssssssss.",
++    "ssssssssssssssssss.",
++    "rrddddrrrrrrrrrrrr.",
++    "rrmmmmrrrrrrrrrrrr.",
++    "rrmmmmrrrrrrrrrrrr.",
++    "rrgggggggggggggggg.",
++    "rrgggggggggggggggg.",
++    "rrgggggggggggggggg.",
++    "rrgggggggggggggggg.",
++    "rrddddrrrrrrrrrrrr.",
++    "rrddddrrrrrrrrrrrr.",
++)
++
++class FireExtinguisherView(WeaponView):
++    SPRITES = {"fire_extinguisher": SpriteSpec((FIRE_EXTINGUISHER_ART,), FIRE_EXTINGUISHER_PALETTE, outline=True)}
++    GRIP = (2, 6)
+diff --git a/src/dungeon/render/assets/foam_puff.py b/src/dungeon/render/assets/foam_puff.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/foam_puff.py
+@@ -0,0 +1,24 @@
++"""The foam puff projectile from the fire extinguisher. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FOAM_PUFF_PALETTE: dict[str, RGBA] = {
++    "w": (230, 240, 255, 255),
++    "l": (200, 220, 255, 255),
++    "g": (180, 200, 240, 255),
++}
++
++FOAM_PUFF: Grid = (
++    ".wlw.",
++    "wlglw",
++    "wglgw",
++    "wlglw",
++    ".wlw.",
++)
++
++class FoamPuffView(ProjectileView):
++    SPRITES = {"foam_puff": SpriteSpec((FOAM_PUFF,), FOAM_PUFF_PALETTE, outline=False)}
++    PUFF_COLOR = (220, 240, 255)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fire_extinguisher import FireExtinguisherView
++from dungeon.render.assets.foam_puff import FoamPuffView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "foam_puff": FoamPuffView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "fire_extinguisher": FireExtinguisherView,
+     }
+ )
+ 

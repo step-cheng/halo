@@ -1,0 +1,331 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,20 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SaucerAttackConfig:
++    max_range: float = 400.0
++    windup: float = 0.4
++    aim_lock: float = 0.15
++    orb_speed: float = 375.0
++    orb_damage: float = 1
++    orb_lifetime: float = 2.0
++    orb_radius: float = 3.0
++    cooldown: tuple[float, float] = (1.0, 1.5)
++    initial_cooldown: tuple[float, float] = (0.5, 1.5)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SaucerAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +283,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SAUCER = MonsterConfig(
++    kind="flying_saucer",
++    hp=12,
++    speed=210.0,
++    body=BoxDef(48, 16, 0, -8),
++    hurt=BoxDef(48, 16, 0, -8),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "roam",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.CHASE, 20, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 10),
++                ),
++            ),
++        )
++    ),
++    attack=SaucerAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SAUCER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("flying_saucer", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/alien_orb.py b/src/dungeon/render/assets/alien_orb.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/alien_orb.py
+@@ -0,0 +1,23 @@
++"""Alien orb projectile: small green glowing orb."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ORB_PALETTE: dict[str, RGBA] = {
++    "g": (80, 255, 120, 255),
++    "d": (40, 180, 80, 255),
++}
++
++ORB: Grid = (
++    ".ggg.",
++    "ggggg",
++    "ggggg",
++    "ggggg",
++    ".ggg.",
++)
++
++class AlienOrbView(ProjectileView):
++    SPRITES = {"alien_orb": SpriteSpec((ORB,), ORB_PALETTE, outline=False)}
++    PUFF_COLOR = (100, 255, 140)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -11,11 +11,13 @@
+ from typing import TypeVar
+ 
+ from dungeon.render.assets import props
++from dungeon.render.assets.alien_orb import AlienOrbView
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.saucer import SaucerView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "flying_saucer": SaucerView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "alien_orb": AlienOrbView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/saucer.py b/src/dungeon/render/assets/saucer.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/saucer.py
+@@ -0,0 +1,68 @@
++"""Flying saucer: silver disc with green dome and blinking lights."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SAUCER_PALETTE: dict[str, RGBA] = {
++    "s": (192, 192, 192, 255),
++    "d": (140, 140, 140, 255),
++    "g": (80, 200, 80, 255),
++    "l": (120, 255, 120, 255),
++    "b": (0, 200, 255, 255),
++}
++
++# 48 wide x 16 high sprite, anchor at (24,16)
++_SAUCER_BASE: Grid = (
++    "....................gggggggg....................",
++    "..................gggggggggggg..................",
++    "................gggggggggggggggg................",
++    "..............gggggggggggggggggggggggg..........",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++    "ssssssssssssssssssssssssssssssssssssssssssssssss",
++)
++
++def _with_lights(grid: Grid, on: bool) -> Grid:
++    rows = list(grid)
++    new_rows = []
++    for i, row in enumerate(rows):
++        if i == 8 and on:
++            lst = list(row)
++            if len(lst) > 36:
++                lst[12] = "b"
++                lst[36] = "b"
++            new_rows.append("".join(lst))
++        else:
++            new_rows.append(row)
++    return tuple(new_rows)
++
++SAUCER_IDLE_FRAMES = (_with_lights(_SAUCER_BASE, True), _with_lights(_SAUCER_BASE, False))
++
++
++class SaucerView(MonsterView):
++    SPRITES = {
++        "saucer_idle": SpriteSpec(SAUCER_IDLE_FRAMES, SAUCER_PALETTE, outline=True),
++    }
++    ANCHOR = (24, 16)
++    POOF_COLOR = (210, 210, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        index = int(ctx.anim_time * 4) % len(SAUCER_IDLE_FRAMES)
++        return "saucer_idle", index
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.saucer import SaucerBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "flying_saucer": SaucerBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/saucer.py b/src/dungeon/sim/ai/saucer.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/saucer.py
+@@ -0,0 +1,107 @@
++"""Flying saucer brain: zip around randomly, fire a ring of green orbs while keeping movement."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SaucerAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def saucer_attack_config(mcfg: MonsterConfig) -> SaucerAttackConfig:
++    if not isinstance(mcfg.attack, SaucerAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SaucerAttackConfig")
++    return mcfg.attack
++
++
++def _fire_ring(state: GameState, monster: Monster, a: SaucerAttackConfig, events: list[Event]) -> None:
++    """Create 8 green orbs in a ring around the saucer."""
++    origin = monster.pos
++    count = 8
++    speed = a.orb_speed
++    for i in range(count):
++        angle = 2.0 * math.pi * i / count
++        vel = Vec2(math.cos(angle), math.sin(angle)) * speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="alien_orb",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=vel,
++                radius=a.orb_radius,
++                damage=a.orb_damage,
++                lifetime=a.orb_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++
++
++class SaucerBrain:
++    """Stateless saucer logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = saucer_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = saucer_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        hero_pos = state.hero.pos
++        offset = hero_pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 1e-9 else ZERO
++
++        # Movement intent always updated; saucer keeps moving even during windup
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Face hero for visual consistency
++        if to_hero.length_sq() > 0.0:
++            monster.facing = to_hero
++
++        phase = monster.attack_phase
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.max_range and segment_clear(monster.pos, hero_pos, state.room.statics):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++
++        elif phase is AttackPhase.WINDUP:
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            if monster.attack_timer <= 0.0:
++                _fire_ring(state, monster, a, events)
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++                monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Saucer has no melee hitbox."""

@@ -1,0 +1,242 @@
+{
+  "id": "new_monsters-spore_shroom",
+  "sample_index": 0,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.6999999999999984,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-spore_shroom",
+    "score": 0.7143,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'spore_shroom' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "spore_shroom",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "spore_shroom"
+        ],
+        "got": "spore_shroom"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "spore_cloud"
+        ],
+        "got": [
+          "spore_cloud"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "stands_still",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": null,
+          "retreat_near": null,
+          "moving_fraction": 0.0,
+          "directness": null,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "moves_between_attacks",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "MOVE": 0.0,
+          "WINDUP": 0.0
+        }
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "medium",
+        "got": 19.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "medium",
+        "got": 6
+      },
+      {
+        "name": "projectile_count",
+        "ok": false,
+        "expected": 8,
+        "got": [
+          5,
+          5
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": false,
+        "expected": "ring",
+        "got": {
+          "kind": "uneven",
+          "gaps": [
+            45.0,
+            45.0,
+            45.0,
+            45.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          15.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 6,
+        "got": [
+          6.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          8.25,
+          12.75
+        ],
+        "got": [
+          10.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.2,
+          1.2
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": false,
+        "expected": "slow",
+        "got": [
+          4.5333,
+          5.5833
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 5.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "hit": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "spore_cloud": [
+            10.0,
+            {
+              "width": 11.0,
+              "height": 11.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 58,
+    "tool_calls": 57,
+    "completion_tokens": 21458,
+    "prompt_tokens": 1775991,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,144 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++GHOST_VACUUM = GunConfig(
++    kind="ghost_vacuum",
++    projectile="spirit_ball",
++    fire_cooldown=0.25,
++    magazine=5,
++    reload_time=2.2,
++    bullet_speed=375.0,
++    bullet_damage=2,
++    bullet_lifetime=1.5,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=20.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GHOST_VACUUM
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/ghost_vacuum.py b/src/dungeon/render/assets/ghost_vacuum.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ghost_vacuum.py
+@@ -0,0 +1,45 @@
++"""The ghost vacuum the hero holds: bulky backpack hose. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GHOST_VACUUM_PALETTE: dict[str, RGBA] = {
++    "b": (80, 90, 110, 255),
++    "d": (50, 60, 80, 255),
++    "h": (160, 180, 210, 255),
++    "l": (200, 210, 230, 255),
++}
++
++GHOST_VACUUM_ART: Grid = (
++    ".........",
++    "...bbb...",
++    "..bbbbb..",
++    "..bbbbb..",
++    "...bbb...",
++    ".........",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    "....h....",
++    ".........",
++)
++
++
++class GhostVacuumView(WeaponView):
++    SPRITES = {"ghost_vacuum": SpriteSpec((GHOST_VACUUM_ART,), GHOST_VACUUM_PALETTE, outline=True)}
++    GRIP = (4, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,10 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.ghost_vacuum import GhostVacuumView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.spirit_ball import SpiritBallView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "spirit_ball": SpiritBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "ghost_vacuum": GhostVacuumView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/spirit_ball.py b/src/dungeon/render/assets/spirit_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/spirit_ball.py
+@@ -0,0 +1,27 @@
++"""The hero's spirit ball projectile: glowing trapped spirit. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SPIRIT_PALETTE: dict[str, RGBA] = {
++    "c": (180, 230, 255, 255),
++    "w": (240, 250, 255, 255),
++    "o": (120, 200, 255, 255),
++}
++
++SPIRIT_ART: Grid = (
++    ".....",
++    ".cwc.",
++    "cwwwc",
++    "cwccw",
++    "cwwwc",
++    ".cwc.",
++    ".....",
++)
++
++
++class SpiritBallView(ProjectileView):
++    SPRITES = {"spirit_ball": SpriteSpec((SPIRIT_ART,), SPIRIT_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 230, 255)

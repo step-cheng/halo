@@ -1,0 +1,212 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++GRAVITY_GUN = GunConfig(
++    kind="gravity_gun",
++    projectile="gravity_well",
++    fire_cooldown=0.5,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=150.0,
++    bullet_damage=1,
++    bullet_lifetime=4.0,
++    bullet_radius=6.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
+ )
+ 
+ 
+diff --git a/src/dungeon/render/assets/gravity_gun.py b/src/dungeon/render/assets/gravity_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gravity_gun.py
+@@ -0,0 +1,42 @@
++"""The gravity gun the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GRAVITY_GUN_PALETTE: dict[str, RGBA] = {
++    "d": (40, 44, 56, 255),
++    "g": (70, 78, 96, 255),
++    "l": (110, 120, 140, 255),
++}
++
++# Large dark device about the hero's height, pointing right.
++GRAVITY_GUN_ART: Grid = (
++    ".........",
++    ".........",
++    "..ggggg..",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".ggggggg.",
++    ".........",
++)
++
++class GravityGunView(WeaponView):
++    SPRITES = {"gravity_gun": SpriteSpec((GRAVITY_GUN_ART,), GRAVITY_GUN_PALETTE, outline=True)}
++    GRIP = (4, 18)
+diff --git a/src/dungeon/render/assets/gravity_well.py b/src/dungeon/render/assets/gravity_well.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gravity_well.py
+@@ -0,0 +1,28 @@
++"""The gravity well projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GRAVITY_WELL_PALETTE: dict[str, RGBA] = {
++    "d": (30, 30, 50, 255),
++    "g": (80, 80, 140, 255),
++    "l": (130, 130, 210, 255),
++}
++
++GRAVITY_WELL_ART: Grid = (
++    ".........",
++    "...ggg...",
++    "..glggl..",
++    ".gllddl.g",
++    ".gld...dg",
++    ".gld...dg",
++    ".gllddl.g",
++    "..glggl..",
++    "...ggg...",
++)
++
++class GravityWellView(ProjectileView):
++    SPRITES = {"gravity_well": SpriteSpec((GRAVITY_WELL_ART,), GRAVITY_WELL_PALETTE, outline=False)}
++    PUFF_COLOR = (80, 80, 140)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gravity_gun import GravityGunView
++from dungeon.render.assets.gravity_well import GravityWellView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "gravity_well": GravityWellView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "gravity_gun": GravityGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -23,6 +23,8 @@
+ )
+ from dungeon.sim.timers import tick
+ 
++GRAVITY_WELL_RADIUS = 45.0
++
+ 
+ def hero_hurtbox(hero: Hero, cfg: GameConfig) -> AABB:
+     """The hero's hurtbox in world space."""
+@@ -69,6 +71,16 @@
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+ 
+ 
++def damage_monster_no_knockback(monster: Monster, amount: int, cfg: GameConfig, events: list[Event]) -> None:
++    """Apply damage to a monster without knockback; emits MonsterHurt."""
++    if monster.hp <= 0:
++        return
++    monster.hp = max(0, monster.hp - amount)
++    events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, Vec2(0.0, 0.0)))
++    if monster.hp == 0:
++        events.append(MonsterDied(monster.id, monster.kind, monster.pos))
++
++
+ def knockback_velocity(monster: Monster, cfg: GameConfig) -> Vec2:
+     """Current knockback velocity, decaying linearly to zero."""
+     if monster.knockback_timer <= 0.0:
+@@ -101,12 +113,51 @@
+     return True
+ 
+ 
++def _implode_gravity_well(state: GameState, cfg: GameConfig, events: list[Event], center: Vec2) -> None:
++    """Gravity well implosion: 1 damage to monsters within radius, no knockback, hero safe."""
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if (m.pos - center).length() <= GRAVITY_WELL_RADIUS:
++            damage_monster_no_knockback(m, 1, cfg, events)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
++        # Special handling for gravity wells
++        if p.kind == "gravity_well":
++            start = p.origin if p.age == 0.0 else p.pos
++            end = p.pos + p.vel * dt
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(start, end, p.radius, statics, targets)
++            if hit is not None:
++                contact = start + (end - start) * hit.t
++                if hit.target_id is None:
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                    _implode_gravity_well(state, cfg, events, contact)
++                    continue
++                # hit a monster
++                p.hit_ids.append(hit.target_id)
++                monster = monsters_by_id.get(hit.target_id)
++                if monster and p.team is Team.HERO:
++                    damage_monster_no_knockback(monster, p.damage, cfg, events)
++                _implode_gravity_well(state, cfg, events, contact)
++                continue
++            # no collision, move
++            p.pos = end
++            p.age += dt
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            if p.lifetime <= 0.0:
++                _implode_gravity_well(state, cfg, events, p.pos)
++                continue
++            survivors.append(p)
++            continue
++
++        # Normal projectile handling
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)

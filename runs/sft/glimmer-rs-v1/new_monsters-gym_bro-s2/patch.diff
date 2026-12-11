@@ -1,0 +1,451 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,42 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++GYM_BRO = MonsterConfig(
++    kind="gym_bro",
++    hp=12,
++    speed=135.0,
++    body=BoxDef(14, 14, 2, -14),
++    hurt=BoxDef(16, 38, 2, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=35),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=45.0,
++        windup=0.55,
++        facing_lock=0.15,
++        lunge_time=0.15,
++        lunge_distance=0.0,
++        recover=2.0,
++        cooldown=6.0,
++        damage=2,
++        bite=BoxDef(18, 12),
++        bite_reach=22.0,
++        mouth_offset=(0.0, -14.0),
++    ),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, GYM_BRO)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("gym_bro", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/gym_bro.py b/src/dungeon/render/assets/gym_bro.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gym_bro.py
+@@ -0,0 +1,242 @@
++"""Gym bro: pixel art, flex pose for wind-up, slam pose for active."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++GYM_BRO_PALETTE: dict[str, RGBA] = {
++    "s": (210, 180, 140, 255),  # skin
++    "t": (220, 40, 40, 255),    # tiny tank top
++    "h": (240, 200, 80, 255),   # headband
++    "p": (60, 60, 60, 255),     # sweatpants
++    "d": (120, 120, 120, 255),  # dumbbell
++}
++
++_GYM_BRO_BASE: Grid = (
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "..............sssss............",
++    "..............sssss............",
++    "..............hhhhh............",
++    "..............sssss............",
++    "..............sssss............",
++    "...............................",
++    ".............tttttt............",
++    ".............tttttt............",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s.dd.....",
++    "..........s..tttttt...s.dd.....",
++    ".............tttttt............",
++    ".............tttttt............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "...............................",
++    "...............................",
++)
++
++_GYM_BRO_WALK1: Grid = _GYM_BRO_BASE
++
++_GYM_BRO_WALK2: Grid = (
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "..............sssss............",
++    "..............sssss............",
++    "..............hhhhh............",
++    "..............sssss............",
++    "..............sssss............",
++    "...............................",
++    ".............tttttt............",
++    ".............tttttt............",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s.dd.....",
++    "..........s..tttttt...s.dd.....",
++    ".............tttttt............",
++    ".............tttttt............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............s.s.............",
++    "...............................",
++    "...............................",
++)
++
++_GYM_BRO_FLEX: Grid = (
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "..............sssss............",
++    "..............sssss............",
++    "..............hhhhh............",
++    "..............sssss............",
++    "........d.s...sssss...s.d......",
++    "........d.s...........s.d......",
++    "........d.s..tttttt...s.d......",
++    "........d.s..tttttt...s.d......",
++    "..........s..tttttt...s........",
++    "..........s..tttttt...s........",
++    ".............tttttt............",
++    ".............tttttt............",
++    ".............tttttt.....dd.....",
++    ".............tttttt.....dd.....",
++    ".............tttttt............",
++    ".............tttttt............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "...............................",
++    "...............................",
++)
++
++_GYM_BRO_SLAM: Grid = (
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "..............sssss............",
++    "..............sssss............",
++    "..............hhhhh............",
++    "..............sssss............",
++    "..............sssss............",
++    "...............................",
++    ".............tttttt............",
++    ".............tttttt............",
++    "..........s..tttttt............",
++    "..........s..tttttt............",
++    "..........s..tttttt.........ddd",
++    "..........s..tttttt...ssssssddd",
++    "..........s..tttttt.....dd..ddd",
++    "..........s..tttttt.....dd..ddd",
++    ".............tttttt............",
++    ".............tttttt............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    ".............pppppp............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "..............s...s............",
++    "...............................",
++    "...............................",
++)
++
++GYM_BRO_WALK = (_GYM_BRO_WALK1, _GYM_BRO_WALK2)
++
++
++class GymBroView(MonsterView):
++    SPRITES = {
++        "gym_bro_walk": SpriteSpec(GYM_BRO_WALK, GYM_BRO_PALETTE, outline=True),
++        "gym_bro_flex": SpriteSpec((_GYM_BRO_FLEX,), GYM_BRO_PALETTE, outline=True),
++        "gym_bro_slam": SpriteSpec((_GYM_BRO_SLAM,), GYM_BRO_PALETTE, outline=True),
++    }
++    ANCHOR = (16, 44)
++    POOF_COLOR = (210, 180, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "gym_bro_flex", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "gym_bro_slam", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "gym_bro_walk", int(ctx.anim_time * 9 + m.id) % len(GYM_BRO_WALK)
++        return "gym_bro_walk", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gym_bro import GymBroView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "gym_bro": GymBroView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/gym_bro.py b/src/dungeon/sim/ai/gym_bro.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/gym_bro.py
+@@ -0,0 +1,104 @@
++"""Gym bro brain: chase, then WINDUP (flex) -> ACTIVE (slam) -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def gym_bro_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def slam_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset  # reuse offset for dumbbell origin
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class GymBroBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = gym_bro_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.lunge_time  # slam duration
++                monster.attack = AttackInstance(state.new_id())
++                # No lunge movement for gym bro; stays in place
++                monster.vel = ZERO
++        elif phase is AttackPhase.ACTIVE:
++            # Slam hitbox is checked in after_move
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = gym_bro_attack_config(mcfg)
++        hitbox = slam_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.gym_bro import GymBroBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "gym_bro": GymBroBrain(),
+     }
+ )
+ 

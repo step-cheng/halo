@@ -1,0 +1,163 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++FREEZE_RAY = GunConfig(
++    kind="freeze_ray",
++    projectile="freeze_pulse",
++    fire_cooldown=0.05,
++    magazine=30,
++    reload_time=3.0,
++    bullet_speed=375.0,
++    bullet_damage=0.25,
++    bullet_lifetime=0.32,
++    bullet_radius=2.0,
++    spread_deg=3.0,
++    muzzle_offset=15.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = FREEZE_RAY
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/freeze_pulse.py b/src/dungeon/render/assets/freeze_pulse.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/freeze_pulse.py
+@@ -0,0 +1,24 @@
++"""Freeze pulse projectile: tiny pale blue rings."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FREEZE_PULSE_PALETTE: dict[str, RGBA] = {
++    "p": (200, 230, 255, 255),
++    "b": (120, 180, 255, 255),
++}
++
++FREEZE_PULSE_ART: Grid = (
++    "..p..",
++    ".p.p.",
++    "p.b.p",
++    ".p.p.",
++    "..p..",
++)
++
++
++class FreezePulseView(ProjectileView):
++    SPRITES = {"freeze_pulse": SpriteSpec((FREEZE_PULSE_ART,), FREEZE_PULSE_PALETTE, outline=False)}
++    PUFF_COLOR = (150, 210, 255)
+diff --git a/src/dungeon/render/assets/freeze_ray.py b/src/dungeon/render/assets/freeze_ray.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/freeze_ray.py
+@@ -0,0 +1,28 @@
++"""The freeze ray the hero holds: retro silver ray gun with dish emitter and blue coils."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FREEZE_RAY_PALETTE: dict[str, RGBA] = {
++    "s": (180, 180, 190, 255),
++    "d": (100, 110, 130, 255),
++    "l": (220, 225, 235, 255),
++    "b": (80, 160, 255, 255),
++}
++
++FREEZE_RAY_ART: Grid = (
++    "............",
++    "ssssssssssdd",
++    "ssssssssss..",
++    "ssbssbss....",
++    "ssbssbss....",
++    "ssssssssss..",
++    "ll...ll.....",
++)
++
++
++class FreezeRayView(WeaponView):
++    SPRITES = {"freeze_ray": SpriteSpec((FREEZE_RAY_ART,), FREEZE_RAY_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,9 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.freeze_pulse import FreezePulseView
++from dungeon.render.assets.freeze_ray import FreezeRayView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +32,13 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "freeze_pulse": FreezePulseView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "freeze_ray": FreezeRayView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,16 +55,20 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], skip_knockback: bool = False
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+-    d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
+-    events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
++    if not skip_knockback:
++        d = direction.normalized()
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++        knock_dir = d
++    else:
++        knock_dir = direction.normalized()
++    events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, knock_dir))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+ 
+@@ -118,7 +122,8 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                skip_kb = p.kind == "freeze_pulse"
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, skip_knockback=skip_kb)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)

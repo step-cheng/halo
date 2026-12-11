@@ -1,0 +1,260 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,17 +120,17 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++FREEZE_RAY = GunConfig(
++    kind="freeze_ray",
++    projectile="freeze_pulse",
++    fire_cooldown=0.05,
++    magazine=30,
++    reload_time=3.0,
++    bullet_speed=375.0,
++    bullet_damage=0.25,
++    bullet_lifetime=0.32,
+     bullet_radius=3.0,
+-    spread_deg=0.0,
++    spread_deg=3.0,
+     muzzle_offset=13.5,
+ )
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = FREEZE_RAY
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bullet.py b/src/dungeon/render/assets/bullet.py
+--- a/src/dungeon/render/assets/bullet.py
++++ b/src/dungeon/render/assets/bullet.py
+@@ -1,4 +1,4 @@
+-"""The hero's bullet: pixel art and its short glowing trail. No pygame."""
++"""The hero's freeze pulse: pixel art for the freeze ray. No pygame."""
+ 
+ from __future__ import annotations
+ 
+@@ -11,22 +11,23 @@
+ if TYPE_CHECKING:
+     from dungeon.render.canvas import Canvas
+ 
+-BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
++FREEZE_PULSE_PALETTE: dict[str, RGBA] = {
++    "p": (210, 240, 255, 255),
++    "b": (120, 200, 255, 255),
+ }
+-BULLET: Grid = ("..y..", ".ywy.", "ywwwy", ".ywy.", "..y..")
++FREEZE_PULSE: Grid = (
++    "..p..",
++    ".pbp.",
++    "pbbbp",
++    ".pbp.",
++    "..p..",
++)
+ 
+ 
+-class BulletView(ProjectileView):
+-    SPRITES = {"bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False)}
+-    PUFF_COLOR = (255, 230, 140)
++class FreezePulseView(ProjectileView):
++    SPRITES = {"freeze_pulse": SpriteSpec((FREEZE_PULSE,), FREEZE_PULSE_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 220, 255)
+ 
+     def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
+-        """Up to 4 fading trail pixels behind the bullet, then the bullet."""
+-        d = p.vel.normalized()
+-        trail_len = min(4.0, p.pos.distance_to(p.origin))
+-        for k in range(1, int(trail_len) + 1):
+-            shade = 200 - k * 40
+-            canvas.set_at(p.pos - d * (k + 2), (shade, shade * 4 // 5, 40))
++        """Draw the freeze pulse without a trail."""
+         super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/pistol.py b/src/dungeon/render/assets/pistol.py
+--- a/src/dungeon/render/assets/pistol.py
++++ b/src/dungeon/render/assets/pistol.py
+@@ -1,26 +1,30 @@
+-"""The pistol the hero holds: pixel art and grip. No pygame. Its numbers are PISTOL in config.py."""
++"""The freeze ray the hero holds: pixel art and grip. No pygame. Its numbers are FREEZE_RAY in config.py."""
+ 
+ from __future__ import annotations
+ 
+ from dungeon.render.assets.base import WeaponView
+ from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+ 
+-PISTOL_PALETTE: dict[str, RGBA] = {
+-    "g": (120, 128, 146, 255),
+-    "d": (70, 74, 88, 255),
+-    "l": (180, 188, 204, 255),
++FREEZE_RAY_PALETTE: dict[str, RGBA] = {
++    "s": (190, 195, 205, 255),  # silver light
++    "m": (140, 145, 160, 255),  # silver medium
++    "d": (90, 95, 110, 255),    # dark silver
++    "b": (60, 160, 255, 255),   # blue coil
++    "l": (210, 215, 225, 255),  # silver highlight
+ }
+ 
+-PISTOL_ART: Grid = (  # pointing right
+-    "lllllllllllll.",
+-    "ggggggggggggdd",
+-    "gggggggggggg..",
+-    "gggd.d........",
+-    "ggd...........",
+-    "gd............",
++FREEZE_RAY_ART: Grid = (  # pointing right, retro silver ray gun with dish emitter and blue coils
++    "lllllllllllll.....",
++    "mmmmmmmmmmmmdd....",
++    "mmmmmmmmmmmm......",
++    "mmmb.mb...........",
++    "mmb...............",
++    "mb................",
++    "..................",
++    "..................",
+ )
+ 
+ 
+-class PistolView(WeaponView):
+-    SPRITES = {"pistol": SpriteSpec((PISTOL_ART,), PISTOL_PALETTE, outline=True)}
++class FreezeRayView(WeaponView):
++    SPRITES = {"freeze_ray": SpriteSpec((FREEZE_RAY_ART,), FREEZE_RAY_PALETTE, outline=True)}
+     GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+-from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.bullet import FreezePulseView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.pistol import FreezeRayView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -29,14 +29,14 @@
+ 
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+-        "bullet": BulletView,
++        "freeze_pulse": FreezePulseView,
+         "arrow": ArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "freeze_ray": FreezeRayView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,15 +55,19 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], apply_knockback: bool = True
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    if apply_knockback:
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    else:
++        monster.knockback = Vec2(0.0, 0.0)
++        monster.knockback_timer = 0.0
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -118,7 +122,7 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, apply_knockback=(p.kind != "freeze_pulse"))
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,21 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a freeze ray.
+ 
+-### Pistol
++### Freeze ray
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
++| Size | 18 wide, 8 tall | medium |
++| Ammo | 30 | high |
++| Reload time | 3.0 s, started by hand or by firing an empty charge | slow |
++| Time between shots | 0.05 s | |
++| Projectiles per shot | 1, straight at the aim, with up to 3° scatter | |
++| Damage | 0.25 per pulse | |
++| Projectile speed | 375 | medium |
++| Range | ~120 px: a pulse disappears after 0.32 s | |
++| Knockback | 0 px | none |
+ | Pierce, ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a retro silver ray gun with a dish emitter and blue coils held in the hero's hand and pointing along the aim. Its `freeze_pulse` is a 5 x 5 tiny pale blue ring, and its hitbox is a circle of radius 3.
+diff --git a/tests/test_render_sprite.py b/tests/test_render_sprite.py
+--- a/tests/test_render_sprite.py
++++ b/tests/test_render_sprite.py
+@@ -43,12 +43,12 @@
+     return rows
+ 
+ 
+-def test_bullet_png_matches_grid_pixels(tmp_path: Path) -> None:
+-    out = tmp_path / "bullet.png"
+-    result = run_tool("bullet", "--scale", "1", "--background", "#000000", "--out", str(out))
++def test_freeze_pulse_png_matches_grid_pixels(tmp_path: Path) -> None:
++    out = tmp_path / "freeze_pulse.png"
++    result = run_tool("freeze_pulse", "--scale", "1", "--background", "#000000", "--out", str(out))
+     assert result.returncode == 0, result.stderr
+-    spec = SPRITES["bullet"]
+-    expected = grid_pixels(spec.frames[0], spec.palette, "bullet", spec.outline)
++    spec = SPRITES["freeze_pulse"]
++    expected = grid_pixels(spec.frames[0], spec.palette, "freeze_pulse", spec.outline)
+     rows = decode_png(out.read_bytes())
+     opaque = [[c if c[3] else (0, 0, 0, 255) for c in row] for row in expected]
+     assert rows == [list(row) for row in opaque]

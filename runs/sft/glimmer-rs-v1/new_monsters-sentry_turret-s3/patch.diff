@@ -1,0 +1,307 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,18 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class SentryAttackConfig:
++    max_range: float = 600.0
++    projectile_speed: float = 600.0
++    projectile_damage: float = 1
++    projectile_lifetime: float = 2.0
++    projectile_radius: float = 2.0
++    cooldown: float = 0.5
++    fire_offset: tuple[float, float] = (0.0, -6.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SentryAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +282,28 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++SENTRY_TURRET = MonsterConfig(
++    kind="sentry_turret",
++    hp=6,
++    speed=0.0,
++    body=BoxDef(14, 14, 0, -7),
++    hurt=BoxDef(18, 18, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "idle",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.STOP, 1.0),
++                ),
++            ),
++        )
++    ),
++    attack=SentryAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +346,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SENTRY_TURRET)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("sentry_turret", 2), SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/arcane_bolt.py b/src/dungeon/render/assets/arcane_bolt.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/arcane_bolt.py
+@@ -0,0 +1,25 @@
++"""Arcane bolt projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++ARCANE_PALETTE: dict[str, RGBA] = {
++    "p": (180, 80, 255, 255),
++    "l": (220, 140, 255, 255),
++    "w": (255, 255, 255, 255),
++}
++
++ARCANE_BOLT: Grid = (
++    "..p..",
++    ".plp.",
++    "plwp.",
++    ".plp.",
++    "..p..",
++)
++
++class ArcaneBoltView(ProjectileView):
++    SPRITES = {"arcane_bolt": SpriteSpec((ARCANE_BOLT,), ARCANE_PALETTE, outline=False)}
++    PUFF_COLOR = (200, 120, 255)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -11,11 +11,13 @@
+ from typing import TypeVar
+ 
+ from dungeon.render.assets import props
++from dungeon.render.assets.arcane_bolt import ArcaneBoltView
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.sentry_turret import SentryTurretView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "sentry_turret": SentryTurretView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "arcane_bolt": ArcaneBoltView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/sentry_turret.py b/src/dungeon/render/assets/sentry_turret.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/sentry_turret.py
+@@ -0,0 +1,48 @@
++"""Sentry turret render view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++SENTRY_PALETTE: dict[str, RGBA] = {
++    "p": (130, 60, 180, 255),   # purple metal
++    "d": (90, 40, 130, 255),    # dark purple
++    "l": (170, 110, 220, 255),  # light purple
++    "e": (255, 220, 80, 255),   # glowing eye
++    "t": (110, 110, 120, 255),  # tripod metal
++}
++
++# 18x18 turret sprite, squat with tripod and glowing eye
++_SENTRY_TURRET: Grid = (
++    "..................",
++    ".......ppppp......",
++    "......ppppppp.....",
++    ".....p...e...p....",
++    "....p...lll...p...",
++    "....p..lllll..p...",
++    ".....p..lll..p....",
++    "......p...p...p...",
++    ".......t...t......",
++    "........t.t.......",
++    ".........t........",
++    "..................",
++    "..................",
++    "..................",
++    "..................",
++    "..................",
++    "..................",
++    "..................",
++)
++
++class SentryTurretView(MonsterView):
++    SPRITES = {
++        "sentry_turret": SpriteSpec((_SENTRY_TURRET,), SENTRY_PALETTE, outline=True),
++    }
++    ANCHOR = (9, 9)
++    POOF_COLOR = (180, 120, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # turret never changes appearance
++        return "sentry_turret", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.sentry_turret import SentryTurretBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "sentry_turret": SentryTurretBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/sentry_turret.py b/src/dungeon/sim/ai/sentry_turret.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/sentry_turret.py
+@@ -0,0 +1,104 @@
++"""Sentry turret brain: stationary ranged turret with instant fire and no wind-up."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SentryAttackConfig
++from dungeon.geometry import Vec2, ZERO
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def sentry_attack_config(mcfg: MonsterConfig) -> SentryAttackConfig:
++    if not isinstance(mcfg.attack, SentryAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SentryAttackConfig")
++    return mcfg.attack
++
++
++def fire_position(monster: Monster, attack: SentryAttackConfig) -> Vec2:
++    ox, oy = attack.fire_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class SentryTurretBrain:
++    """Stateless sentry turret logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        # start with no cooldown so it can fire immediately
++        monster.attack_cooldown = 0.0
++        monster.attack_phase = AttackPhase.MOVE
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = sentry_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++
++        # turret never moves
++        monster.vel = ZERO
++        monster.attack_phase = AttackPhase.MOVE
++
++        monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++
++        target = hero_hurtbox(state.hero, cfg).center
++        origin = fire_position(monster, a)
++
++        # aim toward hero
++        aim = target - origin
++        if aim.length_sq() > 0.0:
++            monster.facing = aim.normalized()
++
++        dist = origin.distance_to(target)
++        los = segment_clear(origin, target, state.room.statics)
++
++        if monster.attack_cooldown <= 0.0 and dist <= a.max_range and los:
++            # fire instantly, no telegraph
++            self._fire(state, monster, a, origin, events)
++            monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # no melee
++        return
++
++    def _fire(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: SentryAttackConfig,
++        origin: Vec2,
++        events: list[Event],
++    ) -> None:
++        pid = state.new_id()
++        vel = monster.facing * a.projectile_speed
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="arcane_bolt",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=vel,
++                radius=a.projectile_radius,
++                damage=a.projectile_damage,
++                lifetime=a.projectile_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )

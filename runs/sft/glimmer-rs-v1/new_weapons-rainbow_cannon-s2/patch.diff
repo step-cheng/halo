@@ -1,0 +1,344 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,23 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class RainbowCannonAttackConfig:
++    max_range: float = 450.0
++    windup: float = 0.9
++    aim_lock: float = 0.2
++    projectile_speed: float = 360.0
++    projectile_damage: float = 1.0
++    projectile_lifetime: float = 2.5
++    projectile_radius: float = 4.0
++    projectile_count: int = 7
++    spread_deg: float = 6.0
++    cooldown: tuple[float, float] = (5.0, 7.0)
++    initial_cooldown: tuple[float, float] = (2.0, 4.0)
++    muzzle_offset: tuple[float, float] = (0.0, -28.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | RainbowCannonAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +286,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++RAINBOW_CANNON = MonsterConfig(
++    kind="rainbow_cannon",
++    hp=12,
++    speed=45.0,
++    body=BoxDef(56, 36, 0, -18),
++    hurt=BoxDef(54, 34, 0, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "static",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.STOP, 100),
++                ),
++            ),
++        )
++    ),
++    attack=RainbowCannonAttackConfig(),
+ )
+ 
+ 
+@@ -313,7 +350,7 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, RAINBOW_CANNON)
+     spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+diff --git a/src/dungeon/render/assets/rainbow_arc.py b/src/dungeon/render/assets/rainbow_arc.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rainbow_arc.py
+@@ -0,0 +1,41 @@
++"""Rainbow arc projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++RAINBOW_PALETTE: dict[str, RGBA] = {
++    "r": (255, 0, 0, 255),
++    "o": (255, 128, 0, 255),
++    "y": (255, 255, 0, 255),
++    "g": (0, 255, 0, 255),
++    "b": (0, 0, 255, 255),
++    "i": (75, 0, 130, 255),
++    "v": (148, 0, 211, 255),
++}
++
++RAINBOW_ARC_GRID: Grid = (
++    "........ .....",
++    "...r.o.y.g.b.i.v...",
++    "...r.o.y.g.b.i.v...",
++    "...r.o.y.g.b.i.v...",
++    "........ .....",
++)
++
++# Fix grid width consistency: each row must same length
++# Let's make rows same length 17
++RAINBOW_ARC_GRID = (
++    ".................",
++    "..r.o.y.g.b.i.v..",
++    "..r.o.y.g.b.i.v..",
++    "..r.o.y.g.b.i.v..",
++    ".................",
++)
++
++
++class RainbowArcView(ProjectileView):
++    SPRITES = {
++        "rainbow_arc": SpriteSpec((RAINBOW_ARC_GRID,), RAINBOW_PALETTE, outline=False),
++    }
++    PUFF_COLOR = (255, 255, 255)
+diff --git a/src/dungeon/render/assets/rainbow_cannon.py b/src/dungeon/render/assets/rainbow_cannon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rainbow_cannon.py
+@@ -0,0 +1,58 @@
++"""Rainbow cannon monster view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++CANNON_PALETTE: dict[str, RGBA] = {
++    "c": (120, 120, 130, 255),
++    "m": (180, 180, 190, 255),
++}
++
++CANNON_GRID: Grid = (
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "....................cccccccc................",
++    "............................................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "......................mmmm..................",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++    "........cccccccccccccccccccccccccccccccc....",
++)
++
++
++class RainbowCannonView(MonsterView):
++    SPRITES = {
++        "rainbow_cannon": SpriteSpec((CANNON_GRID,), CANNON_PALETTE, outline=True),
++    }
++    ANCHOR = (24, 28)
++    POOF_COLOR = (150, 150, 170)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        return "rainbow_cannon", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.rainbow_arc import RainbowArcView
++from dungeon.render.assets.rainbow_cannon import RainbowCannonView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "rainbow_cannon": RainbowCannonView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "rainbow_arc": RainbowArcView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/rainbow_cannon.py b/src/dungeon/sim/ai/rainbow_cannon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/rainbow_cannon.py
+@@ -0,0 +1,118 @@
++"""Rainbow cannon brain: stationary turret that fires a 7-arc rainbow fan."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, RainbowCannonAttackConfig
++from dungeon.geometry import Vec2, ZERO
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def rainbow_attack_config(mcfg: MonsterConfig) -> RainbowCannonAttackConfig:
++    if not isinstance(mcfg.attack, RainbowCannonAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a RainbowCannonAttackConfig")
++    return mcfg.attack
++
++
++def muzzle_position(monster: Monster, attack: RainbowCannonAttackConfig) -> Vec2:
++    mx, my = attack.muzzle_offset
++    return Vec2(monster.pos.x + mx, monster.pos.y + my)
++
++
++class RainbowCannonBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = rainbow_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = rainbow_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        muzzle = muzzle_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - muzzle)
++        if aim.length_sq() > 0.0:
++            aim = aim.normalized()
++        dist = muzzle.distance_to(target)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and dist <= a.max_range
++                and segment_clear(muzzle, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.vel = ZERO
++                monster.facing = aim if aim.length_sq() > 0.0 else monster.facing
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            monster.vel = ZERO
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._fire(state, monster, a, muzzle, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++    def _fire(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: RainbowCannonAttackConfig,
++        muzzle: Vec2,
++        events: list[Event],
++    ) -> None:
++        count = a.projectile_count
++        spread = math.radians(a.spread_deg)
++        base = monster.facing
++        for i in range(count):
++            offset = (i - count // 2) * spread
++            direction = base.rotated(offset)
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind="rainbow_arc",
++                    team=Team.MONSTER,
++                    pos=muzzle,
++                    vel=direction * a.projectile_speed,
++                    radius=a.projectile_radius,
++                    damage=int(a.projectile_damage),
++                    lifetime=a.projectile_lifetime,
++                    origin=muzzle,
++                    source_id=monster.id,
++                    source_kind=monster.kind,
++                )
++            )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.rainbow_cannon import RainbowCannonBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "rainbow_cannon": RainbowCannonBrain(),
+     }
+ )
+ 

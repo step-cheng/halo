@@ -1,0 +1,196 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++ONION_BAZOOKA = GunConfig(
++    kind="onion_bazooka",
++    projectile="onion",
++    fire_cooldown=0.5,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=250.0,
++    bullet_damage=1,
++    bullet_lifetime=2.5,
++    bullet_radius=8.0,
++    spread_deg=0.0,
++    muzzle_offset=20.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = ONION_BAZOOKA
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/onion.py b/src/dungeon/render/assets/onion.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/onion.py
+@@ -0,0 +1,29 @@
++"""The hero's onion projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++ONION_PALETTE: dict[str, RGBA] = {
++    "o": (220, 180, 80, 255),
++    "w": (255, 255, 236, 255),
++}
++
++ONION_ART: Grid = (
++    "..o..",
++    ".ooo.",
++    "ooooo",
++    ".ooo.",
++    "..o..",
++)
++
++
++class OnionView(ProjectileView):
++    SPRITES = {"onion": SpriteSpec((ONION_ART,), ONION_PALETTE, outline=True)}
++    PUFF_COLOR = (255, 200, 120)
++
++    def draw(self, canvas: "Canvas", p: Projectile, ctx: DrawContext) -> None:
++        # simple draw, no trail
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/onion_bazooka.py b/src/dungeon/render/assets/onion_bazooka.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/onion_bazooka.py
+@@ -0,0 +1,26 @@
++"""The onion bazooka the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ONION_BAZOOKA_PALETTE: dict[str, RGBA] = {
++    "l": (160, 100, 60, 255),
++    "g": (120, 128, 146, 255),
++    "d": (70, 74, 88, 255),
++}
++
++ONION_BAZOOKA_ART: Grid = (
++    "lllllllllllll.",
++    "ggggggggggggdd",
++    "gggggggggggg..",
++    "gggd.d........",
++    "ggd...........",
++    "gd............",
++)
++
++
++class OnionBazookaView(WeaponView):
++    SPRITES = {"onion_bazooka": SpriteSpec((ONION_BAZOOKA_ART,), ONION_BAZOOKA_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.onion import OnionView
++from dungeon.render.assets.onion_bazooka import OnionBazookaView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "onion": OnionView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "onion_bazooka": OnionBazookaView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -113,9 +113,29 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.kind == "onion":
++                # onion explodes on wall impact (visual only)
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++            else:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
++            contact = start + (end - start) * hit.t
++            if p.kind == "onion":
++                # hit a monster: damage and start crying DoT
++                p.hit_ids.append(hit.target_id)
++                monster = monsters_by_id.get(hit.target_id)
++                if monster and p.team is Team.HERO:
++                    damage_monster(monster, p.damage, p.vel, cfg, events)
++                    monster.dot_timer = 2.0
++                    monster.dot_dps = 1.0
++                    monster.dot_accumulator = 0.0
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                else:
++                    # monster projectile hitting hero
++                    source = _source_monster(p, state, monsters_by_id)
++                    damage_hero(state, p.damage, source, cfg, events)
++                continue
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,9 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_timer: float = 0.0  # damage over time remaining
++    dot_dps: float = 0.0  # damage per second while dot_timer > 0
++    dot_accumulator: float = 0.0  # for discrete per-second ticks
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -75,6 +75,20 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++
++        # Apply damage over time
++        for m in state.monsters:
++            if m.dot_timer > 0.0:
++                m.dot_timer = tick(m.dot_timer, dt, cfg.sim.time_eps)
++                m.dot_accumulator += m.dot_dps * dt
++                while m.dot_accumulator >= 1.0 and m.dot_timer > 0.0:
++                    m.dot_accumulator -= 1.0
++                    if m.hp > 0:
++                        m.hp = max(0, m.hp - 1)
++                if m.dot_timer <= 0.0:
++                    m.dot_dps = 0.0
++                    m.dot_accumulator = 0.0
++
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

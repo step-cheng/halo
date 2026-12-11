@@ -1,0 +1,383 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class IceCreamVendorAttackConfig:
++    max_range: float = 450.0
++    windup: float = 0.6
++    aim_lock: float = 0.15
++    scoop_speed: float = 375.0
++    scoop_damage: float = 1
++    scoop_lifetime: float = 3.0
++    scoop_radius: float = 10.0
++    scoop_count: int = 3
++    cooldown: tuple[float, float] = (1.5, 3.0)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    spawn_offset: tuple[float, float] = (0.0, -20.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | IceCreamVendorAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++ICE_CREAM_VENDOR = MonsterConfig(
++    kind="ice_cream_vendor",
++    hp=11,
++    speed=135.0,
++    body=BoxDef(24, 30, 0, -15),
++    hurt=BoxDef(28, 34, 0, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 20),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 10),
++                ),
++            ),
++        )
++    ),
++    attack=IceCreamVendorAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ICE_CREAM_VENDOR)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("ice_cream_vendor", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ice_cream_scoop.py b/src/dungeon/render/assets/ice_cream_scoop.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_cream_scoop.py
+@@ -0,0 +1,31 @@
++"""Ice cream scoop projectile."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SCOOP_PALETTE: dict[str, RGBA] = {
++    "i": (240, 240, 255, 255),
++    "c": (210, 180, 140, 255),
++}
++SCOOP: Grid = (
++    "....iii....",
++    "...iiiii...",
++    "..iiiiiii..",
++    ".iiiiiiiii.",
++    ".iiiiiiiii.",
++    "iiiiiiiiiii",
++    ".iiiiiiiii.",
++    ".iiiiiiiii.",
++    "..iiiiiii..",
++    "...iiiii...",
++    "....iii....",
++    ".....c.....",
++    "....ccc....",
++    "...ccccc...",
++)
++
++class IceCreamScoopView(ProjectileView):
++    SPRITES = {"ice_cream_scoop": SpriteSpec((SCOOP,), SCOOP_PALETTE, outline=False)}
++    PUFF_COLOR = (240, 240, 255)
+diff --git a/src/dungeon/render/assets/ice_cream_vendor.py b/src/dungeon/render/assets/ice_cream_vendor.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_cream_vendor.py
+@@ -0,0 +1,59 @@
++"""Ice cream vendor: striped hat, cooler on strap, hurls scoops."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++VENDOR_PALETTE: dict[str, RGBA] = {
++    "b": (210, 180, 140, 255),
++    "h": (240, 220, 180, 255),
++    "s": (200, 50, 50, 255),
++    "c": (100, 150, 200, 255),
++    "l": (120, 90, 60, 255),
++}
++
++# Simple 20x24 body with hat stripes and a cooler
++_VENDOR_GRID: Grid = (
++    "....................",
++    "....ssssssssssss....",
++    "....ssssssssssss....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....hbbbbbbbbbbh....",
++    "....cccccc....ll....",
++    "....cccccc....ll....",
++    "....cccccc....ll....",
++)
++
++class IceCreamVendorView(MonsterView):
++    SPRITES = {
++        "vendor_idle": SpriteSpec((_VENDOR_GRID,), VENDOR_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 22)
++    POOF_COLOR = (210, 180, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # No distinct poses; same sprite for all phases
++        return "vendor_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_cream_scoop import IceCreamScoopView
++from dungeon.render.assets.ice_cream_vendor import IceCreamVendorView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "ice_cream_vendor": IceCreamVendorView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_cream_scoop": IceCreamScoopView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/ice_cream_vendor.py b/src/dungeon/sim/ai/ice_cream_vendor.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/ice_cream_vendor.py
+@@ -0,0 +1,123 @@
++"""Ice cream vendor brain: wander, then WINDUP -> fire three scoops."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, IceCreamVendorAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def vendor_attack_config(mcfg: MonsterConfig) -> IceCreamVendorAttackConfig:
++    if not isinstance(mcfg.attack, IceCreamVendorAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs an IceCreamVendorAttackConfig")
++    return mcfg.attack
++
++
++def spawn_position(monster: Monster, attack: IceCreamVendorAttackConfig) -> Vec2:
++    ox, oy = attack.spawn_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class IceCreamVendorBrain:
++    """Stateless ice cream vendor logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = vendor_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = vendor_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        spawn = spawn_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - spawn)
++        if aim.length_sq() > 0.0:
++            aim = aim.normalized()
++        else:
++            aim = monster.facing
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and spawn.distance_to(target) <= a.max_range
++                and segment_clear(spawn, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._fire_scoops(state, monster, a, spawn, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++    def _fire_scoops(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: IceCreamVendorAttackConfig,
++        spawn: Vec2,
++        events: list[Event],
++    ) -> None:
++        for _ in range(a.scoop_count):
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind="ice_cream_scoop",
++                    team=Team.MONSTER,
++                    pos=spawn,
++                    vel=monster.facing * a.scoop_speed,
++                    radius=a.scoop_radius,
++                    damage=a.scoop_damage,
++                    lifetime=a.scoop_lifetime,
++                    origin=spawn,
++                    source_id=monster.id,
++                    source_kind=monster.kind,
++                )
++            )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.ice_cream_vendor import IceCreamVendorBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "ice_cream_vendor": IceCreamVendorBrain(),
+     }
+ )
+ 
+diff --git a/vendor_idle.png b/vendor_idle.png
+new file mode 100644
+--- /dev/null
++++ b/vendor_idle.png
+@@ -0,0 +1,24 @@
++�PNG
++
++   
++IHDR   �   �   �;hw   IDATx��ر
++�P�Q0VNB�$���&����v7�V���<�w���0�i�ۤ�����c���w
+\ No newline at end of file
++\��o @@ C .����!�]��@ 
++@ �
+\ No newline at end of file
++C�Z�#@ 4 0`td@P6��W0� h �;��` � @w@S�  � �;`H�<��ߍ��fl��V_�  � X)���l���` @ ��P � �;�P � �;�!*� @ �
+\ No newline at end of file
++P��l  ��(BD�
++6 @s!"D� ��(BT0�  � �(BT0�  � ���@ @w@ U0�  � ��
++@ 
++@ t4
+\ No newline at end of file
++ � � �h*@ 4 �
+\ No newline at end of file
++�T0� h �; �*@ @ tP �  �"@
+\ No newline at end of file
++ �  ��"@
+\ No newline at end of file
++ �  ��"D��`@ 4w@"BT� � �;�!*� @ �
+\ No newline at end of file
++P��l  ��(BD�
++@ @w@ E�
++@ @w@ U0�  � ��
++@ @ �T� � ��@@ �M � � ��
++@ 
++@ t4
+\ No newline at end of file
++ �  � ���@ @w@ U0�  � �� U0�  � �.!�۰�M��ܻ���V} � `� �#��n��@ �R�"$/���O �  ������T0�  � �(BT0�  � �(BT0�  � ���
+\ No newline at end of file
++3���i�    IEND�B`�
+\ No newline at end of file

@@ -1,0 +1,386 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,20 +118,26 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+-
+-
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
++    projectiles_per_shot: int = 1
++    fan_angle_deg: float = 0.0
++    ricochets: int = 0
++
++
++THROWING_STARS = GunConfig(
++    kind="throwing_stars",
++    projectile="throwing_star",
+     fire_cooldown=0.20,
+     magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
++    reload_time=1.0,
++    bullet_speed=600.0,
+     bullet_damage=1,
+-    bullet_lifetime=1.0,
++    bullet_lifetime=1.5,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++    projectiles_per_shot=3,
++    fan_angle_deg=8.0,
++    ricochets=1,
+ )
+ 
+ 
+@@ -309,7 +315,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = THROWING_STARS
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.throwing_star import ThrowingStarView
++from dungeon.render.assets.throwing_stars import ThrowingStarsView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "throwing_star": ThrowingStarView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "throwing_stars": ThrowingStarsView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/throwing_star.py b/src/dungeon/render/assets/throwing_star.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/throwing_star.py
+@@ -0,0 +1,24 @@
++"""Throwing star projectile: spinning four-pointed silver star."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++STAR_PALETTE: dict[str, RGBA] = {
++    "s": (220, 220, 235, 255),
++    "d": (120, 120, 130, 255),
++}
++
++STAR_ART: Grid = (
++    "..s..",
++    "sdds.",
++    ".s.s.",
++    ".sdds",
++    "..s..",
++)
++
++
++class ThrowingStarView(ProjectileView):
++    SPRITES = {"throwing_star": SpriteSpec((STAR_ART,), STAR_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 210, 220)
+diff --git a/src/dungeon/render/assets/throwing_stars.py b/src/dungeon/render/assets/throwing_stars.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/throwing_stars.py
+@@ -0,0 +1,25 @@
++"""Throwing stars weapon: a stack of ninja stars held in hand."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++THROWING_STARS_PALETTE: dict[str, RGBA] = {
++    "s": (200, 200, 210, 255),
++    "d": (80, 80, 90, 255),
++    "l": (230, 230, 240, 255),
++}
++
++THROWING_STARS_ART: Grid = (
++    "..lllll..",
++    ".lsdssdl.",
++    ".lsdssdl.",
++    "..lllll..",
++    "...ddd...",
++)
++
++
++class ThrowingStarsView(WeaponView):
++    SPRITES = {"throwing_stars": SpriteSpec((THROWING_STARS_ART,), THROWING_STARS_PALETTE, outline=True)}
++    GRIP = (3, 4)
+diff --git a/src/dungeon/sim/collision.py b/src/dungeon/sim/collision.py
+--- a/src/dungeon/sim/collision.py
++++ b/src/dungeon/sim/collision.py
+@@ -144,6 +144,7 @@
+ class SweepHit:
+     t: float  # fraction of the segment at first contact
+     target_id: int | None  # None for a wall or pillar
++    box: AABB | None = None
+ 
+ 
+ def sweep_circle(
+@@ -162,11 +163,11 @@
+     for s in statics:
+         t = segment_vs_aabb(p0, p1, s.expanded(radius))
+         if t is not None and (best is None or t < best.t):
+-            best = SweepHit(t, None)
++            best = SweepHit(t, None, s)
+     for tid, box in targets:
+         t = segment_vs_aabb(p0, p1, box.expanded(radius))
+         if t is not None and (best is None or t < best.t):
+-            best = SweepHit(t, tid)
++            best = SweepHit(t, tid, None)
+     return best
+ 
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -1,6 +1,8 @@
+ """Damage, invincibility, knockback, melee hitboxes and projectile flight."""
+ 
+ from __future__ import annotations
++
++import math
+ 
+ from dungeon.config import GameConfig
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+@@ -83,7 +85,7 @@
+     hitbox: AABB,
+     damage: int,
+     cfg: GameConfig,
+-    events: list[Event],
++    events: list[Event]
+ ) -> bool:
+     """Resolve a monster's melee hitbox against the hero. Returns True on a damaging hit.
+ 
+@@ -101,11 +103,54 @@
+     return True
+ 
+ 
++def _reflect_velocity(v: Vec2, n: Vec2) -> Vec2:
++    dot = v.dot(n)
++    return v - n * (2.0 * dot)
++
++
++def _normal_from_contact(contact: Vec2, box: AABB, radius: float) -> Vec2:
++    ex0 = box.x0 - radius
++    ex1 = box.x1 + radius
++    ey0 = box.y0 - radius
++    ey1 = box.y1 + radius
++    eps = 1e-5
++    nx = 0.0
++    ny = 0.0
++    if abs(contact.x - ex0) < eps:
++        nx = -1.0
++    elif abs(contact.x - ex1) < eps:
++        nx = 1.0
++    if abs(contact.y - ey0) < eps:
++        ny = -1.0
++    elif abs(contact.y - ey1) < eps:
++        ny = 1.0
++    if nx != 0.0 or ny != 0.0:
++        n = Vec2(nx, ny)
++        if n.length_sq() > 0:
++            return n.normalized()
++    # Fallback to dominant axis from centre
++    cx = (box.x0 + box.x1) * 0.5
++    cy = (box.y0 + box.y1) * 0.5
++    dx = contact.x - cx
++    dy = contact.y - cy
++    if abs(dx) > abs(dy):
++        return Vec2(1.0 if dx > 0 else -1.0, 0.0)
++    else:
++        return Vec2(0.0, 1.0 if dy > 0 else -1.0)
++
++
++def _clamp_to_floor(pos: Vec2, floor: AABB, radius: float) -> Vec2:
++    x = max(floor.x0 + radius, min(floor.x1 - radius, pos.x))
++    y = max(floor.y0 + radius, min(floor.y1 - radius, pos.y))
++    return Vec2(x, y)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
++    floor = state.room.floor
+     for p in state.projectiles:
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+@@ -114,6 +159,20 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.ricochets > 0 and hit.box is not None:
++                normal = _normal_from_contact(contact, hit.box, p.radius)
++                if normal.length_sq() == 0:
++                    continue
++                v_reflected = _reflect_velocity(p.vel, normal)
++                p.vel = v_reflected
++                p.ricochets -= 1
++                eps = p.radius * 2.0 + 1e-3
++                p.pos = _clamp_to_floor(contact + normal * eps, floor, p.radius)
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                continue
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,40 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base_direction = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base_direction = base_direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    n = max(1, g.projectiles_per_shot)
++    first_pid = None
++    first_muzzle = None
++    first_dir = None
++    for i in range(n):
++        offset_deg = (i - (n - 1) / 2.0) * g.fan_angle_deg
++        direction = base_direction.rotated(math.radians(offset_deg))
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        if first_pid is None:
++            first_pid = pid
++            first_muzzle = muzzle
++            first_dir = direction
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++                ricochets=g.ricochets,
++            )
+         )
+-    )
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    if first_pid is not None and first_muzzle is not None and first_dir is not None:
++        events.append(ShotFired(first_pid, first_muzzle, first_dir))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    ricochets: int = 0
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,26 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with throwing stars.
+ 
+-### Pistol
++### Throwing stars
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
++| Size | ~9 wide, 5 tall | small |
+ | Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
++| Reload time | 1.0 s, started by hand or by firing an empty magazine | fast |
+ | Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
++| Projectiles per shot | 3, fan 8° apart | |
++| Damage | 1 per star | |
++| Projectile speed | 600 | fast |
++| Range | 900 px: a star disappears after 1.5 s | |
+ | Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Ricochet | 1 | |
++| Pierce, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a stack of steel ninja stars held in the hand. Each throw sends out "throwing stars", spinning four-pointed silver
++stars.
++
++Each throw sends 3 stars in a fan, 8 degrees apart. Stars fly fast, do 1 damage and bounce off a wall once. The hero
++carries a medium number of throws and picks up more quickly.
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -86,9 +86,10 @@
+     assert any(isinstance(e, MonsterHurt) and e.monster_id == wolf.id for e in events)
+ 
+ 
+-def test_bullet_destroyed_by_wall() -> None:
++def test_star_bounces_off_wall() -> None:
+     world, state = empty_state(hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)
+-    assert state.projectiles == []
++    # throwing stars ricochet once, so projectiles should still exist after first hit
++    assert len(state.projectiles) > 0

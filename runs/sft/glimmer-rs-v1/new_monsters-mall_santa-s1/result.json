@@ -1,0 +1,146 @@
+{
+  "id": "new_monsters-mall_santa",
+  "sample_index": 1,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 1.8500000000000012,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-mall_santa",
+    "score": 0.8462,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'mall_santa' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "mall_santa",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "mall_santa"
+        ],
+        "got": "mall_santa"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 14,
+        "got": 14
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "slow",
+        "got": 45.0000000000006
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 32.0
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 45.0000000000006,
+          "retreat_near": 0.24230383591239188,
+          "moving_fraction": 0.6434027777777778,
+          "directness": 0.13551801660369475,
+          "backoff_near": 0.44166666666666665
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          22.5,
+          60
+        ],
+        "got": 31.998046875
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 32.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 41,
+    "tool_calls": 40,
+    "completion_tokens": 14117,
+    "prompt_tokens": 901405,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

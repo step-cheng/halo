@@ -1,0 +1,204 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BOWLING_CANNON = GunConfig(
++    kind="bowling_cannon",
++    projectile="bowling_ball",
++    fire_cooldown=0.5,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=200.0,
++    bullet_damage=2,
++    bullet_lifetime=3.0,
++    bullet_radius=7.0,
++    spread_deg=0.0,
++    muzzle_offset=30.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BOWLING_CANNON
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bowling_ball.py b/src/dungeon/render/assets/bowling_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bowling_ball.py
+@@ -0,0 +1,26 @@
++"""The hero's bowling ball projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOWLING_BALL_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "w": (240, 240, 240, 255),
++}
++
++BOWLING_BALL_ART: Grid = (
++    "bbbbbbb",
++    "bwbwbwb",
++    "bwbbwbb",
++    "bwbwbwb",
++    "bwbbwbb",
++    "bwbwbwb",
++    "bbbbbbb",
++)
++
++
++class BowlingBallView(ProjectileView):
++    SPRITES = {"bowling_ball": SpriteSpec((BOWLING_BALL_ART,), BOWLING_BALL_PALETTE, outline=True)}
++    PUFF_COLOR = (40, 40, 40)
+diff --git a/src/dungeon/render/assets/bowling_cannon.py b/src/dungeon/render/assets/bowling_cannon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bowling_cannon.py
+@@ -0,0 +1,27 @@
++"""The hero's bowling cannon: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOWLING_CANNON_PALETTE: dict[str, RGBA] = {
++    "b": (0, 0, 0, 255),
++    "g": (60, 60, 60, 255),
++}
++
++# Very large black cannon, longer than hero tall (≈31×7)
++BOWLING_CANNON_ART: Grid = (
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++)
++
++
++class BowlingCannonView(WeaponView):
++    SPRITES = {"bowling_cannon": SpriteSpec((BOWLING_CANNON_ART,), BOWLING_CANNON_PALETTE, outline=True)}
++    GRIP = (3, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bowling_ball import BowlingBallView
++from dungeon.render.assets.bowling_cannon import BowlingCannonView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bowling_ball": BowlingBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bowling_cannon": BowlingCannonView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -107,6 +107,77 @@
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
++        # Bowling ball: slow rolling projectile that pierces up to 6 monsters for 2 damage each
++        if p.kind == "bowling_ball" and p.team is Team.HERO:
++            start = p.origin if p.age == 0.0 else p.pos
++            end = p.pos + p.vel * dt
++            current_start = start
++            hits = 0
++            max_hits = 6
++            iterations = 0
++            # iterate hits within this step, with a safety cap
++            while iterations < 50:
++                iterations += 1
++                targets = _targets_for(p, state, cfg)
++                hit = sweep_circle(current_start, end, p.radius, statics, targets)
++                if hit is None:
++                    p.pos = end
++                    p.age += dt
++                    p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                    if p.lifetime > 0.0:
++                        survivors.append(p)
++                    break
++                t = hit.t
++                # avoid zero-length progress
++                if t <= 1e-9:
++                    dir_vec = end - current_start
++                    if dir_vec.length() > 0:
++                        current_start = current_start + dir_vec.normalized() * 1.0
++                        continue
++                    else:
++                        p.pos = end
++                        p.age += dt
++                        p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                        if p.lifetime > 0.0:
++                            survivors.append(p)
++                        break
++                contact = current_start + (end - current_start) * t
++                if hit.target_id is None:
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                    break
++                # monster hit
++                if hit.target_id in p.hit_ids:
++                    dir_vec = (end - current_start).normalized()
++                    current_start = contact + dir_vec * 1.0
++                    continue
++                p.hit_ids.append(hit.target_id)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                hits += 1
++                if t >= 0.999999:
++                    p.pos = end
++                    p.age += dt
++                    p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                    if p.lifetime > 0.0:
++                        survivors.append(p)
++                    break
++                dir_vec = (end - current_start).normalized()
++                current_start = contact + dir_vec * 1.0
++                if hits >= max_hits:
++                    p.pos = end
++                    p.age += dt
++                    p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                    if p.lifetime > 0.0:
++                        survivors.append(p)
++                    break
++            else:
++                # safety: iteration cap hit, just move to end
++                p.pos = end
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++            continue
++
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)

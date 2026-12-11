@@ -1,0 +1,252 @@
+{
+  "id": "new_monsters-mech_walker",
+  "sample_index": 0,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.799999999999998,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-mech_walker",
+    "score": 0.8571,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'mech_walker' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "mech_walker",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "mech_walker"
+        ],
+        "got": "mech_walker"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "cannon_shell"
+        ],
+        "got": [
+          "cannon_shell"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 31.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 16,
+        "got": 16
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "slow",
+        "got": 50.00000000000058
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 50.00000000000058,
+          "retreat_near": -0.9558046047203493,
+          "moving_fraction": 0.5611111111111111,
+          "directness": 0.966308994450581,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "retreats_when_hero_near",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 50.00000000000058,
+          "retreat_near": -0.9558046047203493,
+          "moving_fraction": 0.5611111111111111,
+          "directness": 0.966308994450581,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          375.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          4.5,
+          7.5
+        ],
+        "got": [
+          6.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "lethal",
+        "got": [
+          6
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.4,
+          1.4
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          12.2833,
+          13.8
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          345,
+          1000.0
+        ],
+        "got": 375.0
+      },
+      {
+        "name": "distinct_poses",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "body": [
+            [
+              "mech_walk",
+              0
+            ],
+            [
+              "mech_walk",
+              1
+            ]
+          ],
+          "windup": [
+            [
+              "mech_brace",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 3.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            -0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "cannon_shell": [
+            6.0,
+            {
+              "width": 8.0,
+              "height": 8.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 54,
+    "tool_calls": 56,
+    "completion_tokens": 23285,
+    "prompt_tokens": 1741522,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

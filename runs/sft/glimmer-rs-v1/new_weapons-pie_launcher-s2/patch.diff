@@ -1,0 +1,207 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++PIE_LAUNCHER = GunConfig(
++    kind="pie_launcher",
++    projectile="pie",
++    fire_cooldown=0.40,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=240.0,
++    bullet_damage=2,
++    bullet_lifetime=2.0,
++    bullet_radius=6.0,
++    spread_deg=0.0,
++    muzzle_offset=20.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PIE_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pie.py b/src/dungeon/render/assets/pie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pie.py
+@@ -0,0 +1,37 @@
++"""The hero's pie projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++PIE_PALETTE: dict[str, RGBA] = {
++    "p": (210, 150, 100, 255),   # pie crust
++    "c": (255, 240, 220, 255),   # whipped cream
++    "w": (255, 255, 255, 255),   # cream highlight
++}
++
++PIE_ART: Grid = (
++    ".......",
++    "...ccc.",
++    "..cppp.",
++    ".cppppp",
++    ".cppppp",
++    "..cppp.",
++    "...c...",
++)
++
++
++class PieView(ProjectileView):
++    SPRITES = {"pie": SpriteSpec((PIE_ART,), PIE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 200)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        # Draw the pie with a slight rotation based on velocity for visual flair
++        canvas.blit_centered(self.frames[next(iter(self.SPRITES))][0].normal, p.pos)
+diff --git a/src/dungeon/render/assets/pie_launcher.py b/src/dungeon/render/assets/pie_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pie_launcher.py
+@@ -0,0 +1,45 @@
++"""The pie launcher the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PIE_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "w": (139, 115, 85, 255),   # wood
++    "d": (90, 70, 50, 255),     # dark wood
++    "s": (180, 180, 190, 255),  # spring metal
++    "l": (200, 180, 150, 255),  # light wood
++}
++
++PIE_LAUNCHER_ART: Grid = (
++    "......................",
++    "...........sssss......",
++    ".........ss.....ss....",
++    "........s.......s.....",
++    ".......s.........s....",
++    "......s...........s...",
++    ".....s.............s..",
++    "....s...............s.",
++    "....s...............s.",
++    "....s...wwwwwwwww...s.",
++    "....s...wdddddddw...s.",
++    "....s...wdddddddw...s.",
++    "....s...wdddddddw...s.",
++    "....s...wdddddddw...s.",
++    "....s...wdddddddw...s.",
++    "....s...wwwwwwwww...s.",
++    "....s...............s.",
++    "....s...............s.",
++    ".....s.............s..",
++    "......s...........s...",
++    ".......s.........s....",
++    "........s.......s.....",
++    ".........ss.....ss....",
++    "...........sssss......",
++)
++
++
++class PieLauncherView(WeaponView):
++    SPRITES = {"pie_launcher": SpriteSpec((PIE_LAUNCHER_ART,), PIE_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (11, 12)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.pie import PieView
++from dungeon.render.assets.pie_launcher import PieLauncherView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "pie": PieView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pie_launcher": PieLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -111,14 +111,23 @@
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
++        if hit is not None:
+             contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++            if hit.target_id is None:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                # pie splatter on wall
++                if p.kind == "pie" and p.team is Team.HERO:
++                    _pie_splash(state, cfg, events, contact, None)
++                continue
++            # hit a target
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id.get(hit.target_id)
++                if monster:
++                    damage_monster(monster, p.damage, p.vel, cfg, events)
++                # pie splatter
++                if p.kind == "pie":
++                    _pie_splash(state, cfg, events, contact, hit.target_id)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -129,6 +138,22 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++def _pie_splash(state: GameState, cfg: GameConfig, events: list[Event], contact: Vec2, primary_id: int | None) -> None:
++    """Deal 1 splash damage to monsters near a pie impact."""
++    splash_radius = 36.0
++    splash_damage = 1
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if primary_id is not None and m.id == primary_id:
++            continue  # primary target already took its 2 damage
++        if m.pos.distance_to(contact) <= splash_radius:
++            direction = (m.pos - contact)
++            if direction.length_sq() == 0:
++                direction = Vec2(1, 0)
++            damage_monster(m, splash_damage, direction, cfg, events)
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:

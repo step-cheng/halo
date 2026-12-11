@@ -1,0 +1,248 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -269,7 +269,31 @@
+             ),
+         )
+     ),
+-    attack=TrollAttackConfig(),
++        attack=TrollAttackConfig(),
++)
++
++
++COW = MonsterConfig(
++    kind="dairy_cow",
++    hp=20,
++    speed=30.0,
++    body=BoxDef(40, 20, 0, -10),
++    hurt=BoxDef(44, 48, 0, -24),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "amble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.5, 2.0)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(),
++    intent_duration=(0.8, 2.5),
+ )
+ 
+ 
+@@ -313,8 +337,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, COW)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("dairy_cow", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/cow.py b/src/dungeon/render/assets/cow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/cow.py
+@@ -0,0 +1,93 @@
++"""Dairy cow render view: black and white with pink udder, very large, harmless."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++COW_PALETTE: dict[str, RGBA] = {
++    "b": (0, 0, 0, 255),
++    "w": (255, 255, 255, 255),
++    "p": (255, 182, 193, 255),
++}
++
++COW_GRID = (
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...',
++    '....bwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwb...',
++    '....bwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwb...',
++    '....bbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwb...',
++    '....bwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbb...',
++    '....bwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwb...',
++    '....bwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwb...',
++    '....bwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwb...',
++    '....bwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwb...',
++    '....bwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwb...',
++    '....bwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwb...',
++    '....bwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwb...',
++    '....bbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwb...',
++    '....bwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbb...',
++    '....bwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwb...',
++    '....bwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwb...',
++    '....bwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwb...',
++    '....bwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwb...',
++    '....bwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwb...',
++    '....bwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwb...',
++    '....bwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwb...',
++    '....bbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwb...',
++    '....bwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbb...',
++    '....bwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwb...',
++    '....bwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwb...',
++    '....bwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwb...',
++    '....bwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwb...',
++    '....bwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwwwwbwwwwwb...',
++    '....bwwbwwwwwwwwbwwwwwpppppppppppwbwwwwwwwwbwwwwwwb...',
++    '....bwbwwwwwwwwbwwwwwwpppppppppppbwwwwwwwwbwwwwwwwb...',
++    '....bbwwwwwwwwbwwwwwwwpppppppppppwwwwwwwwbwwwwwwwwb...',
++    '....bwwwwwwwwbwwwwwwwwpppppppppppwwwwwwwbwwwwwwwwbb...',
++    '....bwwwwwwwbwwwwwwwwbpppppppppppwwwwwwbwwwwwwwwbwb...',
++    '....bwwwwwwbwwwwwwwwbwpppppppppppwwwwwbwwwwwwwwbwwb...',
++    '....bwwwwwbwwwwwwwwbwwpppppppppppwwwwbwwwwwwwwbwwwb...',
++    '....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...',
++    '..............bbbbbb..............bbbbbb..............',
++    '..............bbbbbb..............bbbbbb..............',
++    '..............bbbbbb..............bbbbbb..............',
++    '..............bbbbbb..............bbbbbb..............',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................',
++    '......................................................'
++)
++
++class CowView(MonsterView):
++    SPRITES = {
++        "dairy_cow_idle": SpriteSpec((COW_GRID,), COW_PALETTE, outline=True),
++    }
++    ANCHOR = (27, 48)
++    POOF_COLOR = (220, 220, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        return "dairy_cow_idle", 0
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        return
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        return
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.cow import CowView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "dairy_cow": CowView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/cow.py b/src/dungeon/sim/ai/cow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/cow.py
+@@ -0,0 +1,60 @@
++"""Dairy cow brain: wanders slowly, never attacks."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster
++
++
++class CowBrain:
++    """Stateless cow logic: amble slowly, no attacks."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        # Cow never attacks; ensure it stays in MOVE phase
++        if monster.attack_phase is not AttackPhase.MOVE:
++            monster.attack_phase = AttackPhase.MOVE
++            monster.vel = ZERO
++
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Face movement direction when moving
++        if monster.vel.length_sq() > 1e-4:
++            monster.facing = monster.vel.normalized()
++        else:
++            # idle orientation, keep last facing
++            pass
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # Cows are harmless; no melee hitbox
++        return
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.cow import CowBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "dairy_cow": CowBrain(),
+     }
+ )
+ 

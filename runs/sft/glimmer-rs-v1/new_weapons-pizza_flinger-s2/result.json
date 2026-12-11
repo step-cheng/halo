@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-pizza_flinger",
+  "sample_index": 2,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.6999999999999984,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-pizza_flinger",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_collision::test_bullet_destroyed_by_wall"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 58,
+    "tool_calls": 57,
+    "completion_tokens": 15094,
+    "prompt_tokens": 1306403,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

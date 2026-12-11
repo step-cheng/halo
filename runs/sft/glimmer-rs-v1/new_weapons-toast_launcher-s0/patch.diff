@@ -1,0 +1,219 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    burst_count: int = 1
++    burst_interval: float = 0.0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++TOAST_LAUNCHER = GunConfig(
++    kind="toast_launcher",
++    projectile="toast",
++    fire_cooldown=0.40,
++    magazine=3,
++    reload_time=1.0,
++    bullet_speed=300.0,
++    bullet_damage=1,
++    bullet_lifetime=0.8,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=14.0,
++    burst_count=2,
++    burst_interval=0.15,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TOAST_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.toast import ToastView
++from dungeon.render.assets.toast_launcher import ToastLauncherView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "toast": ToastView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "toast_launcher": ToastLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/toast.py b/src/dungeon/render/assets/toast.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/toast.py
+@@ -0,0 +1,29 @@
++"""The toast projectile: a slice popping from the toaster."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if False:
++    from dungeon.render.canvas import Canvas
++
++TOAST_PALETTE: dict[str, RGBA] = {
++    "b": (210, 180, 140, 255),
++    "g": (180, 130, 80, 255),
++    "w": (240, 220, 190, 255),
++}
++
++TOAST_ART: Grid = (
++    "..b..",
++    ".bwwb",
++    "bgggb",
++    ".bwwb",
++    "..b..",
++)
++
++
++class ToastView(ProjectileView):
++    SPRITES = {"toast": SpriteSpec((TOAST_ART,), TOAST_PALETTE, outline=True)}
++    PUFF_COLOR = (210, 180, 140)
+diff --git a/src/dungeon/render/assets/toast_launcher.py b/src/dungeon/render/assets/toast_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/toast_launcher.py
+@@ -0,0 +1,30 @@
++"""The toast launcher the hero holds: chrome two-slot toaster."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TOAST_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "c": (180, 190, 200, 255),
++    "s": (140, 150, 160, 255),
++    "g": (200, 210, 220, 255),
++    "d": (100, 110, 120, 255),
++}
++
++TOAST_LAUNCHER_ART: Grid = (
++    "....cccccc....",
++    "...ccsssscc...",
++    "..csggggggsc..",
++    ".csdddddddds..",
++    ".cdddddddddc..",
++    ".cdddddddddc..",
++    "..csggggggsc..",
++    "...ccsssscc...",
++    "....cccccc....",
++)
++
++
++class ToastLauncherView(WeaponView):
++    SPRITES = {"toast_launcher": SpriteSpec((TOAST_LAUNCHER_ART,), TOAST_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (6, 4)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -34,6 +34,7 @@
+     gun = hero.gun
+     eps = cfg.sim.time_eps
+     gun.cooldown = tick(gun.cooldown, dt, eps)
++    gun.burst_timer = tick(gun.burst_timer, dt, eps)
+     if gun.reloading:
+         gun.reload_timer = tick(gun.reload_timer, dt, eps)
+         if not gun.reloading:
+@@ -43,12 +44,36 @@
+     if inp.reload_pressed and gun.ammo < cfg.gun.magazine and not gun.reloading:
+         _start_reload(hero, cfg, events)
+ 
++    # handle ongoing burst
++    if gun.burst_remaining > 0:
++        if inp.fire and not hero.roll.active and not gun.reloading:
++            if gun.burst_timer <= 0.0:
++                _shoot(state, cfg, events, emit_event=False)
++                gun.burst_remaining -= 1
++                if gun.burst_remaining > 0:
++                    gun.burst_timer = cfg.gun.burst_interval
++                else:
++                    gun.burst_timer = 0.0
++        # if fire released, keep burst pending but don't advance
++        return
++
+     if not inp.fire or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
+         return
+     if gun.ammo <= 0:
+         _start_reload(hero, cfg, events)
+         return
+-    _fire(state, cfg, events)
++
++    # start a new burst
++    g = cfg.gun
++    gun.ammo -= 1
++    gun.cooldown = g.fire_cooldown
++    _shoot(state, cfg, events, emit_event=True)
++    if g.burst_count > 1:
++        gun.burst_remaining = g.burst_count - 1
++        gun.burst_timer = g.burst_interval
++    else:
++        gun.burst_remaining = 0
++        gun.burst_timer = 0.0
+ 
+ 
+ def _start_reload(hero: Hero, cfg: GameConfig, events: list[Event]) -> None:
+@@ -56,7 +81,7 @@
+     events.append(ReloadStarted())
+ 
+ 
+-def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
++def _shoot(state: GameState, cfg: GameConfig, events: list[Event], emit_event: bool = True) -> None:
+     hero = state.hero
+     g = cfg.gun
+     direction = aim_direction(hero, cfg)
+@@ -80,6 +105,5 @@
+             source_kind="hero",
+         )
+     )
+-    hero.gun.ammo -= 1
+-    hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    if emit_event:
++        events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -54,6 +54,8 @@
+     ammo: int
+     cooldown: float = 0.0  # time until the next shot is allowed
+     reload_timer: float = 0.0  # time left in the current reload; 0 = not reloading
++    burst_remaining: int = 0
++    burst_timer: float = 0.0
+ 
+     @property
+     def reloading(self) -> bool:

@@ -1,0 +1,189 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -121,14 +121,14 @@
+ 
+ 
+ PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
++    kind="paparazzi_camera",
++    projectile="flash",
+     fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=600.0,
++    bullet_damage=2,
++    bullet_lifetime=0.2,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+diff --git a/src/dungeon/render/assets/camera.py b/src/dungeon/render/assets/camera.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/camera.py
+@@ -0,0 +1,26 @@
++"""The paparazzi camera the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++CAMERA_PALETTE: dict[str, RGBA] = {
++    "g": (120, 128, 146, 255),
++    "d": (70, 74, 88, 255),
++    "l": (180, 188, 204, 255),
++}
++
++CAMERA_ART: Grid = (  # pointing right, small camera
++    "lllllllllllll.",
++    "ggggggggggggdd",
++    "gggggggggggg..",
++    "gggd.d........",
++    "ggd...........",
++    "gd............",
++)
++
++
++class CameraView(WeaponView):
++    SPRITES = {"paparazzi_camera": SpriteSpec((CAMERA_ART,), CAMERA_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/flash.py b/src/dungeon/render/assets/flash.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/flash.py
+@@ -0,0 +1,33 @@
++"""The hero's flash: pixel art, fast short-range burst. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++FLASH_PALETTE: dict[str, RGBA] = {
++    "y": (255, 255, 240, 255),
++    "w": (255, 255, 255, 255),
++}
++FLASH: Grid = (
++    "..y..",
++    ".ywwy",
++    "ywwwy",
++    ".ywwy",
++    "..y..",
++)
++
++
++class FlashView(ProjectileView):
++    SPRITES = {"flash": SpriteSpec((FLASH,), FLASH_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 240, 180)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Draw the flash centred on the projectile; no trail."""
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.camera import CameraView
++from dungeon.render.assets.flash import FlashView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "flash": FlashView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "paparazzi_camera": CameraView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -109,24 +109,54 @@
+     for p in state.projectiles:
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+-        targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++        # flash projectiles can hit up to 8 monsters before disappearing
++        max_pierce = 8 if p.kind == "flash" else 1
++        hits_done = 0
++        current_start = start
++        hit_wall = False
++        projectile_removed = False
++        # iterative sweep to allow piercing
++        for _ in range(32):
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(current_start, end, p.radius, statics, targets)
++            if hit is None:
++                p.pos = end
++                break
++            contact = current_start + (end - current_start) * hit.t
++            if hit.target_id is None:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                hit_wall = True
++                p.pos = contact
++                break
++            # monster / hero hit
++            if hit.target_id in p.hit_ids:
++                # already hit this target, skip ahead
++                dir_vec = end - current_start
++                if dir_vec.length_sq() < 1e-12:
++                    p.pos = contact
++                    break
++                current_start = contact + dir_vec.normalized() * 1e-3
++                continue
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
++            hits_done += 1
++            if hits_done >= max_pierce:
++                p.pos = contact
++                projectile_removed = True
++                break
++            dir_vec = end - current_start
++            if dir_vec.length_sq() < 1e-12:
++                p.pos = contact
++                break
++            # advance just past the contact point
++            current_start = contact + dir_vec.normalized() * 1e-3
+         p.age += dt
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+-        if p.lifetime > 0.0:
++        if not hit_wall and not projectile_removed and p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
+ 

@@ -1,0 +1,244 @@
+{
+  "id": "new_monsters-lantern_ghost",
+  "sample_index": 2,
+  "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
+  "reward": 2.3000000000000003,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-lantern_ghost",
+    "score": 0.6667,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'lantern_ghost' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "lantern_ghost",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "lantern_ghost"
+        ],
+        "got": "lantern_ghost"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "ghost_fire"
+        ],
+        "got": [
+          "ghost_fire"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "slow",
+        "got": 48.00000000000068
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "wanders",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "speed": 48.00000000000068,
+          "retreat_near": 0.00716999546109933,
+          "moving_fraction": 0.7774305555555555,
+          "directness": 0.20959162967874564,
+          "backoff_near": 0.25416666666666665
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          180.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3.0
+        ]
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": false,
+        "expected": 30,
+        "got": [
+          30.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": false,
+        "expected": [
+          3.75,
+          6.75
+        ],
+        "got": [
+          9.0
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.4,
+          0.4
+        ]
+      },
+      {
+        "name": "moves_while_winding_up",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 47.99999999999928,
+          "WINDUP": 47.999999999999574
+        }
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "distinct_poses",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "body": [
+            [
+              "lantern_ghost",
+              0
+            ]
+          ],
+          "windup": [
+            [
+              "lantern_ghost",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 13.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            -3.81,
+            3.81,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            false,
+            false,
+            false,
+            false
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "ghost_fire": [
+            9.0,
+            {
+              "width": 10.0,
+              "height": 11.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 47,
+    "tool_calls": 49,
+    "completion_tokens": 17133,
+    "prompt_tokens": 1366833,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

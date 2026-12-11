@@ -1,0 +1,21 @@
+/fs/nexus-scratch/scheng03/halo-competition/rollouts/glimmer/glimmer-rs-v2/trajectories.jsonl
+model meta-models/Muse-Glimmer-30B  episodes 148  tasks 37
+  overall       n= 148 gen_err=  0 success=0.061 mean_score=0.81 score>=0.9=60
+  new_monsters  n=  68 gen_err=  0 success=0.000 mean_score=0.838 score>=0.9=18
+  new_weapons   n=  80 gen_err=  0 success=0.113 mean_score=0.786 score>=0.9=42
+  success@4 (any sample): 6/37
+  tasks solved at least once: ['new_weapons-cluster_bomb_launcher', 'new_weapons-crystal_staff', 'new_weapons-frost_wand', 'new_weapons-pepper_grinder', 'new_weapons-thorn_wand', 'new_weapons-wind_fan']
+  grade status: {'failed': 139, 'passed': 9}
+  score histogram (floor to 0.1): {'0.0': 11, '0.6': 4, '0.7': 16, '0.8': 57, '0.9': 51, '1.0': 9}
+  turns/episode              median 54  mean 56.7  p10 41  p90 73  max 100
+  tool_calls/episode         median 54  mean 56.3  p10 41  p90 74  max 106
+  completion_tokens/episode  median 21006  mean 22636.2  p10 14313  p90 34050  max 51561
+  prompt_tokens/episode      median 1556242  mean 1746544.2  p10 972019  p90 2732583  max 5054361
+  reasoning_chars/episode    median 40918  mean 45206.3  p10 26625  p90 76556  max 118049
+  reasoning_turns/episode    median 54  mean 56.5  p10 41  p90 73  max 100
+  reasoning chars/turn       median 109  mean 796.7  p10 16  p90 2351  max 25777  (share of turns with reasoning 1.00)
+  tool mix (all episodes): {'read_file': 3548, 'run_bash_command': 2132, 'run_code': 1217, 'write_file': 998, 'list_files': 347}
+  solved   n=9 medians {'turns': 62, 'tool_calls': 61, 'completion_tokens': 26233}
+  unsolved n=139 medians {'turns': 54, 'tool_calls': 53, 'completion_tokens': 20730}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 258,488,544  completion 3,350,163  cached 0

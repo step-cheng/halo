@@ -1,0 +1,370 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class BloatedZombieAttackConfig:
++    max_range: float = 360.0
++    windup: float = 1.5
++    aim_lock: float = 0.4
++    glob_speed: float = 60.0
++    glob_damage: float = 3
++    glob_lifetime: float = 5.0
++    glob_radius: float = 10.0
++    cooldown: tuple[float, float] = (10.0, 14.0)
++    initial_cooldown: tuple[float, float] = (2.0, 5.0)
++    vomit_offset: tuple[float, float] = (0.0, -18.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BloatedZombieAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++BLOATED_ZOMBIE = MonsterConfig(
++    kind="bloated_zombie",
++    hp=12,
++    speed=45,
++    body=BoxDef(40, 32, 0, -16),
++    hurt=BoxDef(44, 44, 0, -22),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "approach",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.DRIFT_TOWARD, 60),
++                    IntentOption(IntentKind.STOP, 25, duration=(0.5, 1.5)),
++                    IntentOption(IntentKind.WANDER, 15),
++                ),
++            ),
++        )
++    ),
++    attack=BloatedZombieAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BLOATED_ZOMBIE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bloated_zombie", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bile_glob.py b/src/dungeon/render/assets/bile_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bile_glob.py
+@@ -0,0 +1,42 @@
++"""Bile glob projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, SpriteSpec
++
++BILE_PALETTE: dict[str, RGBA] = {
++    "y": (220, 220, 80, 255),
++    "g": (180, 220, 100, 255),
++}
++
++BILE_GRID = (
++    "......................",
++    "...........y..........",
++    ".......yggyggygg......",
++    ".....gyggyggyggygg....",
++    "....gyggyggyggyggyg...",
++    "...gyggyggyggyggyggy..",
++    "...yggyggyggyggyggyg..",
++    "..yggyggyggyggyggyggy.",
++    "..ggyggyggyggyggyggyg.",
++    "..gyggyggyggyggyggygg.",
++    "..yggyggyggyggyggyggy.",
++    ".yggyggyggyggyggyggygg",
++    "..gyggyggyggyggyggygg.",
++    "..yggyggyggyggyggyggy.",
++    "..ggyggyggyggyggyggyg.",
++    "..gyggyggyggyggyggygg.",
++    "...ggyggyggyggyggygg..",
++    "...gyggyggyggyggyggy..",
++    "....ggyggyggyggyggy...",
++    ".....yggyggyggyggy....",
++    ".......yggyggygg......",
++    "...........g..........",
++)
++
++class BileGlobView(ProjectileView):
++    SPRITES = {
++        "bile_glob": SpriteSpec((BILE_GRID,), BILE_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (210, 220, 120)
+diff --git a/src/dungeon/render/assets/bloated_zombie.py b/src/dungeon/render/assets/bloated_zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bloated_zombie.py
+@@ -0,0 +1,79 @@
++"""Bloated zombie view: front-facing swollen zombie with vomit pose."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "p": (130, 100, 150, 255),
++    "g": (100, 140, 110, 255),
++    "d": (80, 110, 90, 255),
++    "s": (220, 220, 220, 255),
++    "h": (180, 120, 120, 255),
++    "a": (110, 90, 90, 255),
++}
++
++BODY_GRID = (
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "....................d...................",
++    "...............ddddddddddd..............",
++    ".............ddddddddddddddd............",
++    "...........ddddddddddddddddddd..........",
++    "..........pgppppppgppppppgppppp.........",
++    ".........pgppppppgppppppgppppppg........",
++    "........pgppppppgppppppgppppppgpp.......",
++    ".......dgppppppgppppppgppppppgpppd......",
++    ".......dppppppgppppppgppppppgppppd......",
++    "......ddpppppgppppppgppppppgpppppdd.....",
++    "......ddppppgppppppgppppppgppppppdd.....",
++    ".....dddpppgppppppgppppppgppppppgddd....",
++    ".....dddaaappppppgppppppgpppppaaaddd....",
++    ".....dddaaapppppgppppppgppppppaaaddd....",
++    "....ddddgppppppgppppppgppppppgpppdddd...",
++    "....ddddppppppgppppppgppppppgppppdddd...",
++    "....ddddpppppgppppppgppppppgpppppdddd...",
++    "....ddddppppgppppppgppppppgppppppdddd...",
++    "....ddddpppgssssssssssssssssspppgdddd...",
++    ".....dddppgpsssssssssssssssssppgpddd....",
++    ".....dddpgppppppgppppppgppppppgppddd....",
++    ".....dddgppppppgppppppgppppppgpppddd....",
++    "......ddppppppgppppppgppppppgppppdd.....",
++    "......ddpppppgppppppgppppppgpppppdd.....",
++    "......ddppppgppppppgppppppgppppppdd.....",
++    ".......dpppgppppppgppppppgppppppgd......",
++    "........ppgppppppgppppppgppppppgp.......",
++    ".........gppppppgppppppgppppppgp........",
++    "..........pppppgppppppgppppppgp.........",
++    "...........ddddddddddddddddddd..........",
++    "............ddddddddddddddddd...........",
++    "...............ddddddddddd..............",
++    "..................ddddd.................",
++    "........................................",
++)
++
++class BloatedZombieView(MonsterView):
++    SPRITES = {
++        "bloated_zombie_walk": SpriteSpec((BODY_GRID, BODY_GRID), ZOMBIE_PALETTE, outline=True),
++        "bloated_zombie_vomit": SpriteSpec((BODY_GRID,), ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (20, 32)
++    POOF_COLOR = (150, 120, 130)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "bloated_zombie_vomit", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "bloated_zombie_walk", int(ctx.anim_time * 6 + m.id) % 2
++        return "bloated_zombie_walk", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bile_glob import BileGlobView
++from dungeon.render.assets.bloated_zombie import BloatedZombieView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "bloated_zombie": BloatedZombieView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bile_glob": BileGlobView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/bloated_zombie.py b/src/dungeon/sim/ai/bloated_zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bloated_zombie.py
+@@ -0,0 +1,119 @@
++"""Bloated zombie brain: drift toward hero, then long wind-up vomit bile glob."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import BloatedZombieAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def bloated_zombie_attack_config(mcfg: MonsterConfig) -> BloatedZombieAttackConfig:
++    if not isinstance(mcfg.attack, BloatedZombieAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a BloatedZombieAttackConfig")
++    return mcfg.attack
++
++
++def vomit_position(monster: Monster, attack: BloatedZombieAttackConfig) -> Vec2:
++    ox, oy = attack.vomit_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class BloatedZombieBrain:
++    """Stateless bloated zombie logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = bloated_zombie_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = bloated_zombie_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        vomit = vomit_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - vomit)
++        if aim.length_sq() > 0:
++            aim = aim.normalized()
++        else:
++            aim = monster.facing
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            dist = vomit.distance_to(target)
++            if monster.attack_cooldown <= 0.0 and dist <= a.max_range and segment_clear(vomit, target, state.room.statics):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            # face hero while moving
++            if aim.length_sq() > 0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._vomit(state, monster, a, vomit, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++    def _vomit(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: BloatedZombieAttackConfig,
++        vomit: Vec2,
++        events: list[Event],
++    ) -> None:
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="bile_glob",
++                team=Team.MONSTER,
++                pos=vomit,
++                vel=monster.facing * a.glob_speed,
++                radius=a.glob_radius,
++                damage=a.glob_damage,
++                lifetime=a.glob_lifetime,
++                origin=vomit,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bloated_zombie import BloatedZombieBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bloated_zombie": BloatedZombieBrain(),
+     }
+ )
+ 

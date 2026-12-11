@@ -1,0 +1,210 @@
+{
+  "id": "new_monsters-fairy_archer",
+  "sample_index": 1,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.1000000000000005,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-fairy_archer",
+    "score": 0.7778,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'fairy_archer' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "fairy_archer",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "fairy_archer"
+        ],
+        "got": "fairy_archer"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "thorn_arrow"
+        ],
+        "got": [
+          "thorn_arrow"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 4,
+        "got": [
+          4,
+          4,
+          4,
+          4
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 15.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "tiny",
+        "got": 1
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "fast",
+        "got": 250.00000000000028
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 250.00000000000028,
+          "retreat_near": 0.2618367248154801,
+          "moving_fraction": 0.9666666666666667,
+          "directness": 0.04468439156763497,
+          "backoff_near": 0.6333333333333333
+        }
+      },
+      {
+        "name": "stands_still",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 250.00000000000028,
+          "retreat_near": 0.2618367248154801,
+          "moving_fraction": 0.9666666666666667,
+          "directness": 0.04468439156763497,
+          "backoff_near": 0.6333333333333333
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "aimed",
+        "got": {
+          "kind": "aimed",
+          "gaps": []
+        }
+      },
+      {
+        "name": "cooldown",
+        "ok": false,
+        "expected": 1,
+        "got": [
+          0.8,
+          0.8
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 3.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "thorn_arrow": [
+            2.5,
+            {
+              "width": 9.0,
+              "height": 9.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 39,
+    "tool_calls": 42,
+    "completion_tokens": 16041,
+    "prompt_tokens": 914556,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

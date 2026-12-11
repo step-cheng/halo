@@ -1,0 +1,129 @@
+{
+  "id": "new_monsters-chicken",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.8499999999999943,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-chicken",
+    "score": 0.9091,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'chicken' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "chicken",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "chicken"
+        ],
+        "got": "chicken"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "never attacks",
+        "ok": true,
+        "expected": null,
+        "got": {
+          "trigger": null,
+          "damage": null
+        }
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 10.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "tiny",
+        "got": 1
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "medium",
+        "got": 135.0000000000005
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 135.0000000000005,
+          "retreat_near": 0.4740028567750401,
+          "moving_fraction": 0.9362847222222223,
+          "directness": 0.03740283103870721,
+          "backoff_near": 0.7902777777777777
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 7.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 78,
+    "tool_calls": 77,
+    "completion_tokens": 18085,
+    "prompt_tokens": 2609681,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

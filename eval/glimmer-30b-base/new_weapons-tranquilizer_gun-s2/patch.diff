@@ -1,0 +1,187 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++TRANQUILIZER_GUN = GunConfig(
++    kind="tranquilizer_gun",
++    projectile="tranq_dart",
++    fire_cooldown=0.30,
++    magazine=2,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.8,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=20.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TRANQUILIZER_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tranquilizer_gun import TranquilizerGunView
++from dungeon.render.assets.tranq_dart import TranqDartView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "tranq_dart": TranqDartView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tranquilizer_gun": TranquilizerGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tranq_dart.py b/src/dungeon/render/assets/tranq_dart.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tranq_dart.py
+@@ -0,0 +1,26 @@
++"""The tranquilizer dart: small dart with yellow feathered tail. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++DART_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 60, 255),   # yellow feather
++    "f": (255, 240, 120, 255),  # lighter feather
++    "b": (120, 120, 130, 255),  # dark shaft
++    "t": (200, 200, 210, 255),  # tip
++}
++
++DART_ART: Grid = (
++    ".....",
++    ".yy..",
++    ".yby.",
++    ".yy..",
++    ".....",
++)
++
++
++class TranqDartView(ProjectileView):
++    SPRITES = {"tranq_dart": SpriteSpec((DART_ART,), DART_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 240, 140)
+diff --git a/src/dungeon/render/assets/tranquilizer_gun.py b/src/dungeon/render/assets/tranquilizer_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tranquilizer_gun.py
+@@ -0,0 +1,30 @@
++"""The tranquilizer gun the hero holds: long dark green air rifle with scope. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TRG_PALETTE: dict[str, RGBA] = {
++    "g": (30, 80, 40, 255),   # dark green body
++    "d": (20, 60, 30, 255),   # darker green
++    "l": (60, 120, 70, 255),  # lighter green
++    "s": (90, 90, 90, 255),   # scope metal
++    "b": (50, 50, 50, 255),   # black details
++}
++
++TRG_ART: Grid = (  # pointing right
++    "........................",
++    "..ggggggggggggggggggggg.",
++    ".ggg..ssss..gggggggggg..",
++    ".ggg..ssss..gggggggggg..",
++    ".gggggggggggggggggggggg.",
++    ".gggggggggggggggggggggg.",
++    "..gggggggggggggggggggg..",
++    "........................",
++)
++
++
++class TranquilizerGunView(WeaponView):
++    SPRITES = {"tranquilizer_gun": SpriteSpec((TRG_ART,), TRG_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,20 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                if p.kind == "tranq_dart":
++                    # tranq dart: damage without knockback, apply damage-over-time
++                    if monster.hp > 0:
++                        dmg = float(p.damage)
++                        monster.hp = max(0.0, monster.hp - dmg)
++                        events.append(MonsterHurt(monster.id, monster.kind, int(dmg), monster.hp, monster.pos, Vec2(0.0, 0.0)))
++                        if monster.hp == 0:
++                            events.append(MonsterDied(monster.id, monster.kind, monster.pos))
++                        # start / refresh DOT
++                        monster.dot_timer = 5.0
++                        monster.dot_dps = 0.5
++                else:
++                    damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_timer: float = 0.0  # damage-over-time remaining
++    dot_dps: float = 0.0  # damage per second while dot_timer > 0
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -75,6 +75,20 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++
++        # damage-over-time processing
++        for m in state.monsters:
++            if m.dot_timer > 0.0:
++                m.dot_timer = tick(m.dot_timer, dt, cfg.sim.time_eps)
++                if m.dot_dps > 0.0 and m.hp > 0:
++                    dmg = m.dot_dps * dt
++                    if dmg > 0:
++                        old_hp = m.hp
++                        m.hp = max(0.0, m.hp - dmg)
++                        # optional: could emit events for each tick, but keep quiet
++                if m.dot_timer <= 0.0:
++                    m.dot_dps = 0.0
++
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

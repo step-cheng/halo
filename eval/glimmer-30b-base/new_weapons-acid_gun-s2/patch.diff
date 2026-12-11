@@ -1,0 +1,141 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++ACID_GUN = GunConfig(
++    kind="acid_gun",
++    projectile="acid_blob",
++    fire_cooldown=0.50,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=240.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.0,
++    bullet_radius=5.0,
++    spread_deg=0.0,
++    muzzle_offset=14.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = ACID_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/acid_blob.py b/src/dungeon/render/assets/acid_blob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/acid_blob.py
+@@ -0,0 +1,26 @@
++"""The acid gun's projectile: a green dripping glob."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ACID_BLOB_PALETTE: dict[str, RGBA] = {
++    "g": (120, 255, 120, 255),
++    "d": (80, 220, 80, 255),
++}
++
++ACID_BLOB: Grid = (
++    "...ggg...",
++    "..ggdgg..",
++    ".ggdddg..",
++    ".ggdggdgg",
++    ".ggdddg..",
++    "..ggdgg..",
++    "...ggg...",
++)
++
++
++class AcidBlobView(ProjectileView):
++    SPRITES = {"acid_blob": SpriteSpec((ACID_BLOB,), ACID_BLOB_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 255, 120)
+diff --git a/src/dungeon/render/assets/acid_gun.py b/src/dungeon/render/assets/acid_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/acid_gun.py
+@@ -0,0 +1,33 @@
++"""The acid gun the hero holds: glass tanked sprayer with bubbling lime-green acid."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ACID_GUN_PALETTE: dict[str, RGBA] = {
++    "g": (80, 180, 90, 255),   # glass green tint
++    "d": (50, 120, 60, 255),   # dark glass
++    "l": (180, 240, 180, 255), # light glass
++    "a": (120, 255, 120, 255), # lime acid
++    "b": (80, 220, 80, 255),   # bubble
++    "m": (100, 100, 100, 255), # metal
++}
++
++# Simple 17 wide, 9 tall sprayer
++ACID_GUN_ART: Grid = (
++    ".......mmmmmmmmm..",
++    "....mmmggggggggm..",
++    "...mmgggaaaaaaggm.",
++    "...mgggaaabbaaggm.",
++    "...mgggaaabbaaggm.",
++    "...mgggaaaaaaaaggm",
++    "...mggggggggggggm.",
++    "...mmmmmmmmmmmmmm.",
++    "..................",
++)
++
++
++class AcidGunView(WeaponView):
++    SPRITES = {"acid_gun": SpriteSpec((ACID_GUN_ART,), ACID_GUN_PALETTE, outline=True)}
++    GRIP = (8, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -11,6 +11,8 @@
+ from typing import TypeVar
+ 
+ from dungeon.render.assets import props
++from dungeon.render.assets.acid_blob import AcidBlobView
++from dungeon.render.assets.acid_gun import AcidGunView
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "acid_blob": AcidBlobView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "acid_gun": AcidGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    acid_burn_remaining: float = 0.0  # seconds left of acid burn DOT
++    acid_burn_acc: float = 0.0  # accumulator for 0.5s ticks
+ 
+ 
+ @dataclass(slots=True)

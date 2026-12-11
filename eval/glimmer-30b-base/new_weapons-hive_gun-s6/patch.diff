@@ -1,0 +1,177 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -131,6 +131,20 @@
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
+     spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++HIVE_GUN = GunConfig(
++    kind="hive_gun",
++    projectile="bee",
++    fire_cooldown=0.20,
++    magazine=50,
++    reload_time=2.0,
++    bullet_speed=299.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.5,
++    bullet_radius=3.0,
++    spread_deg=12.0,
+     muzzle_offset=13.5,
+ )
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HIVE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bee.py b/src/dungeon/render/assets/bee.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bee.py
+@@ -0,0 +1,30 @@
++"""Bee projectile fired by the hive gun."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BEE_PALETTE: dict[str, RGBA] = {
++    "y": (255, 222, 64, 255),
++    "b": (0, 0, 0, 255),
++}
++
++BEE_ART: Grid = (
++    "..y..",
++    ".yby.",
++    "byyyb",
++    ".yby.",
++    "..y..",
++)
++
++
++class BeeView(ProjectileView):
++    SPRITES = {"bee": SpriteSpec((BEE_ART,), BEE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
+diff --git a/src/dungeon/render/assets/hive_gun.py b/src/dungeon/render/assets/hive_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hive_gun.py
+@@ -0,0 +1,26 @@
++"""Hive gun the hero holds: yellow and brown striped with honeycomb chamber."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HIVE_GUN_PALETTE: dict[str, RGBA] = {
++    "y": (255, 222, 64, 255),
++    "b": (139, 90, 43, 255),
++    "h": (230, 180, 80, 255),
++}
++
++HIVE_GUN_ART: Grid = (
++    "yyyyyyyyyyyyy.",
++    "ybbbbbbbbbbbbb",
++    "ybybybybybybyb",
++    "ybbbbbbbbbbbbb",
++    "yyyyyyyyyyyyy.",
++    "..............",
++)
++
++
++class HiveGunView(WeaponView):
++    SPRITES = {"hive_gun": SpriteSpec((HIVE_GUN_ART,), HIVE_GUN_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,8 +13,10 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bee import BeeView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hive_gun import HiveGunView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bee": BeeView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "hive_gun": HiveGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,11 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                if p.kind == "bee":
++                    monster.dot_timer = 3.0
++                    monster.dot_dps = 0.25
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_timer: float = 0.0  # damage over time remaining
++    dot_dps: float = 0.0  # damage per second while dot_timer > 0
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -74,6 +74,17 @@
+ 
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
++
++        # apply damage over time from bee stings (no events to keep shot stats clean)
++        for m in state.monsters:
++            if m.dot_timer > 0.0:
++                m.dot_timer = tick(m.dot_timer, dt, cfg.sim.time_eps)
++                if m.dot_timer > 0.0 and m.dot_dps > 0.0:
++                    dmg = m.dot_dps * dt
++                    m.hp = max(0.0, m.hp - dmg)
++                else:
++                    m.dot_dps = 0.0
++
+         update_projectiles(state, cfg, dt, events)
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 

@@ -1,0 +1,177 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -129,6 +129,20 @@
+     bullet_speed=900.0,
+     bullet_damage=1,
+     bullet_lifetime=1.0,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++TESLA_GUN = GunConfig(
++    kind="tesla_gun",
++    projectile="tesla_arc",
++    fire_cooldown=0.25,
++    magazine=5,
++    reload_time=1.5,
++    bullet_speed=1600.0,
++    bullet_damage=1,
++    bullet_lifetime=0.15,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TESLA_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tesla_arc import TeslaArcView
++from dungeon.render.assets.tesla_gun import TeslaGunView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "tesla_arc": TeslaArcView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tesla_gun": TeslaGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tesla_arc.py b/src/dungeon/render/assets/tesla_arc.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_arc.py
+@@ -0,0 +1,38 @@
++"""Tesla arc projectile: short purple spark."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TESLA_ARC_PALETTE: dict[str, RGBA] = {
++    "p": (170, 80, 220, 255),
++    "w": (255, 255, 240, 255),
++}
++
++TESLA_ARC_ART: Grid = (
++    "..p..",
++    ".ppp.",
++    "pwpwp",
++    ".ppp.",
++    "..p..",
++)
++
++
++class TeslaArcView(ProjectileView):
++    SPRITES = {"tesla_arc": SpriteSpec((TESLA_ARC_ART,), TESLA_ARC_PALETTE, outline=False)}
++    PUFF_COLOR = (170, 120, 240)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        # short purple trail
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 170 - k * 30
++            canvas.set_at(p.pos - d * (k + 1), (shade, 80, 220))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/tesla_gun.py b/src/dungeon/render/assets/tesla_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_gun.py
+@@ -0,0 +1,33 @@
++"""The tesla gun the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TESLA_GUN_PALETTE: dict[str, RGBA] = {
++    "b": (184, 148, 96, 255),
++    "d": (120, 100, 70, 255),
++    "p": (170, 80, 220, 255),
++    "l": (210, 180, 130, 255),
++}
++
++TESLA_GUN_ART: Grid = (
++    ".......p.....",
++    "......ppp....",
++    "......p.p....",
++    "......p.p....",
++    ".......p.....",
++    "....bbbbbbb..",
++    "....bbbbbbb..",
++    "bbb.bbbbb.b..",
++    "bbb.bbbbb.b..",
++    "bbbbbbbbbbb..",
++    "bbbbbb.......",
++    "bbbbbb.......",
++)
++
++
++class TeslaGunView(WeaponView):
++    SPRITES = {"tesla_gun": SpriteSpec((TESLA_GUN_ART,), TESLA_GUN_PALETTE, outline=True)}
++    GRIP = (2, 7)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -65,6 +65,11 @@
+     pivot = gun_pivot(hero, cfg)
+     muzzle = pivot + direction * g.muzzle_offset
+     pid = state.new_id()
++    hits_remaining = 1
++    bounces_remaining = 0
++    if g.projectile == "tesla_arc":
++        hits_remaining = 2
++        bounces_remaining = 2
+     state.projectiles.append(
+         Projectile(
+             id=pid,
+@@ -78,6 +83,8 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            hits_remaining=hits_remaining,
++            bounces_remaining=bounces_remaining,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,8 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    hits_remaining: int = 1
++    bounces_remaining: int = 0
+ 
+ 
+ @dataclass(frozen=True, slots=True)

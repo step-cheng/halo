@@ -1,0 +1,191 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++HARPOON_GUN = GunConfig(
++    kind="harpoon_gun",
++    projectile="harpoon",
++    fire_cooldown=0.40,
++    magazine=1,
++    reload_time=3.0,
++    bullet_speed=375.0,
++    bullet_damage=3,
++    bullet_lifetime=0.64,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=30.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HARPOON_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/harpoon.py b/src/dungeon/render/assets/harpoon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/harpoon.py
+@@ -0,0 +1,43 @@
++"""The hero's harpoon: pixel art, barbed steel spear. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++HARPOON_PALETTE: dict[str, RGBA] = {
++    "s": (180, 180, 190, 255),  # steel
++    "b": (120, 120, 130, 255),  # barb dark
++}
++
++# Pointing right
++HARPOON_ART: Grid = (
++    ".......s...",
++    "......s.s..",
++    ".....s...s.",
++    "....s.....s",
++    "...s.......",
++    "....s.....s",
++    ".....s...s.",
++    "......s.s..",
++    ".......s...",
++)
++
++
++class HarpoonView(ProjectileView):
++    SPRITES = {"harpoon": SpriteSpec((HARPOON_ART,), HARPOON_PALETTE, outline=False)}
++    PUFF_COLOR = (200, 200, 210)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Rotated to flight direction; drawn with its centre on the harpoon shaft."""
++        d = p.vel.normalized()
++        sprite = self.frames["harpoon"][0].normal
++        # rotate around centre
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/harpoon_gun.py b/src/dungeon/render/assets/harpoon_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/harpoon_gun.py
+@@ -0,0 +1,29 @@
++"""The harpoon gun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HARPOON_GUN_PALETTE: dict[str, RGBA] = {
++    "b": (100, 130, 160, 255),  # blue-grey barrel
++    "d": (70, 90, 120, 255),   # darker
++    "l": (150, 180, 210, 255), # lighter
++    "r": (210, 200, 170, 255), # rope
++}
++
++# 7 rows, 26 columns. Very large (>25) long barrel with coiled rope.
++HARPOON_GUN_ART: Grid = (
++    "..........................",
++    "....bbbbbbbbbbbbbbbbbb....",
++    "...bbbbbbbbbbbbbbbbbbbb...",
++    "..rrbbbbbbbbbbbbbbbbbbbb..",
++    "...bbbbbbbbbbbbbbbbbbbb...",
++    "....bbbbbbbbbbbbbbbbbb....",
++    "......rrrrrrrrrrrr........",
++)
++
++
++class HarpoonGunView(WeaponView):
++    SPRITES = {"harpoon_gun": SpriteSpec((HARPOON_GUN_ART,), HARPOON_GUN_PALETTE, outline=True)}
++    GRIP = (4, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.harpoon import HarpoonView
++from dungeon.render.assets.harpoon_gun import HarpoonGunView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "harpoon": HarpoonView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "harpoon_gun": HarpoonGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -107,6 +107,45 @@
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
++        # Harpoon pierces up to 3 monsters and does not knock back.
++        if p.team is Team.HERO and p.kind == "harpoon":
++            max_pierce = 3
++            cur_pos = p.pos
++            end_pos = p.pos + p.vel * dt
++            dir_vec = p.vel.normalized()
++            hit_wall = False
++            for _ in range(max_pierce):
++                targets = [
++                    (m.id, monster_hurtbox(m, cfg))
++                    for m in state.monsters
++                    if m.hp > 0 and m.id not in p.hit_ids
++                ]
++                hit = sweep_circle(cur_pos, end_pos, p.radius, statics, targets)
++                if hit is None:
++                    p.pos = end_pos
++                    break
++                if hit.target_id is None:
++                    contact = cur_pos + (end_pos - cur_pos) * hit.t
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                    hit_wall = True
++                    break
++                # Monster hit
++                target_id = hit.target_id
++                p.hit_ids.append(target_id)
++                monster = monsters_by_id.get(target_id)
++                if monster:
++                    damage_monster(monster, p.damage, Vec2(0.0, 0.0), cfg, events)
++                contact = cur_pos + (end_pos - cur_pos) * hit.t
++                # Nudge a little past the contact to avoid re-hitting the same monster
++                cur_pos = contact + dir_vec * 0.1
++                # Continue to look for further hits along the remaining segment
++            if not hit_wall:
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++            continue
++
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)

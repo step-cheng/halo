@@ -1,0 +1,132 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BOLA_LAUNCHER = GunConfig(
++    kind="bola_launcher",
++    projectile="bola",
++    fire_cooldown=0.40,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=375.0,
++    bullet_damage=1,
++    bullet_lifetime=0.64,
++    bullet_radius=4.0,
++    spread_deg=3.0,
++    muzzle_offset=16.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BOLA_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bola.py b/src/dungeon/render/assets/bola.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bola.py
+@@ -0,0 +1,23 @@
++"""The hero's bola: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOLA_PALETTE: dict[str, RGBA] = {
++    "s": (130, 130, 125, 255),  # stone
++    "r": (160, 120, 90, 255),   # rope
++}
++
++BOLA_ART: Grid = (
++    "..s.s..",
++    ".r...r.",
++    "s.r.r.s",
++    ".r...r.",
++    "..s.s..",
++)
++
++class BolaView(ProjectileView):
++    SPRITES = {"bola": SpriteSpec((BOLA_ART,), BOLA_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 150, 120)
+diff --git a/src/dungeon/render/assets/bola_launcher.py b/src/dungeon/render/assets/bola_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bola_launcher.py
+@@ -0,0 +1,25 @@
++"""The bola launcher the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOLA_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "l": (140, 110, 80, 255),   # leather
++    "m": (110, 115, 130, 255),  # metal
++    "d": (70, 74, 88, 255),     # dark metal
++}
++
++BOLA_LAUNCHER_ART: Grid = (
++    "..................",
++    "mmmmmmmmmmmmmmmmm.",
++    "mmmmmmmmmmmmmmmmm.",
++    "mmlllll.lllllmmmm.",
++    "mmllllllllllllmmm.",
++    "mm..llll..mm......",
++)
++
++class BolaLauncherView(WeaponView):
++    SPRITES = {"bola_launcher": SpriteSpec((BOLA_LAUNCHER_ART,), BOLA_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bola import BolaView
++from dungeon.render.assets.bola_launcher import BolaLauncherView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bola": BolaView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bola_launcher": BolaLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,9 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                # Bolas do not push monsters back.
++                direction = Vec2(0.0, 0.0) if p.kind == "bola" else p.vel
++                damage_monster(monsters_by_id[hit.target_id], p.damage, direction, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)

@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-pulse_rifle",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.3999999999999995,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-pulse_rifle",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_render_sprite::test_bullet_png_matches_grid_pixels"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 49,
+    "tool_calls": 48,
+    "completion_tokens": 25431,
+    "prompt_tokens": 1344904,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

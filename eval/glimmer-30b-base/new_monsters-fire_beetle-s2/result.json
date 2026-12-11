@@ -1,0 +1,208 @@
+{
+  "id": "new_monsters-fire_beetle",
+  "sample_index": 2,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.1500000000000004,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-fire_beetle",
+    "score": 0.8333,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'fire_beetle' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "fire_beetle",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "fire_beetle"
+        ],
+        "got": "fire_beetle"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "flame_spit"
+        ],
+        "got": [
+          "flame_spit"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 11.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "medium",
+        "got": 135.00000000000065
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 135.00000000000065,
+          "retreat_near": 0.18258131772328098,
+          "moving_fraction": 0.8159722222222222,
+          "directness": 0.1423884425872961,
+          "backoff_near": 0.4444444444444444
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          150.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 0.5,
+        "got": [
+          0.5
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": false,
+        "expected": [
+          3.75,
+          6.75
+        ],
+        "got": [
+          8.0
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          45,
+          90
+        ],
+        "got": 62.98828125
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.35,
+          0.35
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 3.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            11.22,
+            -11.22,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "flame_spit": [
+            8.0,
+            {
+              "width": 5.0,
+              "height": 3.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 47,
+    "tool_calls": 46,
+    "completion_tokens": 17836,
+    "prompt_tokens": 1260044,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

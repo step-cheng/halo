@@ -1,0 +1,346 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++GOO_LAUNCHER = GunConfig(
++    kind="goo_launcher",
++    projectile="goo_ball",
++    fire_cooldown=0.30,
++    magazine=3,
++    reload_time=2.0,
++    bullet_speed=220.0,
++    bullet_damage=1,
++    bullet_lifetime=3.0,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=16.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GOO_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/goo_ball.py b/src/dungeon/render/assets/goo_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/goo_ball.py
+@@ -0,0 +1,25 @@
++"""The hero's goo ball: pixel art and puff color. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GOO_BALL_PALETTE: dict[str, RGBA] = {
++    "p": (180, 80, 220, 255),
++    "d": (140, 50, 180, 255),
++    "w": (220, 150, 255, 255),
++}
++
++GOO_BALL: Grid = (
++    ".pwp.",
++    "pwppw",
++    "ppwww",
++    "pwppw",
++    ".pwp.",
++)
++
++
++class GooBallView(ProjectileView):
++    SPRITES = {"goo_ball": SpriteSpec((GOO_BALL,), GOO_BALL_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 100, 230)
+diff --git a/src/dungeon/render/assets/goo_launcher.py b/src/dungeon/render/assets/goo_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/goo_launcher.py
+@@ -0,0 +1,33 @@
++"""The goo launcher the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GOO_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "p": (160, 80, 200, 255),
++    "d": (100, 50, 130, 255),
++    "l": (200, 130, 240, 255),
++    "t": (140, 60, 180, 255),
++}
++
++GOO_LAUNCHER_ART: Grid = (  # pointing right
++    ".....ttttt....",
++    "....ttttttt...",
++    "....tppppp.t..",
++    "....tppdpppt..",
++    "....tppppp.t..",
++    "....tppdpppt..",
++    "....tppppp.t..",
++    "....ttttttt...",
++    "....dddddd....",
++    "....dddddd....",
++    "....dddddd....",
++    "....dddddd....",
++)
++
++
++class GooLauncherView(WeaponView):
++    SPRITES = {"goo_launcher": SpriteSpec((GOO_LAUNCHER_ART,), GOO_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (2, 5)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.goo_ball import GooBallView
++from dungeon.render.assets.goo_launcher import GooLauncherView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "goo_ball": GooBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "goo_launcher": GooLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -3,8 +3,7 @@
+ from __future__ import annotations
+ 
+ from dungeon.config import GameConfig
+-from dungeon.geometry import AABB, Vec2, aabb_overlap
+-from dungeon.sim.collision import sweep_circle
++from dungeon.geometry import AABB, Vec2, aabb_overlap, segment_vs_aabb
+ from dungeon.sim.events import (
+     Event,
+     HeroHurt,
+@@ -110,25 +109,100 @@
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
++
++        # Find earliest wall hit
++        wall_t = None
++        wall_box = None
++        for s in statics:
++            t = segment_vs_aabb(start, end, s.expanded(p.radius))
++            if t is not None and (wall_t is None or t < wall_t):
++                wall_t = t
++                wall_box = s
++
++        # Find earliest target hit
++        target_t = None
++        target_id = None
++        for tid, box in targets:
++            t = segment_vs_aabb(start, end, box.expanded(p.radius))
++            if t is not None and (target_t is None or t < target_t):
++                target_t = t
++                target_id = tid
++
++        # Resolve in order of time
++        if wall_t is not None and (target_t is None or wall_t <= target_t):
++            contact = start + (end - start) * wall_t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
+-            p.hit_ids.append(hit.target_id)
++            if p.ricochets_remaining > 0:
++                # Reflect velocity off the wall
++                normal = _wall_normal(contact, wall_box)
++                p.vel = _reflect(p.vel, normal)
++                p.ricochets_remaining -= 1
++                # Move projectile to just inside the wall to avoid re-hitting
++                p.pos = contact + normal * 0.1
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                continue
++            else:
++                # No ricochets left, projectile is destroyed
++                continue
++
++        if target_id is not None:
++            # Target hit first
++            p.hit_ids.append(target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                direction = p.vel if p.knockback_enabled else Vec2(0.0, 0.0)
++                damage_monster(monsters_by_id[target_id], p.damage, direction, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
++            # Projectile is consumed on hit
+             continue
++
++        # No hit, move normally
+         p.pos = end
+         p.age += dt
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++def _wall_normal(contact: Vec2, box: AABB) -> Vec2:
++    """Approximate outward normal for a contact point on an axis-aligned box."""
++    eps = 1e-6
++    # Check proximity to each side
++    if abs(contact.x - box.x0) < eps or abs(contact.x - box.x1) < eps:
++        # Horizontal wall: normal points horizontally
++        # Determine direction by checking which side we hit from
++        # We just reflect x component
++        return Vec2(1.0 if contact.x < box.center.x else -1.0, 0.0) if False else Vec2(1.0, 0.0)
++    # Better heuristic: compare distances to sides
++    left = abs(contact.x - box.x0)
++    right = abs(contact.x - box.x1)
++    top = abs(contact.y - box.y0)
++    bottom = abs(contact.y - box.y1)
++    # Choose smallest distance
++    min_dist = min(left, right, top, bottom)
++    if min_dist == left:
++        return Vec2(-1.0, 0.0)
++    if min_dist == right:
++        return Vec2(1.0, 0.0)
++    if min_dist == top:
++        return Vec2(0.0, -1.0)
++    return Vec2(0.0, 1.0)
++
++
++def _reflect(v: Vec2, n: Vec2) -> Vec2:
++    """Reflect vector v off a surface with normal n (n should be unit)."""
++    # Ensure normal is unit
++    n_len = n.length()
++    if n_len < 1e-12:
++        return v
++    n_u = Vec2(n.x / n_len, n.y / n_len)
++    dot = v.dot(n_u)
++    return Vec2(v.x - 2 * dot * n_u.x, v.y - 2 * dot * n_u.y)
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -5,7 +5,7 @@
+ import math
+ 
+ from dungeon.config import GameConfig
+-from dungeon.geometry import Vec2
++from dungeon.geometry import Vec2, circle_vs_aabb
+ from dungeon.input import InputState
+ from dungeon.sim.events import Event, ReloadFinished, ReloadStarted, ShotFired
+ from dungeon.sim.state import GameState, Hero, Projectile, Team
+@@ -64,22 +64,36 @@
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+     muzzle = pivot + direction * g.muzzle_offset
++
++    # Prevent spawning inside walls/pillars
++    radius = g.bullet_radius
++    for s in state.room.statics:
++        if circle_vs_aabb(pivot, radius, s) or circle_vs_aabb(muzzle, radius, s):
++            # Cannot fire into a wall; skip this shot
++            return
++
+     pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
+-        )
++    proj = Projectile(
++        id=pid,
++        kind=g.projectile,
++        team=Team.HERO,
++        pos=muzzle,
++        vel=direction * g.bullet_speed,
++        radius=radius,
++        damage=g.bullet_damage,
++        lifetime=g.bullet_lifetime,
++        origin=pivot,
++        source_id=hero.id,
++        source_kind="hero",
+     )
++    # Projectile-specific behaviour
++    if g.projectile == "goo_ball":
++        proj.ricochets_remaining = 2
++        proj.knockback_enabled = False
++    else:
++        proj.ricochets_remaining = 0
++        proj.knockback_enabled = True
++    state.projectiles.append(proj)
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+     events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,8 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    ricochets_remaining: int = 0
++    knockback_enabled: bool = True
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -2,7 +2,7 @@
+ 
+ import pytest
+ 
+-from dungeon.config import BoxDef
++from dungeon.config import BoxDef, PISTOL
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.input import InputState
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies, sweep_circle
+@@ -87,7 +87,8 @@
+ 
+ 
+ def test_bullet_destroyed_by_wall() -> None:
+-    world, state = empty_state(hero_pos=Vec2(240, 280))
++    cfg_pistol = replace(CFG, gun=PISTOL)
++    world, state = empty_state(cfg_pistol, hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)

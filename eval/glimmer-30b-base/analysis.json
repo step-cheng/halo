@@ -1,0 +1,145 @@
+{
+ "model": "meta-models/Muse-Glimmer-30B",
+ "episodes": 800,
+ "by_area": {
+  "overall": {
+   "n": 800,
+   "generation_errors": 0,
+   "success": 0.07,
+   "mean_score": 0.8262,
+   "score_ge_0.9": 329
+  },
+  "new_monsters": {
+   "n": 400,
+   "generation_errors": 0,
+   "success": 0.0025,
+   "mean_score": 0.8288,
+   "score_ge_0.9": 103
+  },
+  "new_weapons": {
+   "n": 400,
+   "generation_errors": 0,
+   "success": 0.1375,
+   "mean_score": 0.8235,
+   "score_ge_0.9": 226
+  }
+ },
+ "success_at_k": {
+  "k": 8,
+  "solved_tasks": 25,
+  "tasks": 100,
+  "ids": [
+   "new_monsters-king_slime",
+   "new_weapons-blowgun",
+   "new_weapons-bola_launcher",
+   "new_weapons-flamethrower",
+   "new_weapons-gauss_rifle",
+   "new_weapons-grenade_launcher",
+   "new_weapons-harpoon_gun",
+   "new_weapons-ice_staff",
+   "new_weapons-magic_deck",
+   "new_weapons-pea_shooter",
+   "new_weapons-pulse_rifle",
+   "new_weapons-pump_shotgun",
+   "new_weapons-railgun",
+   "new_weapons-ricochet_rifle",
+   "new_weapons-shadow_staff",
+   "new_weapons-slingshot",
+   "new_weapons-smg",
+   "new_weapons-sniper_rifle",
+   "new_weapons-sonic_blaster",
+   "new_weapons-spark_wand",
+   "new_weapons-spear_thrower",
+   "new_weapons-spitball_straw",
+   "new_weapons-tesla_gun",
+   "new_weapons-throwing_knives",
+   "new_weapons-tranquilizer_gun"
+  ]
+ },
+ "grade_status": {
+  "failed": 744,
+  "passed": 56
+ },
+ "score_histogram": {
+  "0.0": 50,
+  "0.5": 3,
+  "0.6": 27,
+  "0.7": 62,
+  "0.8": 329,
+  "0.9": 273,
+  "1.0": 56
+ },
+ "turns": {
+  "median": 51,
+  "mean": 53.3,
+  "p10": 40,
+  "p90": 69,
+  "max": 100
+ },
+ "tool_calls": {
+  "median": 52,
+  "mean": 53.1,
+  "p10": 39,
+  "p90": 69,
+  "max": 100
+ },
+ "completion_tokens": {
+  "median": 19595,
+  "mean": 21240.1,
+  "p10": 14286,
+  "p90": 30711,
+  "max": 71265
+ },
+ "prompt_tokens": {
+  "median": 1407484,
+  "mean": 1577392.4,
+  "p10": 872840,
+  "p90": 2471561,
+  "max": 5205797
+ },
+ "reasoning_chars": {
+  "median": 37540,
+  "mean": 41657.9,
+  "p10": 26347,
+  "p90": 61998,
+  "max": 129078
+ },
+ "reasoning_turns": {
+  "median": 51,
+  "mean": 53.1,
+  "p10": 39,
+  "p90": 69,
+  "max": 100
+ },
+ "reasoning_chars_per_turn": {
+  "median": 107,
+  "mean": 781.6,
+  "p10": 16,
+  "p90": 2292,
+  "max": 28428
+ },
+ "tool_mix": {
+  "read_file": 18581,
+  "run_bash_command": 9490,
+  "run_code": 7002,
+  "write_file": 5121,
+  "list_files": 1852
+ },
+ "solved": {
+  "turns": 57,
+  "tool_calls": 56,
+  "completion_tokens": 22362
+ },
+ "unsolved": {
+  "turns": 51,
+  "tool_calls": 51,
+  "completion_tokens": 19398
+ },
+ "length_capped": 0,
+ "empty_turns": 0,
+ "tokens": {
+  "prompt": 1261913933,
+  "completion": 16992117,
+  "cached": 0
+ }
+}

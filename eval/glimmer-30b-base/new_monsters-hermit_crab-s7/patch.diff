@@ -1,0 +1,214 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,43 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++# Hermit crab: harmless, slow wandering, medium health from shell
++HERMIT_CRAB_ATTACK = WolfAttackConfig(
++    trigger_range=0.0,
++    windup=0.35,
++    facing_lock=0.15,
++    lunge_time=0.10,
++    lunge_distance=0.0,
++    recover=0.5,
++    cooldown=1.2,
++    damage=0,
++    bite=BoxDef(0, 0),
++    bite_reach=0.0,
++    mouth_offset=(0.0, 0.0),
++)
++
++HERMIT_CRAB = MonsterConfig(
++    kind="hermit_crab",
++    hp=6,
++    speed=45.0,
++    body=BoxDef(14, 8, 0, -4),
++    hurt=BoxDef(16, 12, 0, -6),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=HERMIT_CRAB_ATTACK,
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +350,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, HERMIT_CRAB)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("hermit_crab", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hermit_crab.py b/src/dungeon/render/assets/hermit_crab.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hermit_crab.py
+@@ -0,0 +1,43 @@
++"""Hermit crab: small orange crab in a pale pink shell with brown stripes."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++HERMIT_CRAB_PALETTE: dict[str, RGBA] = {
++    "o": (255, 165, 0, 255),   # orange crab body
++    "c": (255, 140, 0, 255),   # darker orange claw
++    "p": (255, 210, 210, 255), # pale pink shell
++    "b": (130, 90, 60, 255),   # brown stripes
++    "e": (60, 60, 60, 255),    # eyes stalks
++    "s": (220, 180, 160, 255), # shell highlight
++}
++
++# 16 wide x 12 tall sprite, anchor at bottom centre.
++HERMIT_CRAB_GRID: Grid = (
++    "................",
++    "......eeee......",
++    ".....eooeoe.....",
++    "....eooocooe....",
++    "...eooocoooe....",
++    "...pbbbbbbbp....",
++    "..pbbpsspbbp....",
++    "..pbbpsspbbp....",
++    "...pbbbbbbbp....",
++    "...pooooooop....",
++    "....poooooop....",
++    ".....poooop.....",
++)
++
++class HermitCrabView(MonsterView):
++    SPRITES = {
++        "hermit_crab": SpriteSpec((HERMIT_CRAB_GRID,), HERMIT_CRAB_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 10)
++    POOF_COLOR = (255, 180, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Hermit crabs have no attack animation; a single static sprite suffices.
++        return "hermit_crab", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hermit_crab import HermitCrabView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "hermit_crab": HermitCrabView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/hermit_crab.py b/src/dungeon/sim/ai/hermit_crab.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/hermit_crab.py
+@@ -0,0 +1,61 @@
++"""Hermit crab brain: harmless wanderer that never attacks."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import Vec2, ZERO
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster
++
++
++class HermitCrabBrain:
++    """Stateless hermit crab logic. Moves slowly at random, never attacks."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        # No special spawn state needed.
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        eps = cfg.sim.time_eps
++        # Keep the monster in MOVE phase forever; it never attacks.
++        if monster.attack_phase is not AttackPhase.MOVE:
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_timer = 0.0
++            monster.attack = None
++
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        # Update wandering intent based on distance (behaviour table is constant).
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++
++        # Desired direction from intent.
++        to_hero = offset.normalized() if offset.length_sq() > 0.0 else ZERO
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Face movement direction for sprite flipping, but keep a unit facing.
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # Hermit crabs have no melee hitbox.
++        return
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.hermit_crab import HermitCrabBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "hermit_crab": HermitCrabBrain(),
+     }
+ )
+ 

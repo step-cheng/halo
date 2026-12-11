@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-hive_gun",
+  "sample_index": 3,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 4.199999999999993,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-hive_gun",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_gun::test_magazine_empties_after_six_and_auto_reloads"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 85,
+    "tool_calls": 84,
+    "completion_tokens": 47644,
+    "prompt_tokens": 3858660,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

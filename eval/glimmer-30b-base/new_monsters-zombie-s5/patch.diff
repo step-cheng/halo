@@ -1,0 +1,385 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,42 @@
+ )
+ 
+ 
++ZOMBIE = MonsterConfig(
++    kind="zombie",
++    hp=6,
++    speed=45,
++    body=BoxDef(20, 12, 0, -8),
++    hurt=BoxDef(22, 26, 0, -11.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "shamble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=20),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=45.0,
++        windup=1.2,
++        facing_lock=0.2,
++        lunge_time=0.1,
++        lunge_distance=0.0,
++        recover=0.5,
++        cooldown=6.0,
++        damage=1,
++        bite=BoxDef(18, 14),
++        bite_reach=12.0,
++        mouth_offset=(0.0, -10.0),
++    ),
++)
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ZOMBIE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("zombie", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.zombie import ZombieView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "zombie": ZombieView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/zombie.py b/src/dungeon/render/assets/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/zombie.py
+@@ -0,0 +1,67 @@
++"""The zombie: pixel art, which frame to show and its claw hitbox. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "s": (120, 140, 110, 255),  # grey-green skin
++    "b": (60, 80, 150, 255),    # torn blue shirt
++    "t": (90, 70, 50, 255),     # ragged trousers
++    "w": (240, 240, 240, 255),  # sunken white eyes
++}
++
++# 22x26 grid, anchor (11,24)
++_ZOMBIE_BODY: Grid = (
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "sssssssswsssswssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssbbbbbbbbbbssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++    "ssssssttttttttttssssss",
++    "ssssssttttttttttssssss",
++    "ssssssttttttttttssssss",
++    "ssssssttttttttttssssss",
++    "ssssssttttttttttssssss",
++    "ssssssttttttttttssssss",
++    "ssssssssssssssssssssss",
++    "ssssssssssssssssssssss",
++)
++
++ZOMBIE_RUN: tuple[Grid, ...] = (_ZOMBIE_BODY, _ZOMBIE_BODY)
++ZOMBIE_WINDUP: Grid = _ZOMBIE_BODY
++ZOMBIE_ATTACK: Grid = _ZOMBIE_BODY
++
++
++class ZombieView(MonsterView):
++    SPRITES = {
++        "zombie_run": SpriteSpec(ZOMBIE_RUN, ZOMBIE_PALETTE, outline=True),
++        "zombie_windup": SpriteSpec((ZOMBIE_WINDUP,), ZOMBIE_PALETTE, outline=True),
++        "zombie_attack": SpriteSpec((ZOMBIE_ATTACK,), ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (11, 24)
++    POOF_COLOR = (120, 140, 110)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "zombie_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "zombie_attack", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "zombie_run", int(ctx.anim_time * 6 + m.id) % len(ZOMBIE_RUN)
++        return "zombie_run", 1
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.zombie import ZombieBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "zombie": ZombieBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/zombie.py b/src/dungeon/sim/ai/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/zombie.py
+@@ -0,0 +1,110 @@
++"""Zombie brain: shamble toward hero, long wind-up, claw."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE
++
++
++def zombie_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    """The zombie attack config, checked."""
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def claw_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    """The claw AABB, in front of the mouth along the locked facing."""
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class ZombieBrain:
++    """Stateless zombie logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = zombie_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time if a.lunge_time > 0 else 0.0)
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time if a.lunge_time > 0 else 0.0)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = zombie_attack_config(mcfg)
++        hitbox = claw_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/zombie_run.png b/zombie_run.png
+new file mode 100644
+--- /dev/null
++++ b/zombie_run.png
+@@ -0,0 +1,77 @@
++�PNG
++
++   
++IHDR  h   �   *
+\ No newline at end of file
++�y  MIDATx��٫
++�0�QfB��h�@3��;u�n ��G��7͟��f^�
++�*�|�R:�G�Y�hhhhZ�hx�9��`�#���GBh�h
+\ No newline at end of file
++	A�A�h��@�@�@�@�H�H�@�@�@�@#� � ��H�@�@�@�@#��@׫�r��
+\ No newline at end of file
++	�۾�@
+\ No newline at end of file
++X��۾ڀھ�[�
++؀�~�[�
++ؑБоڀ�O��۾�@
+\ No newline at end of file
++X��[�
++؀ھ�O�����G4444
++�� � � �4444����44444
++
++�� ��@#� � � �48�@�@�@#� � � ��H�@�@�@�@�@#� ��H�@
+\ No newline at end of file
++4
++
++
++�@�#!444
++
++
++
++��44444
++
++�� ��@#� � � �48�@�@�@#�����GB��~J7���Hh��-�l�m��-��@#�l�m��-�l�1��6*�l�m��-�l�m��-��@۷@�;ڷ}
+\ No newline at end of file
++��@#�l�m��-�l�m��-�8ڷ}
+\ No newline at end of file
++��@۷}
+\ No newline at end of file
++�
++�@#�l�m��-�l����m�m�m��-�l�m��-��@#�l����m�m�,���@۷}
+\ No newline at end of file
++��@۷}
+\ No newline at end of file
++4���m�m�,��m�m�,���@۷}
+\ No newline at end of file
++��#�}۷@#��m�m�,��m��@
+\ No newline at end of file
++4m��Hh��-�l��@�
+\ No newline at end of file
++�}۷@�
+\ No newline at end of file
++�}۷@�Hh��-�l�m��-�l��@�
+\ No newline at end of file
++�}۷@�;ڷ}
+\ No newline at end of file
++4m��-�l�m��-��@#�l����m�m�,�6*�l�m��-�l�m��
+\ No newline at end of file
++%��V��������F��GBhhGBhhhh
+\ No newline at end of file
++	A�hhhhZ����
+\ No newline at end of file
++	�۾ڀ
++X��۾�hڀ
++X��۾ڀ
++8��Fڀ
++X��۾ڀ
++X��۾�h�h6`GB��o�6`hڀ
++X��۾ڀ
++X��۾GB��o�6`h��o�6B�hڀ
++X��۾ڀ
++ؑо�[�
++X��۾ڀ
++X��۾�hڀ
++ؑо�[�
++؀�6`h��o�6`h��o�Ƒо�[�
++؀ھ�[�
++؀�6`h��o�6`v$�o�hھ�[�
++؀ھ�[�h�F�
++؀
+\ No newline at end of file
++	�۾ڀ
++X�h6`��o�h6`��o�h
+\ No newline at end of file
++	�۾ڀ
++X��۾ڀ
++X�h6`��o�h6`GB��o�F��۾ڀ
++X��۾�hڀ
++ؑо�[�
++؀�Fڀ
++X��۾ڀ
++X��۾���j?�@#� � � ��@#��H
++�@�@�@�@�@�H
++
++
++�@�@�@�#!4
++
++
++�@
+\ No newline at end of file
++4��1���.}��    IEND�B`�
+\ No newline at end of file

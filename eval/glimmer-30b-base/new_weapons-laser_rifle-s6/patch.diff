@@ -1,0 +1,167 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,18 +120,18 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
++LASER_RIFLE = GunConfig(
++    kind="laser_rifle",
++    projectile="laser_bolt",
++    fire_cooldown=0.50,
++    magazine=5,
++    reload_time=1.8,
+     bullet_speed=900.0,
+-    bullet_damage=1,
++    bullet_damage=2,
+     bullet_lifetime=1.0,
+-    bullet_radius=3.0,
++    bullet_radius=2.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=22.0,
+ )
+ 
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = LASER_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/laser_bolt.py b/src/dungeon/render/assets/laser_bolt.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/laser_bolt.py
+@@ -0,0 +1,24 @@
++"""The hero's laser bolt: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++LASER_BOLT_PALETTE: dict[str, RGBA] = {
++    "b": (80, 200, 255, 255),
++    "c": (200, 240, 255, 255),
++}
++
++LASER_BOLT: Grid = (
++    ".....",
++    "..c..",
++    ".bcb.",
++    "..c..",
++    ".....",
++)
++
++
++class LaserBoltView(ProjectileView):
++    SPRITES = {"laser_bolt": SpriteSpec((LASER_BOLT,), LASER_BOLT_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 220, 255)
+diff --git a/src/dungeon/render/assets/laser_rifle.py b/src/dungeon/render/assets/laser_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/laser_rifle.py
+@@ -0,0 +1,26 @@
++"""The laser rifle the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++LASER_RIFLE_PALETTE: dict[str, RGBA] = {
++    "w": (240, 245, 250, 255),
++    "b": (60, 160, 255, 255),
++    "d": (180, 200, 220, 255),
++}
++
++LASER_RIFLE_ART: Grid = (  # pointing right
++    "......................",
++    ".....wwwwwwwwwwwwww...",
++    "....wwwwbbwwwwwwwwww..",
++    "....wwwwbbwwwwwwwwww..",
++    "....wwwwbbwwwwwwwwww..",
++    "....wwwwwwwwwwwwww....",
++)
++
++
++class LaserRifleView(WeaponView):
++    SPRITES = {"laser_rifle": SpriteSpec((LASER_RIFLE_ART,), LASER_RIFLE_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.laser_bolt import LaserBoltView
++from dungeon.render.assets.laser_rifle import LaserRifleView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "laser_bolt": LaserBoltView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "laser_rifle": LaserRifleView,
+     }
+ )
+ 
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,24 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a laser rifle.
+ 
+-### Pistol
++### Laser rifle
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
++| Size | ~22 long, 6 tall | large |
++| Ammo | 5 | medium |
++| Reload time | 1.8 s | medium |
++| Time between shots | 0.5 s between trigger pulls | |
++| Sequential burst | 2 bolts per pull, 0.1 s apart | |
+ | Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
++| Damage | 2 per laser bolt | |
+ | Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Range | 900 px: a bolt disappears after 1 s | |
++| Knockback | none | |
++| Pierce | up to 3 monsters per bolt | |
++| Ricochet | 1 bounce off walls | |
++| Area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a futuristic white rifle with blue glowing stripes along the barrel, about as long as the hero is tall. Its `laser_bolt` is a short bright blue beam, and its hitbox is a circle of radius 2.

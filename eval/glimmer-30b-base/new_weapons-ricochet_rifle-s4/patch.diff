@@ -1,0 +1,256 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,7 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    ricochets: int = 0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +133,21 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++RICOCHET_RIFLE = GunConfig(
++    kind="ricochet_rifle",
++    projectile="ricochet_round",
++    fire_cooldown=0.30,
++    magazine=5,
++    reload_time=1.5,
++    bullet_speed=700.0,
++    bullet_damage=1,
++    bullet_lifetime=1.5,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
++    ricochets=4,
+ )
+ 
+ 
+@@ -309,7 +325,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = RICOCHET_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.ricochet_rifle import RicochetRifleView
++from dungeon.render.assets.ricochet_round import RicochetRoundView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ricochet_round": RicochetRoundView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "ricochet_rifle": RicochetRifleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/ricochet_rifle.py b/src/dungeon/render/assets/ricochet_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ricochet_rifle.py
+@@ -0,0 +1,27 @@
++"""The ricochet rifle the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++RICOCHET_RIFLE_PALETTE: dict[str, RGBA] = {
++    "b": (180, 140, 80, 255),
++    "d": (120, 90, 50, 255),
++    "l": (220, 180, 120, 255),
++    "m": (200, 200, 210, 255),
++}
++
++RICOCHET_RIFLE_ART: Grid = (
++    "................",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbmm..",
++    "bbbbbbbbbbbbmm..",
++    "bbbbbbbbbb......",
++)
++
++
++class RicochetRifleView(WeaponView):
++    SPRITES = {"ricochet_rifle": SpriteSpec((RICOCHET_RIFLE_ART,), RICOCHET_RIFLE_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/ricochet_round.py b/src/dungeon/render/assets/ricochet_round.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ricochet_round.py
+@@ -0,0 +1,24 @@
++"""Ricochet round projectile: shiny silver slug."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++RICOCHET_ROUND_PALETTE: dict[str, RGBA] = {
++    "s": (210, 210, 220, 255),
++    "h": (255, 255, 255, 255),
++}
++
++RICOCHET_ROUND_ART: Grid = (
++    "..s..",
++    ".shs.",
++    "shhhs",
++    ".shs.",
++    "..s..",
++)
++
++
++class RicochetRoundView(ProjectileView):
++    SPRITES = {"ricochet_round": SpriteSpec((RICOCHET_ROUND_ART,), RICOCHET_ROUND_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 210, 220)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -3,7 +3,7 @@
+ from __future__ import annotations
+ 
+ from dungeon.config import GameConfig
+-from dungeon.geometry import AABB, Vec2, aabb_overlap
++from dungeon.geometry import AABB, Vec2, aabb_overlap, segment_vs_aabb
+ from dungeon.sim.collision import sweep_circle
+ from dungeon.sim.events import (
+     Event,
+@@ -101,6 +101,28 @@
+     return True
+ 
+ 
++def _axis_aligned_normal(contact: Vec2, box: AABB, radius: float) -> Vec2:
++    """Return an axis-aligned normal pointing out of an expanded box at contact."""
++    ex0 = box.x0 - radius
++    ey0 = box.y0 - radius
++    ex1 = box.x1 + radius
++    ey1 = box.y1 + radius
++    # distances to each side
++    dx_left = abs(contact.x - ex0)
++    dx_right = abs(contact.x - ex1)
++    dy_top = abs(contact.y - ey0)
++    dy_bottom = abs(contact.y - ey1)
++    # pick smallest
++    min_d = min(dx_left, dx_right, dy_top, dy_bottom)
++    if min_d == dx_left:
++        return Vec2(-1.0, 0.0)
++    if min_d == dx_right:
++        return Vec2(1.0, 0.0)
++    if min_d == dy_top:
++        return Vec2(0.0, -1.0)
++    return Vec2(0.0, 1.0)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -113,6 +135,40 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
++            if p.ricochets_remaining > 0:
++                # Find the static box that was hit
++                hit_box = None
++                for s in statics:
++                    t = segment_vs_aabb(start, end, s.expanded(p.radius))
++                    if t is not None and abs(t - hit.t) < 1e-6:
++                        hit_box = s
++                        break
++                if hit_box is None:
++                    # fallback: pick box with smallest t
++                    best_t = float("inf")
++                    for s in statics:
++                        t = segment_vs_aabb(start, end, s.expanded(p.radius))
++                        if t is not None and t < best_t:
++                            best_t = t
++                            hit_box = s
++                if hit_box is not None:
++                    normal = _axis_aligned_normal(contact, hit_box, p.radius)
++                    # Reflect velocity
++                    v = p.vel
++                    dot = v.dot(normal)
++                    reflected = v - normal * (2 * dot)
++                    p.vel = reflected
++                    p.ricochets_remaining -= 1
++                    # Place projectile just outside the wall, in free space
++                    eps = 10.0
++                    p.pos = contact + normal * (p.radius + eps)
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                    p.age += dt * hit.t
++                    p.lifetime = tick(p.lifetime, dt * hit.t, cfg.sim.time_eps)
++                    if p.lifetime > 0.0:
++                        survivors.append(p)
++                    continue
++            # No ricochet left or failed to find box
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,7 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            ricochets_remaining=g.ricochets,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    ricochets_remaining: int = 0
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -2,7 +2,7 @@
+ 
+ import pytest
+ 
+-from dungeon.config import BoxDef
++from dungeon.config import BoxDef, PISTOL
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.input import InputState
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies, sweep_circle
+@@ -87,7 +87,8 @@
+ 
+ 
+ def test_bullet_destroyed_by_wall() -> None:
+-    world, state = empty_state(hero_pos=Vec2(240, 280))
++    cfg = replace(CFG, gun=PISTOL)
++    world, state = empty_state(cfg, hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)

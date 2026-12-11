@@ -1,0 +1,177 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -134,6 +134,20 @@
+     muzzle_offset=13.5,
+ )
+ 
++GAUSS_RIFLE = GunConfig(
++    kind="gauss_rifle",
++    projectile="gauss_slug",
++    fire_cooldown=1.0,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=1000.0,
++    bullet_damage=3,
++    bullet_lifetime=1.2,
++    bullet_radius=2.5,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
++)
++
+ 
+ @dataclass(frozen=True)
+ class RollConfig:
+@@ -155,7 +169,7 @@
+ @dataclass(frozen=True)
+ class HitReactionConfig:
+     flash_time: float = 0.08  # white flash on damage (renderer)
+-    knockback_speed: float = 90.0  # initial knockback impulse, px/s
++    knockback_speed: float = 270.0  # initial knockback impulse, px/s
+     knockback_time: float = 0.1  # impulse decays linearly to zero over this time
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GAUSS_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/gauss_rifle.py b/src/dungeon/render/assets/gauss_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gauss_rifle.py
+@@ -0,0 +1,27 @@
++"""The gauss rifle the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GAUSS_RIFLE_PALETTE: dict[str, RGBA] = {
++    "g": (90, 100, 110, 255),
++    "c": (184, 115, 51, 255),
++    "d": (60, 65, 75, 255),
++    "l": (200, 210, 220, 255),
++}
++
++GAUSS_RIFLE_ART: Grid = (  # pointing right
++    "lllllllllllllll....",
++    "ggggggggggggggggddd",
++    "gggggggggggggggg..c",
++    "gggd.d.ccc.........",
++    "ggd...cc...........",
++    "gd.....c...........",
++)
++
++
++class GaussRifleView(WeaponView):
++    SPRITES = {"gauss_rifle": SpriteSpec((GAUSS_RIFLE_ART,), GAUSS_RIFLE_PALETTE, outline=True)}
++    GRIP = (3, 5)
+diff --git a/src/dungeon/render/assets/gauss_slug.py b/src/dungeon/render/assets/gauss_slug.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gauss_slug.py
+@@ -0,0 +1,19 @@
++"""The hero's gauss slug: pixel art and its trail. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++GAUSS_SLUG_PALETTE: dict[str, RGBA] = {
++    "m": (45, 45, 55, 255),
++    "d": (20, 20, 30, 255),
++}
++
++GAUSS_SLUG: Grid = ("..m..", ".mdm.", "mdmdm", ".mdm.", "..m..")
++
++
++class GaussSlugView(ProjectileView):
++    SPRITES = {"gauss_slug": SpriteSpec((GAUSS_SLUG,), GAUSS_SLUG_PALETTE, outline=False)}
++    PUFF_COLOR = (80, 80, 90)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gauss_rifle import GaussRifleView
++from dungeon.render.assets.gauss_slug import GaussSlugView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "gauss_slug": GaussSlugView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "gauss_rifle": GaussRifleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,14 +55,15 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback_speed: float | None = None
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
++    speed = knockback_speed if knockback_speed is not None else cfg.hit_reaction.knockback_speed
++    monster.knockback = d * speed
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+@@ -117,8 +118,29 @@
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
++            direction = p.vel
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                # gauss slugs pierce up to 4 monsters and knock back harder
++                knockback_speed = None
++                if p.kind == "gauss_slug":
++                    knockback_speed = cfg.hit_reaction.knockback_speed * 1.5
++                damage_monster(monsters_by_id[hit.target_id], p.damage, direction, cfg, events, knockback_speed)
++                # move projectile to just beyond the hit point for piercing
++                contact = start + (end - start) * hit.t
++                p.pos = contact + direction.normalized() * (p.radius + 0.1)
++                max_pierce = 4 if p.kind == "gauss_slug" else 1
++                if len(p.hit_ids) >= max_pierce:
++                    # projectile is consumed
++                    p.age += dt
++                    p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                    # do not keep it
++                    continue
++                # keep projectile alive for further hits
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                continue
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)

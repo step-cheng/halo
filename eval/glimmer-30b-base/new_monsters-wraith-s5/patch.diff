@@ -1,0 +1,395 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class WraithAttackConfig:
++    trigger_range: float = 45.0  # centre-to-centre distance that starts the attack
++    windup: float = 1.0
++    facing_lock: float = 0.2  # facing locks for the final part of the wind-up
++    active_time: float = 0.2
++    recover: float = 0.3
++    cooldown: tuple[float, float] = (2.0, 3.0)  # uniform random
++    damage: float = 3
++    scythe_hitbox: BoxDef = BoxDef(28, 18)
++    scythe_reach: float = 22.0
++    hand_offset: tuple[float, float] = (0.0, -20.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | WraithAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++WRAITH = MonsterConfig(
++    kind="wraith",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(24, 18, 0, -9),
++    hurt=BoxDef(38, 44, 0, -22),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.3, 0.8)),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 10),
++                ),
++            ),
++        )
++    ),
++    attack=WraithAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, WRAITH)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("wraith", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.wraith import WraithView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "wraith": WraithView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/wraith.py b/src/dungeon/render/assets/wraith.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/wraith.py
+@@ -0,0 +1,111 @@
++"""The wraith: pixel art, which frame to show. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++WRAITH_PALETTE: dict[str, RGBA] = {
++    "b": (10, 10, 20, 255),      # cloak black
++    "c": (0, 255, 255, 255),     # cyan eyes
++    "g": (140, 140, 150, 255),   # skeletal hands
++    "s": (210, 210, 230, 255),   # silver scythe
++    "d": (30, 30, 40, 255),      # dark tatter
++}
++
++# A simple floating cloak with eyes
++WRAITH_DRIFT_A = (
++    "..............",
++    "......bbbb....",
++    ".....bbbbbb...",
++    "....bbbbbbbb..",
++    "...bbdccdbbbb.",
++    "...bbbbbbbbbb.",
++    "...bbbbggggbb.",
++    "...bbbbbbbbbb.",
++    "....bbbbbbbb..",
++    ".....bbbbbb...",
++    "......bbbb....",
++    "..............",
++    "..............",
++    "..............",
++)
++
++WRAITH_DRIFT_B = (
++    "..............",
++    "......bbbb....",
++    ".....bbbbbb...",
++    "....bbbbbbbb..",
++    "...bbdccdbbbb.",
++    "...bbbbbbbbbb.",
++    "...bbggggggbb.",
++    "...bbbbbbbbbb.",
++    "....bbbbbbbb..",
++    ".....bbbbbb...",
++    "......bbbb....",
++    "..............",
++    "..............",
++    "..............",
++)
++
++WRAITH_RAISE = (
++    "..............",
++    "......bbbb....",
++    ".....bbbbbb...",
++    "....bbbbbbbb..",
++    "...bbdccdbbbb.",
++    "...bbbbbbbbbb.",
++    "...bbggggggbb.",
++    "...bbssssssss.",
++    "....bssssssss.",
++    ".....bbbbbb...",
++    "......bbbb....",
++    "..............",
++    "..............",
++    "..............",
++)
++
++WRAITH_REAP = (
++    "..............",
++    "......bbbb....",
++    ".....bbbbbb...",
++    "....bbbbbbbb..",
++    "...bbdccdbbbb.",
++    "...bbbbbbbbbb.",
++    "...bbggggggbb.",
++    "...bbssssssss.",
++    "....sssssssss.",
++    ".....bbbbbb...",
++    "......bbbb....",
++    "..............",
++    "..............",
++    "..............",
++)
++
++WRAITH_DRIFT = (WRAITH_DRIFT_A, WRAITH_DRIFT_B)
++
++
++class WraithView(MonsterView):
++    SPRITES = {
++        "wraith_drift": SpriteSpec(WRAITH_DRIFT, WRAITH_PALETTE, outline=True),
++        "wraith_raise": SpriteSpec((WRAITH_RAISE,), WRAITH_PALETTE, outline=True),
++        "wraith_reap": SpriteSpec((WRAITH_REAP,), WRAITH_PALETTE, outline=True),
++    }
++    ANCHOR = (7, 7)
++    POOF_COLOR = (80, 80, 120)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "wraith_raise", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "wraith_reap", 0
++        # drift animation when moving
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "wraith_drift", int(ctx.anim_time * 6 + m.id) % len(WRAITH_DRIFT)
++        return "wraith_drift", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.wraith import WraithBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "wraith": WraithBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/wraith.py b/src/dungeon/sim/ai/wraith.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/wraith.py
+@@ -0,0 +1,115 @@
++"""Wraith brain: wander, then MOVE -> WINDUP (drifting) -> ACTIVE (reap) -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WraithAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def wraith_attack_config(mcfg: MonsterConfig) -> WraithAttackConfig:
++    if not isinstance(mcfg.attack, WraithAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WraithAttackConfig")
++    return mcfg.attack
++
++
++def scythe_hitbox(monster: Monster, attack: WraithAttackConfig) -> AABB:
++    mx, my = attack.hand_offset
++    centre = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.scythe_reach
++    return AABB.from_center(centre.x, centre.y, attack.scythe_hitbox.w, attack.scythe_hitbox.h)
++
++
++class WraithBrain:
++    """Stateless wraith logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = wraith_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else Vec2(0, 0)
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                # keep current velocity – the wraith drifts while winding up
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP / ACTIVE / RECOVER
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++
++        if phase is AttackPhase.WINDUP:
++            # keep drifting while raising the scythe
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_time
++                monster.attack = AttackInstance(state.new_id())
++                # brief pause for the reap
++                monster.vel = ZERO
++            return
++
++        if phase is AttackPhase.ACTIVE:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            return
++
++        if phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = wraith_attack_config(mcfg)
++        hitbox = scythe_hitbox(monster, a)
++        melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events)
+diff --git a/wraith_drift.png b/wraith_drift.png
+new file mode 100644
+--- /dev/null
++++ b/wraith_drift.png
+@@ -0,0 +1,36 @@
++�PNG
++
++   
++IHDR   �   p   �<V  �IDATx���!�QE��d�B�g�h��S况`@@��u�W/17�T�l۶?�u]_^���w�f���[��" ��*�]_@4
+\ No newline at end of file
++��AGJ�#w@�P��
++(�i@g?�Nc�#�����
++����
+\ No newline at end of file
++�����
+\ No newline at end of file
++t��@�}�P@T_@T�ɾ�V䈤�Ⱦ��/��/���ԑ�Iߺ}T_@T_@4
++�#�#��u�
++���
++���
++hPGG$}��P}P}�4�Տ���۷��W����~D�wl_@�P�P@MZ�H ��#���
++����/��o�#���G"}T_@�T@@{�ci?��PPP@T@@�u$�ͻ��C�#Q�>��
++(��
++(��
++h��#Bz�ُD�
++(��
++(��
++�#�S����~���/���
+\ No newline at end of file
++���z�D��<��/�
+\ No newline at end of file
++�
+\ No newline at end of file
++�����H��0�H��}T_@T_@4
++�#C�#����
++���
++���
++hPGG }��P}P}�4��
+\ No newline at end of file
++�@���
+\ No newline at end of file
++(��* ��
++(�i@
+\ No newline at end of file
++
+\ No newline at end of file
++����P@�T@@�P@Ӏ:28�[�/���
+\ No newline at end of file
++����
+\ No newline at end of file
++(���M?2
+\ No newline at end of file
++��ӷ�W@@P}Юo�w�o�
+\ No newline at end of file
++G?��m}�P@T_@����;�ݞ�j�j����Ӏ����uw@�v@�v;�v{P����n�j�j��}�������v@��������~�    IEND�B`�
+\ No newline at end of file

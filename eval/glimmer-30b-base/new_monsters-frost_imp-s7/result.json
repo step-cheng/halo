@@ -1,0 +1,190 @@
+{
+  "id": "new_monsters-frost_imp",
+  "sample_index": 7,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.1500000000000004,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-frost_imp",
+    "score": 0.8889,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'frost_imp' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "frost_imp",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "frost_imp"
+        ],
+        "got": "frost_imp"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "ice_shard"
+        ],
+        "got": [
+          "ice_shard"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "tiny",
+        "got": 2
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "fast",
+        "got": 240.00000000000014
+      },
+      {
+        "name": "retreats_when_hero_near",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.00000000000014,
+          "retreat_near": 0.468071113981958,
+          "moving_fraction": 0.7142361111111111,
+          "directness": -0.02676933498493701,
+          "backoff_near": 0.7736111111111111
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": 12,
+        "got": [
+          12.0,
+          12.0
+        ]
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          0.75,
+          3.75
+        ],
+        "got": [
+          2.0
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.35,
+          0.35
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "normal",
+        "got": [
+          1.0
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 5.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots are aimed at the hero",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 43,
+    "tool_calls": 43,
+    "completion_tokens": 18555,
+    "prompt_tokens": 1141881,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

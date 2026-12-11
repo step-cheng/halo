@@ -1,0 +1,21 @@
+eval/glimmer-30b-base/trajectories.jsonl
+model meta-models/Muse-Glimmer-30B  episodes 800  tasks 100
+  overall       n= 800 gen_err=  0 success=0.070 mean_score=0.826 score>=0.9=329
+  new_monsters  n= 400 gen_err=  0 success=0.003 mean_score=0.829 score>=0.9=103
+  new_weapons   n= 400 gen_err=  0 success=0.138 mean_score=0.824 score>=0.9=226
+  success@8 (any sample): 25/100
+  tasks solved at least once: ['new_monsters-king_slime', 'new_weapons-blowgun', 'new_weapons-bola_launcher', 'new_weapons-flamethrower', 'new_weapons-gauss_rifle', 'new_weapons-grenade_launcher', 'new_weapons-harpoon_gun', 'new_weapons-ice_staff', 'new_weapons-magic_deck', 'new_weapons-pea_shooter', 'new_weapons-pulse_rifle', 'new_weapons-pump_shotgun', 'new_weapons-railgun', 'new_weapons-ricochet_rifle', 'new_weapons-shadow_staff', 'new_weapons-slingshot', 'new_weapons-smg', 'new_weapons-sniper_rifle', 'new_weapons-sonic_blaster', 'new_weapons-spark_wand', 'new_weapons-spear_thrower', 'new_weapons-spitball_straw', 'new_weapons-tesla_gun', 'new_weapons-throwing_knives', 'new_weapons-tranquilizer_gun']
+  grade status: {'failed': 744, 'passed': 56}
+  score histogram (floor to 0.1): {'0.0': 50, '0.5': 3, '0.6': 27, '0.7': 62, '0.8': 329, '0.9': 273, '1.0': 56}
+  turns/episode              median 51  mean 53.3  p10 40  p90 69  max 100
+  tool_calls/episode         median 52  mean 53.1  p10 39  p90 69  max 100
+  completion_tokens/episode  median 19595  mean 21240.1  p10 14286  p90 30711  max 71265
+  prompt_tokens/episode      median 1407484  mean 1577392.4  p10 872840  p90 2471561  max 5205797
+  reasoning_chars/episode    median 37540  mean 41657.9  p10 26347  p90 61998  max 129078
+  reasoning_turns/episode    median 51  mean 53.1  p10 39  p90 69  max 100
+  reasoning chars/turn       median 107  mean 781.6  p10 16  p90 2292  max 28428  (share of turns with reasoning 1.00)
+  tool mix (all episodes): {'read_file': 18581, 'run_bash_command': 9490, 'run_code': 7002, 'write_file': 5121, 'list_files': 1852}
+  solved   n=56 medians {'turns': 57, 'tool_calls': 56, 'completion_tokens': 22362}
+  unsolved n=744 medians {'turns': 51, 'tool_calls': 51, 'completion_tokens': 19398}
+  length-capped episodes 0, empty turns 0
+  tokens: prompt 1,261,913,933  completion 16,992,117  cached 0

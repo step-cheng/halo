@@ -1,0 +1,54 @@
+{
+  "id": "new_weapons-ricochet_rifle",
+  "sample_index": 3,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.9499999999999975,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-ricochet_rifle",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_invariants::test_invariants_hold_every_step[0-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[1-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[1-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[2-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[2-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[3-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[3-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[4-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[6-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[6-SkilledBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[7-RandomBot]",
+        "tests.test_invariants::test_invariants_hold_every_step[7-SkilledBot]"
+      ],
+      "tests_error": null,
+      "render": false,
+      "render_error": {
+        "monsters": "ValueError: too many values to unpack (expected 3)",
+        "new_monsters": "ValueError: too many values to unpack (expected 3)",
+        "new_weapons": "ValueError: too many values to unpack (expected 3)"
+      },
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 63,
+    "tool_calls": 62,
+    "completion_tokens": 31718,
+    "prompt_tokens": 2308529,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

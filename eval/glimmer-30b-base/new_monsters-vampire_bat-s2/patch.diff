@@ -1,0 +1,385 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,19 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class VampireBatAttackConfig:
++    trigger_range: float = 30.0
++    windup: float = 0.3
++    facing_lock: float = 0.15
++    damage: float = 1
++    bite: BoxDef = BoxDef(10, 8)
++    bite_reach: float = 8.0
++    mouth_offset: tuple[float, float] = (0.0, -5.0)
++    cooldown: float = 1.5
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | VampireBatAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +282,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++VAMPIRE_BAT = MonsterConfig(
++    kind="vampire_bat",
++    hp=3,
++    speed=250.0,
++    body=BoxDef(14, 12, 0, -6),
++    hurt=BoxDef(16, 14, 0, -7),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "erratic",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.2, 0.5)),
++                ),
++            ),
++        )
++    ),
++    attack=VampireBatAttackConfig(),
++    intent_duration=(0.2, 0.6),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, VAMPIRE_BAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("vampire_bat", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -17,6 +17,7 @@
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.vampire_bat import VampireBatView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "vampire_bat": VampireBatView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/vampire_bat.py b/src/dungeon/render/assets/vampire_bat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/vampire_bat.py
+@@ -0,0 +1,120 @@
++"""Vampire bat pixel art and view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BAT_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "r": (80, 0, 0, 255),
++    "e": (255, 30, 30, 255),
++    "w": (240, 240, 240, 255),
++    "g": (150, 150, 150, 255),
++}
++
++BAT_BASE: Grid = (
++    ".................",
++    "........b........",
++    ".......b.b.......",
++    "......b.r.r.b....",
++    ".....b.r.e.r.b...",
++    "....b.r.....r.b..",
++    "...b.r.......r.b.",
++    "...b.r.w.w.r.b...",
++    "....b.g...g.b....",
++    ".....b.....b.....",
++    "......b...b......",
++    ".......b.b.......",
++    "........b........",
++    ".................",
++    ".................",
++    ".................",
++    ".................",
++)
++
++BAT_FLUTTER_A: Grid = BAT_BASE
++BAT_FLUTTER_B: Grid = (
++    ".................",
++    "........b........",
++    ".......b.b.......",
++    "......b.r.r.b....",
++    ".....b.r.e.r.b...",
++    "....b.r.....r.b..",
++    "...b.r.......r.b.",
++    "...b.r.w.w.r.b...",
++    "....b.g...g.b....",
++    ".....b.....b.....",
++    "......b...b......",
++    ".......b.b.......",
++    "........b........",
++    ".................",
++    ".................",
++    ".................",
++    ".................",
++)
++
++BAT_GLOW: Grid = (
++    ".................",
++    "........b........",
++    ".......b.b.......",
++    "......b.r.r.b....",
++    ".....b.r.e.r.b...",
++    "....b.r.....r.b..",
++    "...b.r.......r.b.",
++    "...b.r.w.w.r.b...",
++    "....b.g...g.b....",
++    ".....b.....b.....",
++    "......b...b......",
++    ".......b.b.......",
++    "........b........",
++    ".................",
++    ".................",
++    ".................",
++    ".................",
++)
++
++BAT_BITE: Grid = (
++    ".................",
++    "........b........",
++    ".......b.b.......",
++    "......b.r.r.b....",
++    ".....b.r.e.r.b...",
++    "....b.r.....r.b..",
++    "...b.r.......r.b.",
++    "...b.r.w.w.r.b...",
++    "....b.g...g.b....",
++    ".....b.....b.....",
++    "......b...b......",
++    ".......b.b.......",
++    "........b........",
++    ".................",
++    ".................",
++    ".................",
++    ".................",
++)
++
++
++class VampireBatView(MonsterView):
++    SPRITES = {
++        "vampire_bat_flutter": SpriteSpec((BAT_FLUTTER_A, BAT_FLUTTER_B), BAT_PALETTE, outline=True),
++        "vampire_bat_glow": SpriteSpec((BAT_GLOW,), BAT_PALETTE, outline=True),
++        "vampire_bat_bite": SpriteSpec((BAT_BITE,), BAT_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 11)
++    POOF_COLOR = (80, 0, 0)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "vampire_bat_glow", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "vampire_bat_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "vampire_bat_flutter", int(ctx.anim_time * 9 + m.id) % 2
++        return "vampire_bat_flutter", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.vampire_bat import VampireBatBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "vampire_bat": VampireBatBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/vampire_bat.py b/src/dungeon/sim/ai/vampire_bat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/vampire_bat.py
+@@ -0,0 +1,94 @@
++"""Vampire bat brain: erratic wander, melee bite with a short wind-up."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, VampireBatAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def vampire_bat_attack_config(mcfg: MonsterConfig) -> VampireBatAttackConfig:
++    if not isinstance(mcfg.attack, VampireBatAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a VampireBatAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: VampireBatAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class VampireBatBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = vampire_bat_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            # keep flying, only update facing lock
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = 0.05  # short active window
++                monster.attack = AttackInstance(state.new_id())
++        elif phase is AttackPhase.ACTIVE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++                monster.attack = None
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = vampire_bat_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/vampire_bat_flutter.png b/vampire_bat_flutter.png
+new file mode 100644
+--- /dev/null
++++ b/vampire_bat_flutter.png
+@@ -0,0 +1,29 @@
++�PNG
++
++   
++IHDR     �   <��{  
+\ No newline at end of file
++IDATx���1N�@�Q/ Q�ΚX]$�ɋ�BGH3HL�s}�)R�zzN�b<�e����׶m/������|U������@ ��#0���@������`��
++e����� b�G` ��#0�������p��~9�s�ˏ�H���@��
+\ No newline at end of file
++ ���q����7$?�~�����Ώ� "0�O�{0��>�s��Of?���#0�?����O�{0с��
+\ No newline at end of file
++?��
+\ No newline at end of file
++ Ï� "�
+\ No newline at end of file
++ �?׹3���,�����r�d�#0�
+\ No newline at end of file
++?���#0�
+\ No newline at end of file
++?�\�
+\ No newline at end of file
++
+\ No newline at end of file
++ �����D`�@��D`��'�=�� 
+\ No newline at end of file
++�[���~?ED`�@F`�@��@�q��C\~f�@��D`�@�~λ
+\ No newline at end of file
++��_�����~��G` ~�ᇟ���D2��*;槲�D`�@��D`���}�`��~HW����~��G` ~�ᇟg`��E?��~�On?���#0�
+\ No newline at end of file
++?����O�C��8����~�8��
+\ No newline at end of file
++���G` ~��G` ~�y����@|����~��G` ~�ᇟ<�~�7_�?l�������d�#0�
+\ No newline at end of file
++?���#0�
+\ No newline at end of file
++?����H�?�ޯ6ܞ��~��G` ~�ᇟ����>���;�g��G` ~��G` ~�9�
+\ No newline at end of file
++��C<_�C`~��|��G` ~�ᇟ8�`��9�u�υ�""�
+\ No newline at end of file
++ #0�
+\ No newline at end of file
++ v~�!�C\����}��@�#0����#0���	�xq
+\ No newline at end of file
++�S�) v~����Ώ{0a�
+\ No newline at end of file
++�:�'�S$@��
+\ No newline at end of file
++ �?���`�Re;?	�����Ώ� �
++�?y������O� ��#0� b�G` ���
+\ No newline at end of file
++������x�����Ώ� ���`��yC���	;?���;?����vO��v�����v��������vO�|��v����v����v�`�v��Hv�]`�v�]`�v�{0v��S$��n��.0v��=��n��n�
+\ No newline at end of file
++��n��nw�n�{�d���n���n�ڿu����涰    IEND�B`�
+\ No newline at end of file

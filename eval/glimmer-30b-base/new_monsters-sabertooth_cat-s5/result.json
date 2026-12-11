@@ -1,0 +1,168 @@
+{
+  "id": "new_monsters-sabertooth_cat",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.9999999999999973,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-sabertooth_cat",
+    "score": 0.8667,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'sabertooth_cat' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "sabertooth_cat",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "sabertooth_cat"
+        ],
+        "got": "sabertooth_cat"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 36.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 11
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "fast",
+        "got": 200.00000000000057
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 200.00000000000057,
+          "retreat_near": -0.13269405135016168,
+          "moving_fraction": 0.5664930555555555,
+          "directness": 0.2534302665455418,
+          "backoff_near": 0.19166666666666668
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 4,
+        "got": [
+          4
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.2,
+          1.2
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": false,
+        "expected": "slow",
+        "got": [
+          7.0,
+          7.0
+        ]
+      },
+      {
+        "name": "moves_while_winding_up",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "MOVE": 25.09906553216865,
+          "WINDUP": 0.0,
+          "ACTIVE": 17.578125,
+          "RECOVER": 0.0
+        }
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 25.09906553216865,
+          "WINDUP": 0.0,
+          "ACTIVE": 17.578125,
+          "RECOVER": 0.0
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 14.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 61,
+    "tool_calls": 60,
+    "completion_tokens": 25514,
+    "prompt_tokens": 2005727,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

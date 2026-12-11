@@ -1,0 +1,198 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -130,6 +130,21 @@
+     bullet_damage=1,
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++
++GOO_LAUNCHER = GunConfig(
++    kind="goo_launcher",
++    projectile="goo_ball",
++    fire_cooldown=0.25,
++    magazine=3,
++    reload_time=2.0,
++    bullet_speed=240.0,
++    bullet_damage=1,
++    bullet_lifetime=3.0,
++    bullet_radius=6.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GOO_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/goo_ball.py b/src/dungeon/render/assets/goo_ball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/goo_ball.py
+@@ -0,0 +1,24 @@
++"""The hero's goo ball projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GOO_PALETTE: dict[str, RGBA] = {
++    "p": (170, 90, 230, 255),
++    "d": (120, 60, 180, 255),
++}
++
++GOO_ART: Grid = (
++    "..p..",
++    ".ppp.",
++    "ppppp",
++    ".ppp.",
++    "..p..",
++)
++
++
++class GooBallView(ProjectileView):
++    SPRITES = {"goo_ball": SpriteSpec((GOO_ART,), GOO_PALETTE, outline=False)}
++    PUFF_COLOR = (170, 90, 230)
+diff --git a/src/dungeon/render/assets/goo_launcher.py b/src/dungeon/render/assets/goo_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/goo_launcher.py
+@@ -0,0 +1,30 @@
++"""The hero's goo launcher: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GOO_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "p": (160, 80, 220, 255),
++    "d": (110, 50, 160, 255),
++    "l": (200, 140, 250, 255),
++}
++
++GOO_LAUNCHER_ART: Grid = (
++    ".......lll......",
++    "......lllp......",
++    ".....lllppp.....",
++    "....llllpppp....",
++    "...lllllppppp...",
++    "..lllllllpppp...",
++    ".lllllllllppp...",
++    "llllllllllp.....",
++    "lllllldddddd....",
++    "lllllldddddd....",
++)
++
++
++class GooLauncherView(WeaponView):
++    SPRITES = {"goo_launcher": SpriteSpec((GOO_LAUNCHER_ART,), GOO_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (2, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.goo_ball import GooBallView
++from dungeon.render.assets.goo_launcher import GooLauncherView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "goo_ball": GooBallView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "goo_launcher": GooLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,7 +55,7 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback: bool = True
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+@@ -113,12 +113,25 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
++            if p.kind == "goo_ball" and p.bounces < 2:
++                # bounce off wall
++                p.vel = -p.vel
++                p.bounces += 1
++                # move for remaining fraction of the step after bounce
++                remaining = dt * (1.0 - hit.t)
++                p.pos = contact + p.vel * remaining
++                p.age += dt
++                p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++                if p.lifetime > 0.0:
++                    survivors.append(p)
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, knockback=(p.kind != 'goo_ball'))
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -102,6 +102,7 @@
+ 
+     id: int
+     hit_ids: list[int] = field(default_factory=list)
++    bounces: int = 0
+ 
+ 
+ @dataclass(slots=True)
+@@ -136,6 +137,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    bounces: int = 0
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -87,7 +87,10 @@
+ 
+ 
+ def test_bullet_destroyed_by_wall() -> None:
+-    world, state = empty_state(hero_pos=Vec2(240, 280))
++    from dungeon.config import PISTOL
++    from dataclasses import replace
++    cfg = replace(DEFAULT_CONFIG, gun=PISTOL)
++    world, state = empty_state(cfg, hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)

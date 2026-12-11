@@ -1,0 +1,277 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,18 +120,18 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
++HUNTING_RIFLE = GunConfig(
++    kind="hunting_rifle",
++    projectile="hunting_round",
++    fire_cooldown=0.8,
++    magazine=5,
++    reload_time=2.0,
+     bullet_speed=900.0,
+-    bullet_damage=1,
++    bullet_damage=3,
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=18.0,
+ )
+ 
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HUNTING_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bullet.py b/src/dungeon/render/assets/bullet.py
+deleted file mode 100644
+--- a/src/dungeon/render/assets/bullet.py
++++ /dev/null
+@@ -1,32 +0,0 @@
+-"""The hero's bullet: pixel art and its short glowing trail. No pygame."""
+-
+-from __future__ import annotations
+-
+-from typing import TYPE_CHECKING
+-
+-from dungeon.render.assets.base import DrawContext, ProjectileView
+-from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+-from dungeon.sim.state import Projectile
+-
+-if TYPE_CHECKING:
+-    from dungeon.render.canvas import Canvas
+-
+-BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
+-}
+-BULLET: Grid = ("..y..", ".ywy.", "ywwwy", ".ywy.", "..y..")
+-
+-
+-class BulletView(ProjectileView):
+-    SPRITES = {"bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False)}
+-    PUFF_COLOR = (255, 230, 140)
+-
+-    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
+-        """Up to 4 fading trail pixels behind the bullet, then the bullet."""
+-        d = p.vel.normalized()
+-        trail_len = min(4.0, p.pos.distance_to(p.origin))
+-        for k in range(1, int(trail_len) + 1):
+-            shade = 200 - k * 40
+-            canvas.set_at(p.pos - d * (k + 2), (shade, shade * 4 // 5, 40))
+-        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/hunting_rifle.py b/src/dungeon/render/assets/hunting_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hunting_rifle.py
+@@ -0,0 +1,24 @@
++"""The hunting rifle the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++RIFLE_PALETTE: dict[str, RGBA] = {
++    "m": (80, 80, 90, 255),   # metal
++    "w": (120, 85, 50, 255),  # polished walnut
++    "d": (60, 50, 40, 255),   # dark wood detail
++}
++
++RIFLE_ART: Grid = (
++    "......................",
++    "..mmmmmmmmmmmmmmmmmm..",
++    "..wmmmmmmmmmmmmmmmmm..",
++    "..wwwwwwwwwwwwwwwwww..",
++    "......wwwwwwwwwwwwww..",
++)
++
++class HuntingRifleView(WeaponView):
++    SPRITES = {"hunting_rifle": SpriteSpec((RIFLE_ART,), RIFLE_PALETTE, outline=True)}
++    GRIP = (4, 2)
+diff --git a/src/dungeon/render/assets/hunting_round.py b/src/dungeon/render/assets/hunting_round.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hunting_round.py
+@@ -0,0 +1,47 @@
++"""The hero's hunting round: copper-tipped bullet with short trail. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ROUND_PALETTE: dict[str, RGBA] = {
++    "c": (210, 140, 60, 255),   # copper tip
++    "b": (120, 120, 130, 255),  # brass/casing
++}
++
++ROUND: Grid = (
++    "..c..",
++    ".ccc.",
++    "cbbb c".replace(" ", ""),
++    ".ccc.",
++    "..c..",
++)
++
++# The above grid has a typo; we need consistent width. Use proper grid.
++ROUND_GRID: Grid = (
++    "..c..",
++    ".ccc.",
++    "cbbbc",
++    ".ccc.",
++    "..c..",
++)
++
++class HuntingRoundView(ProjectileView):
++    SPRITES = {"hunting_round": SpriteSpec((ROUND_GRID,), ROUND_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 150, 80)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 4 fading trail pixels behind the round, then the round."""
++        d = p.vel.normalized()
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 180 - k * 35
++            canvas.set_at(p.pos - d * (k + 2), (shade, shade // 2, 40))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/pistol.py b/src/dungeon/render/assets/pistol.py
+deleted file mode 100644
+--- a/src/dungeon/render/assets/pistol.py
++++ /dev/null
+@@ -1,26 +0,0 @@
+-"""The pistol the hero holds: pixel art and grip. No pygame. Its numbers are PISTOL in config.py."""
+-
+-from __future__ import annotations
+-
+-from dungeon.render.assets.base import WeaponView
+-from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+-
+-PISTOL_PALETTE: dict[str, RGBA] = {
+-    "g": (120, 128, 146, 255),
+-    "d": (70, 74, 88, 255),
+-    "l": (180, 188, 204, 255),
+-}
+-
+-PISTOL_ART: Grid = (  # pointing right
+-    "lllllllllllll.",
+-    "ggggggggggggdd",
+-    "gggggggggggg..",
+-    "gggd.d........",
+-    "ggd...........",
+-    "gd............",
+-)
+-
+-
+-class PistolView(WeaponView):
+-    SPRITES = {"pistol": SpriteSpec((PISTOL_ART,), PISTOL_PALETTE, outline=True)}
+-    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+-from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.hunting_rifle import HuntingRifleView
++from dungeon.render.assets.hunting_round import HuntingRoundView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -29,14 +29,14 @@
+ 
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+-        "bullet": BulletView,
++        "hunting_round": HuntingRoundView,
+         "arrow": ArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "hunting_rifle": HuntingRifleView,
+     }
+ )
+ 
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,21 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a hunting rifle.
+ 
+-### Pistol
++### Hunting rifle
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
++| Size | ~22 wide, 5 tall | large |
++| Ammo | 5 | medium |
++| Reload time | 2.0 s, started by hand or by firing an empty magazine | medium |
++| Time between shots | 0.8 s | |
+ | Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
++| Damage | 3 per hunting round | |
+ | Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
++| Range | 900 px: a round disappears after 1 s | |
++| Knockback | small | |
+ | Pierce, ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a bolt-action rifle with a polished walnut stock held in the hero's hand and pointing along the aim. It's a large weapon, roughly the hero's height from end to end. Its `hunting_round` is a copper-tipped bullet with a short glowing trail, and its hitbox is a circle of radius 3. Rounds stop dead at walls without bouncing.
+diff --git a/tests/test_render_sprite.py b/tests/test_render_sprite.py
+--- a/tests/test_render_sprite.py
++++ b/tests/test_render_sprite.py
+@@ -43,12 +43,12 @@
+     return rows
+ 
+ 
+-def test_bullet_png_matches_grid_pixels(tmp_path: Path) -> None:
+-    out = tmp_path / "bullet.png"
+-    result = run_tool("bullet", "--scale", "1", "--background", "#000000", "--out", str(out))
++def test_projectile_png_matches_grid_pixels(tmp_path: Path) -> None:
++    out = tmp_path / "hunting_round.png"
++    result = run_tool("hunting_round", "--scale", "1", "--background", "#000000", "--out", str(out))
+     assert result.returncode == 0, result.stderr
+-    spec = SPRITES["bullet"]
+-    expected = grid_pixels(spec.frames[0], spec.palette, "bullet", spec.outline)
++    spec = SPRITES["hunting_round"]
++    expected = grid_pixels(spec.frames[0], spec.palette, "hunting_round", spec.outline)
+     rows = decode_png(out.read_bytes())
+     opaque = [[c if c[3] else (0, 0, 0, 255) for c in row] for row in expected]
+     assert rows == [list(row) for row in opaque]

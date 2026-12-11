@@ -1,0 +1,228 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -271,6 +271,38 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++PLAGUE_RAT = MonsterConfig(
++    kind="plague_rat",
++    hp=1,
++    speed=240.0,
++    body=BoxDef(14, 7, 0, -3.5),
++    hurt=BoxDef(16, 9, 0, -4.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "chase",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100, jitter_deg=15),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=22.0,
++        windup=0.25,
++        facing_lock=0.1,
++        lunge_time=0.1,
++        lunge_distance=0.0,
++        recover=0.15,
++        cooldown=1.0,
++        damage=1,
++        bite=BoxDef(10, 8),
++        bite_reach=10.0,
++        mouth_offset=(0.0, -3.5),
++    ),
++)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +345,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, PLAGUE_RAT)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("plague_rat", 5))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/plague_rat.py b/src/dungeon/render/assets/plague_rat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/plague_rat.py
+@@ -0,0 +1,117 @@
++"""Plague rat pixel art and view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++PLAGUE_RAT_PALETTE: dict[str, RGBA] = {
++    "g": (110, 130, 130, 255),  # patchy greenish-grey fur
++    "d": (70, 90, 100, 255),   # darker fur
++    "l": (150, 170, 170, 255), # light fur
++    "b": (210, 180, 150, 255), # bald skin
++    "s": (180, 100, 100, 255), # oozing sore
++    "e": (80, 255, 80, 255),   # glowing green eyes
++    "r": (60, 200, 60, 255),   # faint drip
++}
++
++_RAT_TOP: Grid = (
++    "....................",
++    "....................",
++    "..............dd....",
++    "............edd.dd..",
++    ".....l..b...........",
++    "....dd.s............",
++    ".....dg.r...........",
++    "......gllllll.......",
++    "......gggggggg......",
++    ".....gddgggggg......",
++    ".....gddgggggg......",
++    ".....dggggggg.......",
++    "......dddddd........",
++)
++
++_RAT_LEGS_STRETCHED: Grid = (
++    "......dd.......dd...",
++    ".....dd.........dd..",
++    "....dd...........dd.",
++    "...dd.............dd",
++    "....................",
++    "....................",
++    "....................",
++)
++
++_RAT_LEGS_GATHERED: Grid = (
++    ".......dd.....dd....",
++    ".......dd.....dd....",
++    ".......dd.....dd....",
++    "......dddd...dddd...",
++    "....................",
++    "....................",
++    "....................",
++)
++
++RAT_RUN: tuple[Grid, ...] = (
++    (*_RAT_TOP, *_RAT_LEGS_STRETCHED),
++    (*_RAT_TOP, *_RAT_LEGS_GATHERED),
++)
++
++RAT_CROUCH: Grid = (
++    "....................",
++    "....................",
++    "....................",
++    "....................",
++    ".....l..............",
++    "....dd..............",
++    ".....dg.............",
++    "......gllllll.......",
++    "......gggggggg......",
++    ".....gddgggggg......",
++    ".....gddgggggg......",
++    ".....dggggggg.......",
++    "......dddddd........",
++)
++
++RAT_BITE: Grid = (
++    "....................",
++    "....................",
++    "..............dd....",
++    ".............dd.dd..",
++    ".....l..............",
++    "....dd..............",
++    ".....dg.............",
++    "......gllllll.......",
++    "......gggggggg......",
++    ".....gddgggggg......",
++    ".....gddgggggg......",
++    ".....dggggggg.......",
++    "......dddddd........",
++    "......dd.......dd...",
++    ".....dd.........dd..",
++    "....dd...........dd.",
++)
++
++
++class PlagueRatView(MonsterView):
++    SPRITES = {
++        "plague_rat_run": SpriteSpec(RAT_RUN, PLAGUE_RAT_PALETTE, outline=True),
++        "plague_rat_crouch": SpriteSpec((RAT_CROUCH,), PLAGUE_RAT_PALETTE, outline=True),
++        "plague_rat_bite": SpriteSpec((RAT_BITE,), PLAGUE_RAT_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 12)
++    POOF_COLOR = (180, 200, 180)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "plague_rat_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "plague_rat_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "plague_rat_run", int(ctx.anim_time * 9 + m.id) % len(RAT_RUN)
++        return "plague_rat_run", 1
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.plague_rat import PlagueRatView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "plague_rat": PlagueRatView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/plague_rat.py b/src/dungeon/sim/ai/plague_rat.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/plague_rat.py
+@@ -0,0 +1,10 @@
++"""Plague rat brain: fast chase, melee bite like wolf."""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++
++class PlagueRatBrain(WolfBrain):
++    """Stateless plague rat logic, reuses wolf melee behaviour."""
++    pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.plague_rat import PlagueRatBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "plague_rat": PlagueRatBrain(),
+     }
+ )
+ 

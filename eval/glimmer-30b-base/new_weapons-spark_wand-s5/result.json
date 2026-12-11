@@ -1,0 +1,239 @@
+{
+  "id": "new_weapons-spark_wand",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.3999999999999995,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-spark_wand",
+    "score": 0.9444,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'spark_wand' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "spark_wand"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "spark"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "spark_wand",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "spark",
+          "spark_wand",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "spark"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "spark",
+          "spark_wand",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "spark_wand"
+        ],
+        "got": "spark_wand"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "spark"
+        ],
+        "got": [
+          "spark"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 13.0
+      },
+      {
+        "name": "ammo",
+        "ok": null,
+        "expected": "high",
+        "got": null
+      },
+      {
+        "name": "time_between_shots",
+        "ok": true,
+        "expected": 0.1,
+        "got": 0.1
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.25,
+        "got": 0.25
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 10,
+        "got": 9.959
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          90,
+          165
+        ],
+        "got": 123.5
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "knockback",
+        "ok": true,
+        "expected": "none",
+        "got": 0.0
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 123.5
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 1.4135
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 52,
+    "tool_calls": 51,
+    "completion_tokens": 16087,
+    "prompt_tokens": 1270037,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

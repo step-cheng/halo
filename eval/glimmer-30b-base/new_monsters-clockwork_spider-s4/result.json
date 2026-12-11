@@ -1,0 +1,150 @@
+{
+  "id": "new_monsters-clockwork_spider",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.5000000000000009,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-clockwork_spider",
+    "score": 0.8571,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'clockwork_spider' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "clockwork_spider",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "clockwork_spider"
+        ],
+        "got": "clockwork_spider"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 13.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "fast",
+        "got": 210.0000000000005
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 210.0000000000005,
+          "retreat_near": -0.21248215013304972,
+          "moving_fraction": 0.6850694444444444,
+          "directness": 0.20485489435294843,
+          "backoff_near": 0.18472222222222223
+        }
+      },
+      {
+        "name": "damage",
+        "ok": null,
+        "expected": "normal",
+        "got": null
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": 0.25,
+        "got": [
+          0.25,
+          0.25
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.6,
+          0.6
+        ]
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 2.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 34,
+    "tool_calls": 33,
+    "completion_tokens": 17277,
+    "prompt_tokens": 742879,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

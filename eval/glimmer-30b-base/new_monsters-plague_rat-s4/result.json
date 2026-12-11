@@ -1,0 +1,156 @@
+{
+  "id": "new_monsters-plague_rat",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.1000000000000005,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-plague_rat",
+    "score": 0.6429,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'plague_rat' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "plague_rat",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "plague_rat"
+        ],
+        "got": "plague_rat"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 5,
+        "got": [
+          5,
+          5,
+          5,
+          5
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 10.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "tiny",
+        "got": 1
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "fast",
+        "got": 240.0
+      },
+      {
+        "name": "chases_hero",
+        "ok": null,
+        "expected": true,
+        "got": {
+          "speed": 240.0,
+          "retreat_near": -0.26568814304739424,
+          "moving_fraction": 0.12916666666666668,
+          "directness": 1.0,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "stands_still",
+        "ok": null,
+        "expected": false,
+        "got": {
+          "speed": 240.0,
+          "retreat_near": -0.26568814304739424,
+          "moving_fraction": 0.12916666666666668,
+          "directness": 1.0,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "damage",
+        "ok": null,
+        "expected": "normal",
+        "got": null
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          22.5,
+          60
+        ],
+        "got": 24.0
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 4.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 43,
+    "tool_calls": 42,
+    "completion_tokens": 18332,
+    "prompt_tokens": 985986,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

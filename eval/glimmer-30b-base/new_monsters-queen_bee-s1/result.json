@@ -1,0 +1,206 @@
+{
+  "id": "new_monsters-queen_bee",
+  "sample_index": 1,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.499999999999999,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-queen_bee",
+    "score": 0.85,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'queen_bee' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "queen_bee",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "queen_bee"
+        ],
+        "got": "queen_bee"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "stinger_dart"
+        ],
+        "got": [
+          "stinger_dart"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "large",
+        "got": 11.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.00000000000026,
+          "retreat_near": 0.13454923515578845,
+          "moving_fraction": 0.85,
+          "directness": 0.11665004695162112,
+          "backoff_near": 0.5111111111111111
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": 10,
+        "got": [
+          10.0,
+          10.0
+        ]
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          600.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "normal",
+        "got": [
+          1
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.4,
+          0.4
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.9167,
+          1.4
+        ]
+      },
+      {
+        "name": "moves_while_winding_up",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 199.02939143332011,
+          "WINDUP": 194.07861561078275
+        }
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "MOVE": 199.02939143332011,
+          "WINDUP": 194.07861561078275
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 16.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots are aimed at the hero",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 46,
+    "tool_calls": 50,
+    "completion_tokens": 19844,
+    "prompt_tokens": 1407484,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

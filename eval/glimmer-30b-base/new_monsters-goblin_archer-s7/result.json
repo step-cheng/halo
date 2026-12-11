@@ -1,0 +1,199 @@
+{
+  "id": "new_monsters-goblin_archer",
+  "sample_index": 7,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.25,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-goblin_archer",
+    "score": 0.8824,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'goblin_archer' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "goblin_archer",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "goblin_archer"
+        ],
+        "got": "goblin_archer"
+      },
+      {
+        "name": "projectile name",
+        "ok": false,
+        "expected": [
+          "goblin_arrow"
+        ],
+        "got": [
+          "arrow"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "retreats_when_hero_near",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 120.00000000000061,
+          "retreat_near": 0.5146954475249302,
+          "moving_fraction": 0.6993055555555555,
+          "directness": -0.03161185363039169,
+          "backoff_near": 0.6861111111111111
+        }
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 120.00000000000061,
+          "retreat_near": 0.5146954475249302,
+          "moving_fraction": 0.6993055555555555,
+          "directness": -0.03161185363039169,
+          "backoff_near": 0.6861111111111111
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          500.0
+        ]
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "aimed",
+        "got": {
+          "kind": "aimed",
+          "gaps": []
+        }
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.6,
+          0.6
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          345,
+          1000.0
+        ],
+        "got": 375.0
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 7.98828125
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 42,
+    "tool_calls": 45,
+    "completion_tokens": 17066,
+    "prompt_tokens": 1069903,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,285 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,44 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++JUMPING_SPIDER_ATTACK = WolfAttackConfig(
++    trigger_range=63.0,
++    windup=0.15,
++    facing_lock=0.05,
++    lunge_time=0.15,
++    lunge_distance=45.0,
++    recover=0.2,
++    cooldown=1.5,
++    damage=1,
++    bite=BoxDef(8, 6),
++    bite_reach=8.0,
++    mouth_offset=(0.0, -3.0),
++)
++
++JUMPING_SPIDER = MonsterConfig(
++    kind="jumping_spider",
++    hp=1,
++    speed=140.0,
++    body=BoxDef(10, 8, 0, -4),
++    hurt=BoxDef(10, 8, 0, -4),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hop",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 80),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=JUMPING_SPIDER_ATTACK,
++)
++
++
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, JUMPING_SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("jumping_spider", 4))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/jumping_spider.py b/src/dungeon/render/assets/jumping_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/jumping_spider.py
+@@ -0,0 +1,72 @@
++"""Jumping spider view: tiny top-down spider with eyes and a blue-green patch."""
++
++from __future__ import annotations
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "d": (40, 40, 40, 255),
++    "w": (240, 240, 240, 255),
++    "e": (255, 240, 180, 255),
++    "g": (80, 180, 160, 255),
++}
++
++SPIDER_IDLE_GRID = (
++    ".........",
++    "...e.e...",
++    "..e...e..",
++    ".e.b.b.e.",
++    "e.bgb.b.e",
++    ".w.bbb.w.",
++    "..w.w.w..",
++    "...w.w...",
++    ".........",
++)
++
++SPIDER_WINDUP_GRID = (
++    ".........",
++    "...e.e...",
++    "..e...e..",
++    ".e.b.b.e.",
++    "e.bgb.b.e",
++    ".w.bbb.w.",
++    "..w.w.w..",
++    "...w.w...",
++    ".........",
++)
++
++SPIDER_LEAP_GRID = (
++    ".........",
++    "...e.e...",
++    "..e...e..",
++    ".e.b.b.e.",
++    "e.bgb.b.e",
++    ".w.bbb.w.",
++    "..w.w.w..",
++    "...w.w...",
++    ".........",
++)
++
++
++class JumpingSpiderView(MonsterView):
++    SPRITES = {
++        "jumping_spider_idle": SpriteSpec((SPIDER_IDLE_GRID,), SPIDER_PALETTE, outline=True),
++        "jumping_spider_windup": SpriteSpec((SPIDER_WINDUP_GRID,), SPIDER_PALETTE, outline=True),
++        "jumping_spider_leap": SpriteSpec((SPIDER_LEAP_GRID,), SPIDER_PALETTE, outline=True),
++    }
++    ANCHOR = (4, 4)
++    POOF_COLOR = (180, 180, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "jumping_spider_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "jumping_spider_leap", 0
++        # hop animation when moving
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "jumping_spider_idle", 0
++        return "jumping_spider_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.jumping_spider import JumpingSpiderView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "jumping_spider": JumpingSpiderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/jumping_spider.py b/src/dungeon/sim/ai/jumping_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/jumping_spider.py
+@@ -0,0 +1,106 @@
++"""Jumping spider brain: wander randomly, then flash and leap when close."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE
++
++
++def spider_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class JumpingSpiderBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = spider_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.jumping_spider import JumpingSpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "jumping_spider": JumpingSpiderBrain(),
+     }
+ )
+ 

@@ -1,0 +1,179 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,43 @@
+ )
+ 
+ 
++
++ZOMBIE = MonsterConfig(
++    kind="zombie",
++    hp=6,
++    speed=45,
++    body=BoxDef(20, 10, 0, -7),
++    hurt=BoxDef(22, 24, 0, -12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "shamble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 20),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=36.0,
++        windup=1.0,
++        facing_lock=0.2,
++        lunge_time=0.15,
++        lunge_distance=0.0,
++        recover=0.5,
++        cooldown=6.0,
++        damage=1,
++        bite=BoxDef(18, 12),
++        bite_reach=14.0,
++        mouth_offset=(0.0, -8.0),
++    ),
++    intent_duration=(0.6, 1.5),
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ZOMBIE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("zombie", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.zombie import ZombieView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "zombie": ZombieView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/zombie.py b/src/dungeon/render/assets/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/zombie.py
+@@ -0,0 +1,87 @@
++"""Zombie monster view: front-facing grey-green zombie with torn blue shirt."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "g": (120, 140, 110, 255),
++    "d": (90, 110, 80, 255),
++    "s": (80, 100, 180, 255),
++    "b": (130, 90, 70, 255),
++    "w": (240, 240, 240, 255),
++}
++
++width = 22
++
++def _make_row(y: int, leg_phase: int = 0) -> str:
++    row = ['.'] * width
++    if 4 <= y <= 8:
++        left = 6 + (y - 4) // 2
++        right = 15 - (y - 4) // 2
++        for x in range(left, right + 1):
++            row[x] = 'g'
++        if y in (5, 7):
++            for x in range(left + 2, right):
++                row[x] = 'd'
++        if y == 6:
++            row[9] = 'w'
++            row[12] = 'w'
++    if 9 <= y <= 13:
++        for x in range(4, 18):
++            row[x] = 'g'
++        for x in range(7, 15):
++            row[x] = 's'
++        for x in (3, 18):
++            row[x] = 'g'
++    if 14 <= y <= 19:
++        for x in range(4, 18):
++            row[x] = 'g'
++        for x in range(6, 16):
++            row[x] = 'b'
++        for x in (3, 18):
++            row[x] = 'g'
++    if 20 <= y <= 23:
++        if leg_phase == 0:
++            for x in (7, 8, 13, 14):
++                row[x] = 'g'
++        else:
++            for x in (6, 9, 12, 15):
++                row[x] = 'g'
++    return ''.join(row)
++
++def _make_frame(leg_phase: int = 0) -> tuple[str, ...]:
++    return tuple(_make_row(y, leg_phase) for y in range(28))
++
++ZOMBIE_FRAME_A = _make_frame(0)
++ZOMBIE_FRAME_B = _make_frame(1)
++
++ZOMBIE_WALK = (ZOMBIE_FRAME_A, ZOMBIE_FRAME_B)
++ZOMBIE_WINDUP = (ZOMBIE_FRAME_A,)
++ZOMBIE_CLAW = (ZOMBIE_FRAME_A,)
++
++
++class ZombieView(MonsterView):
++    SPRITES = {
++        "zombie_walk": SpriteSpec(ZOMBIE_WALK, ZOMBIE_PALETTE, outline=True),
++        "zombie_windup": SpriteSpec(ZOMBIE_WINDUP, ZOMBIE_PALETTE, outline=True),
++        "zombie_claw": SpriteSpec(ZOMBIE_CLAW, ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (11, 24)
++    POOF_COLOR = (150, 160, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "zombie_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "zombie_claw", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "zombie_walk", int(ctx.anim_time * 6 + m.id) % len(ZOMBIE_WALK)
++        return "zombie_walk", 1
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "zombie": WolfBrain(),
+     }
+ )
+ 

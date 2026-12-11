@@ -1,0 +1,124 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BOLA_LAUNCHER = GunConfig(
++    kind="bola_launcher",
++    projectile="bola",
++    fire_cooldown=0.35,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=375.0,
++    bullet_damage=1,
++    bullet_lifetime=0.65,
++    bullet_radius=4.0,
++    spread_deg=3.0,
++    muzzle_offset=15.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BOLA_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bola.py b/src/dungeon/render/assets/bola.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bola.py
+@@ -0,0 +1,26 @@
++"""The hero's bola projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOLA_PALETTE: dict[str, RGBA] = {
++    "s": (110, 110, 120, 255),
++    "r": (101, 67, 33, 255),
++}
++
++BOLA_ART: Grid = (
++    ".......",
++    ".......",
++    ".s...s.",
++    "..r.r..",
++    "..r.r..",
++    ".s...s.",
++    ".......",
++)
++
++
++class BolaView(ProjectileView):
++    SPRITES = {"bola": SpriteSpec((BOLA_ART,), BOLA_PALETTE, outline=True)}
++    PUFF_COLOR = (130, 130, 140)
+diff --git a/src/dungeon/render/assets/bola_launcher.py b/src/dungeon/render/assets/bola_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bola_launcher.py
+@@ -0,0 +1,28 @@
++"""The bola launcher the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOLA_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "m": (100, 100, 110, 255),
++    "l": (120, 80, 40, 255),
++    "d": (60, 60, 70, 255),
++}
++
++BOLA_LAUNCHER_ART: Grid = (
++    "................",
++    "....mmmmmmmm....",
++    "...mlllllllm....",
++    "...mlllllllm....",
++    "...mlllllllm....",
++    "...mlllllmlm....",
++    "....mllllm......",
++    ".....mm.........",
++)
++
++
++class BolaLauncherView(WeaponView):
++    SPRITES = {"bola_launcher": SpriteSpec((BOLA_LAUNCHER_ART,), BOLA_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (3, 5)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bola import BolaView
++from dungeon.render.assets.bola_launcher import BolaLauncherView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bola": BolaView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bola_launcher": BolaLauncherView,
+     }
+ )
+ 

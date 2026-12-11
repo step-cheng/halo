@@ -1,0 +1,380 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class SnowmanAttackConfig:
++    max_range: float = 400.0
++    windup: float = 0.65
++    aim_lock: float = 0.15
++    snowball_speed: float = 210.0
++    snowball_damage: float = 1
++    snowball_lifetime: float = 4.0
++    snowball_radius: float = 6.0
++    cooldown: tuple[float, float] = (1.7, 2.3)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    throw_offset: tuple[float, float] = (0.0, -12.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | SnowmanAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++SNOWMAN = MonsterConfig(
++    kind="snowman",
++    hp=6,
++    speed=0.0,
++    body=BoxDef(18, 24, 0, -12),
++    hurt=BoxDef(20, 26, 0, -13),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.STOP, 100),
++                ),
++            ),
++        )
++    ),
++    attack=SnowmanAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +348,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SNOWMAN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("snowman", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.snowball import SnowballView
++from dungeon.render.assets.snowman import SnowmanView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "snowman": SnowmanView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "snowball": SnowballView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/snowball.py b/src/dungeon/render/assets/snowball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/snowball.py
+@@ -0,0 +1,43 @@
++"""Snowball projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SNOWBALL_PALETTE: dict[str, RGBA] = {
++    "w": (250, 250, 255, 255),
++    "b": (210, 225, 255, 255),
++}
++
++SNOWBALL_GRID: Grid = (
++    "........",
++    "...bbb..",
++    "..bbwwwb.",
++    ".bwwwbbb.",
++    ".bwwwwwb.",
++    ".bwwwbbb.",
++    "..bbwwwb.",
++    "...bbb..",
++    "........",
++)
++
++# Ensure all rows same length. Let's make width 8.
++# Adjust to 8 columns.
++SNOWBALL_GRID = (
++    "........",
++    "...bbb..",
++    "..bbwwwb",
++    ".bwwwbbb",
++    ".bwwwwwb",
++    ".bwwwbbb",
++    "..bbwwwb",
++    "...bbb..",
++    "........",
++)
++
++class SnowballView(ProjectileView):
++    SPRITES = {
++        "snowball": SpriteSpec((SNOWBALL_GRID,), SNOWBALL_PALETTE, outline=False),
++    }
++    PUFF_COLOR = (220, 240, 255)
+diff --git a/src/dungeon/render/assets/snowman.py b/src/dungeon/render/assets/snowman.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/snowman.py
+@@ -0,0 +1,72 @@
++"""Snowman: pixel art and view. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SNOWMAN_PALETTE: dict[str, RGBA] = {
++    "w": (250, 250, 255, 255),
++    "b": (210, 225, 255, 255),
++    "c": (20, 20, 20, 255),
++    "o": (255, 140, 0, 255),
++    "r": (220, 30, 30, 255),
++    "k": (15, 15, 15, 255),
++    "s": (110, 70, 30, 255),
++}
++
++SNOWMAN_GRID: Grid = (
++'........................',
++'........................',
++'........................',
++'........................',
++'........kkkkkkkk........',
++'........kkkkkkkk........',
++'........kkkkkkkk........',
++'........................',
++'..........wwwww.........',
++'.........bwcwcw.........',
++'.........bwwoww.........',
++'......sssbwwcww.sss.....',
++'.........bwwcww.........',
++'.........rrrrrrr........',
++'.........rrrrrrr........',
++'.........rrrrrrr........',
++'........wwwwwwww........',
++'.......bwwwwwwww........',
++'.......bwwwwwwww........',
++'.......bwwwwwwww........',
++'.......bwwwwwwww........',
++'........wwwwwwww........',
++'.....wwwwwwwwwwwwww.....',
++'.....wwwwwwwwwwwwww.....',
++'....bwwwwwwwwwwwwwwb....',
++'....bwwwwwwwwwwwwwwb....',
++'....bwwwwwwwwwwwwwwb....',
++'....bwwwwwwwwwwwwwwb....',
++'.....wwwwwwwwwwwwww.....',
++'.....wwwwwwwwwwwwww.....',
++'........................',
++'........................',
++'........................',
++'........................',
++'........................',
++'........................',
++)
++
++
++class SnowmanView(MonsterView):
++    SPRITES = {
++        "snowman": SpriteSpec((SNOWMAN_GRID,), SNOWMAN_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 32)
++    POOF_COLOR = (220, 240, 255)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        return "snowman", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.snowman import SnowmanBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "snowman": SnowmanBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/snowman.py b/src/dungeon/sim/ai/snowman.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/snowman.py
+@@ -0,0 +1,120 @@
++"""Snowman brain: never moves, wind-up -> snowball."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, SnowmanAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import steer
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, SnowballFired, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def snowman_attack_config(mcfg: MonsterConfig) -> SnowmanAttackConfig:
++    if not isinstance(mcfg.attack, SnowmanAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a SnowmanAttackConfig")
++    return mcfg.attack
++
++
++def throw_position(monster: Monster, attack: SnowmanAttackConfig) -> Vec2:
++    tx, ty = attack.throw_offset
++    return Vec2(monster.pos.x + tx, monster.pos.y + ty)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    attack = snowman_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(throw_position(monster, attack), target, state.room.statics)
++
++
++class SnowmanBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = snowman_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = snowman_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        origin = throw_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - origin)
++        if aim.length_sq() > 0:
++            aim = aim.normalized()
++        else:
++            aim = monster.facing
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # never moves
++            monster.vel = ZERO
++            if (
++                monster.attack_cooldown <= 0.0
++                and origin.distance_to(target) <= a.max_range
++                and segment_clear(origin, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            # keep facing hero when possible
++            if aim.length_sq() > 0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_snowball(state, monster, a, origin, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_snowball(
++    state: GameState, monster: Monster, a: SnowmanAttackConfig, origin: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="snowball",
++            team=Team.MONSTER,
++            pos=origin,
++            vel=monster.facing * a.snowball_speed,
++            radius=a.snowball_radius,
++            damage=a.snowball_damage,
++            lifetime=a.snowball_lifetime,
++            origin=origin,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(SnowballFired(monster.id, pid, origin, monster.facing))
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class SnowballFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

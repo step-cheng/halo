@@ -1,0 +1,254 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -130,6 +130,20 @@
+     bullet_damage=1,
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++SONIC_BLASTER = GunConfig(
++    kind="sonic_blaster",
++    projectile="sound_wave",
++    fire_cooldown=0.20,
++    magazine=6,
++    reload_time=1.2,
++    bullet_speed=360.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.35,
++    bullet_radius=4.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = SONIC_BLASTER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.sonic_blaster import SonicBlasterView
++from dungeon.render.assets.sound_wave import SoundWaveView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "sound_wave": SoundWaveView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "sonic_blaster": SonicBlasterView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/sonic_blaster.py b/src/dungeon/render/assets/sonic_blaster.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/sonic_blaster.py
+@@ -0,0 +1,28 @@
++"""The sonic blaster the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SONIC_BLASTER_PALETTE: dict[str, RGBA] = {
++    "g": (120, 128, 146, 255),
++    "c": (200, 200, 210, 255),
++    "d": (70, 74, 88, 255),
++    "l": (180, 188, 204, 255),
++}
++
++SONIC_BLASTER_ART: Grid = (  # pointing right
++    "................",
++    "....cccccccc....",
++    "...ccccccccc....",
++    "..ggggggcccccc..",
++    "..ggggggcccccc..",
++    "..ggggggcccccc..",
++    "....gggggggg....",
++)
++
++
++class SonicBlasterView(WeaponView):
++    SPRITES = {"sonic_blaster": SpriteSpec((SONIC_BLASTER_ART,), SONIC_BLASTER_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/sound_wave.py b/src/dungeon/render/assets/sound_wave.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/sound_wave.py
+@@ -0,0 +1,24 @@
++"""The hero's sound wave projectile: pale curved ripples."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SOUND_WAVE_PALETTE: dict[str, RGBA] = {
++    "p": (240, 245, 255, 255),
++    "c": (210, 220, 255, 255),
++}
++
++SOUND_WAVE_ART: Grid = (
++    "..ccc..",
++    ".c...c.",
++    "c.....c",
++    ".c...c.",
++    "..ccc..",
++)
++
++
++class SoundWaveView(ProjectileView):
++    SPRITES = {"sound_wave": SpriteSpec((SOUND_WAVE_ART,), SOUND_WAVE_PALETTE, outline=False)}
++    PUFF_COLOR = (230, 240, 255)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,14 +55,16 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event],
++    knockback_speed: float | None = None
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
++    speed = knockback_speed if knockback_speed is not None else cfg.hit_reaction.knockback_speed
++    monster.knockback = d * speed
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+@@ -118,7 +120,15 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                # sound waves pierce up to 3 monsters and knock back a lot
++                knock_speed = None
++                if p.kind == "sound_wave":
++                    knock_speed = cfg.hit_reaction.knockback_speed * 2.5
++                    # pierce limit
++                    if len(p.hit_ids) >= 3:
++                        # projectile expires after 3 hits
++                        continue
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, knockback_speed=knock_speed)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,10 +59,48 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base_dir = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base_dir = base_dir.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
++    # sonic blaster fires 5 waves in a fan 12° apart
++    if g.kind == "sonic_blaster":
++        num_shots = 5
++        fan_deg = 12.0
++        first_pid = None
++        first_muzzle = None
++        first_dir = None
++        for i in range(num_shots):
++            angle_offset = math.radians((i - num_shots // 2) * fan_deg)
++            direction = base_dir.rotated(angle_offset)
++            muzzle = pivot + direction * g.muzzle_offset
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind=g.projectile,
++                    team=Team.HERO,
++                    pos=muzzle,
++                    vel=direction * g.bullet_speed,
++                    radius=g.bullet_radius,
++                    damage=g.bullet_damage,
++                    lifetime=g.bullet_lifetime,
++                    origin=pivot,
++                    source_id=hero.id,
++                    source_kind="hero",
++                )
++            )
++            if first_pid is None:
++                first_pid = pid
++                first_muzzle = muzzle
++                first_dir = direction
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        # report first projectile for the shot event
++        events.append(ShotFired(first_pid, first_muzzle, first_dir))
++        return
++    # default single projectile
++    direction = base_dir
+     muzzle = pivot + direction * g.muzzle_offset
+     pid = state.new_id()
+     state.projectiles.append(
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,24 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a sonic blaster.
+ 
+-### Pistol
++### Sonic Blaster
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
++| Size | 16 wide, 7 tall | medium |
+ | Ammo | 6 | medium |
+ | Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+ | Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Projectiles per shot | 5, fan 12° apart | |
++| Damage | 0.5 per wave | |
++| Projectile speed | 360 | medium |
++| Range | ~120 px: wave fades after ~0.35 s | |
++| Knockback | large | large |
++| Pierce | up to 3 monsters | |
++| Ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a gun with a big speaker cone where the barrel should be. It fires "sound waves", pale curved ripples.
++Each shot fires 5 sound waves in a fan, 12 degrees apart. Waves fly at medium speed but fade after about a quarter of
++the room. Each does 0.5 damage, knocks monsters back a lot and can pass through up to 3 monsters.

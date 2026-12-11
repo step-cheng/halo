@@ -1,0 +1,154 @@
+{
+  "id": "new_monsters-hellhound",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.900000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-hellhound",
+    "score": 0.8571,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'hellhound' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "hellhound",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "hellhound"
+        ],
+        "got": "hellhound"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "large",
+        "got": 27.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_fast",
+        "got": 240.0000000000004
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.0000000000004,
+          "retreat_near": -0.22182082195443303,
+          "moving_fraction": 0.45677083333333335,
+          "directness": 0.27755613649130145,
+          "backoff_near": 0.15833333333333333
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "lethal",
+        "got": [
+          5
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.55,
+          0.55
+        ]
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 11.460265801931655,
+          "WINDUP": 0.0,
+          "ACTIVE": 41.09860147952588,
+          "RECOVER": 0.0
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 10.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 39,
+    "tool_calls": 38,
+    "completion_tokens": 17964,
+    "prompt_tokens": 911489,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

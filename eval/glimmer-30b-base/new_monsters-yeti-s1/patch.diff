@@ -1,0 +1,392 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class YetiAttackConfig:
++    max_range: float = 240.0
++    windup: float = 1.0
++    aim_lock: float = 0.2
++    boulder_speed: float = 120.0
++    boulder_damage: float = 5
++    boulder_radius: float = 9.0
++    boulder_lifetime: float = 5.0
++    cooldown: tuple[float, float] = (8.0, 12.0)
++    initial_cooldown: tuple[float, float] = (3.0, 6.0)
++    boulder_offset: tuple[float, float] = (0.0, -30.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | YetiAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +285,29 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++YETI = MonsterConfig(
++    kind="yeti",
++    hp=16,
++    speed=45.0,
++    body=BoxDef(40, 60, 0, -30),
++    hurt=BoxDef(45, 60, 0, -30),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "plod",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.DRIFT_TOWARD, 80),
++                    IntentOption(IntentKind.STOP, 20),
++                ),
++            ),
++        )
++    ),
++    attack=YetiAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, YETI)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("yeti", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ice_boulder.py b/src/dungeon/render/assets/ice_boulder.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_boulder.py
+@@ -0,0 +1,31 @@
++"""Ice boulder projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ICE_PALETTE: dict[str, RGBA] = {
++    "i": (180, 220, 240, 255),
++    "d": (140, 180, 210, 255),
++}
++
++ICE_BOULDER: Grid = (
++    ".....iiiii.....",
++    "...iiiiiiiii...",
++    "..iiiiiiiiiii..",
++    ".iiiiiiiiiiiii.",
++    "iiiiiiiiiiiiiii",
++    "iiiiiiiiiiiiiii",
++    ".iiiiiiiiiiiii.",
++    "..iiiiiiiiiii..",
++    "...iiiiiiiii...",
++    ".....iiiii.....",
++)
++
++ICE_BOULDER_SPEC = SpriteSpec((ICE_BOULDER,), ICE_PALETTE, outline=True)
++
++
++class IceBoulderView(ProjectileView):
++    SPRITES = {"ice_boulder": ICE_BOULDER_SPEC}
++    PUFF_COLOR = (180, 220, 240)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,15 +15,18 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_boulder import IceBoulderView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.yeti import YetiView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "yeti": YetiView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_boulder": IceBoulderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/yeti.py b/src/dungeon/render/assets/yeti.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/yeti.py
+@@ -0,0 +1,96 @@
++"""The yeti monster view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase
++
++YETI_PALETTE: dict[str, RGBA] = {
++    "w": (250, 250, 250, 255),
++    "d": (200, 200, 200, 255),
++    "s": (120, 140, 160, 255),
++    "e": (0, 0, 0, 255),
++}
++
++YETI_BODY: Grid = (
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "........dddddddddddddddddddddddddddd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dwwwwwwwwwwwwwwwwwwwwwwwwwwd........",
++    "........dddddddddddddddddddddddddddd........",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++    "............................................",
++)
++
++YETI_RAISE: Grid = YETI_BODY
++
++class YetiView(MonsterView):
++    SPRITES = {
++        "yeti_body": SpriteSpec((YETI_BODY,), YETI_PALETTE, outline=True),
++        "yeti_raise": SpriteSpec((YETI_RAISE,), YETI_PALETTE, outline=True),
++    }
++    ANCHOR = (22, 55)
++    POOF_COLOR = (250, 250, 250)
++
++    def frame(self, m, ctx: DrawContext):
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "yeti_raise", 0
++        if m.vel.length_sq() > 25.0:
++            return "yeti_body", int(ctx.anim_time * 6 + m.id) % 1
++        return "yeti_body", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.yeti import YetiBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "yeti": YetiBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/yeti.py b/src/dungeon/sim/ai/yeti.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/yeti.py
+@@ -0,0 +1,118 @@
++"""Yeti brain: plod slowly toward hero, then WINDUP -> fire ice boulder."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, YetiAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event, IceBoulderFired
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def yeti_attack_config(mcfg: MonsterConfig) -> YetiAttackConfig:
++    if not isinstance(mcfg.attack, YetiAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a YetiAttackConfig")
++    return mcfg.attack
++
++
++def boulder_position(monster: Monster, attack: YetiAttackConfig) -> Vec2:
++    bx, by = attack.boulder_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class YetiBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = yeti_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = yeti_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        bow = boulder_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - bow)
++        if aim.length_sq() > 0.0:
++            aim = aim.normalized()
++        else:
++            aim = monster.facing
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            dist = bow.distance_to(target)
++            # attack when hero is within max_range and line of sight
++            if (
++                monster.attack_cooldown <= 0.0
++                and dist <= a.max_range
++                and segment_clear(bow, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_boulder(state, monster, a, bow, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_boulder(
++    state: GameState, monster: Monster, a: YetiAttackConfig, bow: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="ice_boulder",
++            team=Team.MONSTER,
++            pos=bow,
++            vel=monster.facing * a.boulder_speed,
++            radius=a.boulder_radius,
++            damage=a.boulder_damage,
++            lifetime=a.boulder_lifetime,
++            origin=bow,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(IceBoulderFired(monster.id, pid, bow, monster.facing))
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class IceBoulderFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

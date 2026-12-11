@@ -1,0 +1,341 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,42 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++GOBLIN_BOMBER_ATTACK = TrollAttackConfig(
++    max_range=350.0,
++    draw_time=1.2,
++    aim_lock=0.2,
++    arrow_speed=120.0,
++    arrow_damage=3,
++    arrow_lifetime=1.5,
++    arrow_radius=5.0,
++    cooldown=(2.0, 3.0),
++    initial_cooldown=(0.5, 2.5),
++    bow_offset=(0.0, -6.0),
++)
++
++GOBLIN_BOMBER = MonsterConfig(
++    kind="goblin_bomber",
++    hp=1,
++    speed=50.0,
++    body=BoxDef(14, 12, 0, -6),
++    hurt=BoxDef(16, 16, 0, -8),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.3, 0.9)),
++                ),
++            ),
++        )
++    ),
++    attack=GOBLIN_BOMBER_ATTACK,
++)
++
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, GOBLIN_BOMBER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("goblin_bomber", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bomb.py b/src/dungeon/render/assets/bomb.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bomb.py
+@@ -0,0 +1,32 @@
++"""Bomb projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BOMB_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "f": (255, 200, 50, 255),
++    "r": (255, 80, 80, 255),
++}
++
++BOMB_GRID: Grid = (
++    "..........",
++    "....b.....",
++    "...bbbb...",
++    "...bffb...",
++    "...bbbb...",
++    "....b.....",
++    ".....f....",
++    "....f.....",
++    "....f.....",
++    "..........",
++)
++
++
++class BombView(ProjectileView):
++    SPRITES = {
++        "bomb": SpriteSpec((BOMB_GRID,), BOMB_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (200, 140, 40)
+diff --git a/src/dungeon/render/assets/goblin_bomber.py b/src/dungeon/render/assets/goblin_bomber.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/goblin_bomber.py
+@@ -0,0 +1,64 @@
++"""Goblin bomber monster view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++GOBLIN_PALETTE: dict[str, RGBA] = {
++    "g": (80, 160, 80, 255),
++    "d": (60, 120, 60, 255),
++    "b": (120, 80, 40, 255),
++    "f": (255, 220, 100, 255),
++    "r": (255, 100, 100, 255),
++}
++
++GOBLIN_BODY: Grid = (
++    "..........",
++    "..........",
++    "...gggg...",
++    "..gggggg..",
++    "..gggggg..",
++    "..gggggg..",
++    "..gggggg..",
++    "...gggg...",
++    "..........",
++    "..........",
++)
++
++GOBLIN_WINDUP: Grid = (
++    "..........",
++    "..........",
++    "...gggg...",
++    "..gggggg..",
++    "..gggggg..",
++    "..gggggf..",
++    "..gggggr..",
++    "...gggg...",
++    "..........",
++    "..........",
++)
++
++GOBLIN_BOMBER_MOVE = (GOBLIN_BODY, GOBLIN_BODY)
++
++
++class GoblinBomberView(MonsterView):
++    SPRITES = {
++        "goblin_bomber_move": SpriteSpec(GOBLIN_BOMBER_MOVE, GOBLIN_PALETTE, outline=True),
++        "goblin_bomber_windup": SpriteSpec((GOBLIN_WINDUP,), GOBLIN_PALETTE, outline=True),
++    }
++    ANCHOR = (5, 9)
++    POOF_COLOR = (140, 190, 130)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "goblin_bomber_windup", 0
++        if m.vel.length_sq() > 25.0:
++            return "goblin_bomber_move", int(ctx.anim_time * 8 + m.id) % 2
++        return "goblin_bomber_move", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,7 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bomb import BombView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.goblin_bomber import GoblinBomberView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "goblin_bomber": GoblinBomberView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bomb": BombView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/goblin_bomber.py b/src/dungeon/sim/ai/goblin_bomber.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/goblin_bomber.py
+@@ -0,0 +1,125 @@
++"""Goblin bomber brain: wander aimlessly, then MOVE -> WINDUP -> MOVE with bomb throws."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrollAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def goblin_attack_config(mcfg: MonsterConfig) -> TrollAttackConfig:
++    """The goblin bomber attack config, checked."""
++    if not isinstance(mcfg.attack, TrollAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrollAttackConfig")
++    return mcfg.attack
++
++
++def bomb_position(monster: Monster, attack: TrollAttackConfig) -> Vec2:
++    """Where bombs are released from."""
++    bx, by = attack.bow_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    """True if the bomb origin -> hero hurtbox centre segment crosses no wall or pillar."""
++    attack = goblin_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(bomb_position(monster, attack), target, state.room.statics)
++
++
++class GoblinBomberBrain:
++    """Stateless goblin bomber logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = goblin_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = goblin_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        bomb = bomb_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - bomb)
++        if aim.length_sq() > 0.0:
++            aim = aim.normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and bomb.distance_to(target) <= a.max_range
++                and segment_clear(bomb, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_bomb(state, monster, a, bomb, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Goblin bomber has no melee hitbox."""
++
++
++def _fire_bomb(
++    state: GameState, monster: Monster, a: TrollAttackConfig, bomb_pos: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="bomb",
++            team=Team.MONSTER,
++            pos=bomb_pos,
++            vel=monster.facing * a.arrow_speed,
++            radius=a.arrow_radius,
++            damage=a.arrow_damage,
++            lifetime=a.arrow_lifetime,
++            origin=bomb_pos,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(ArrowFired(monster.id, pid, bomb_pos, monster.facing))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.goblin_bomber import GoblinBomberBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "goblin_bomber": GoblinBomberBrain(),
+     }
+ )
+ 

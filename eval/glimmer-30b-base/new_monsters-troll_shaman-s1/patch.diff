@@ -1,0 +1,426 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,23 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class TrollShamanAttackConfig:
++    max_range: float = 400.0
++    windup: float = 1.0
++    aim_lock: float = 0.15
++    orb_speed: float = 375.0
++    orb_damage: float = 1
++    orb_radius: float = 4.0
++    orb_lifetime: float = 3.0
++    cooldown: tuple[float, float] = (1.8, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    staff_offset: tuple[float, float] = (0.0, -22.0)
++    orb_count: int = 3
++    spread_deg: float = 15.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | TrollShamanAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +286,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++TROLL_SHAMAN = MonsterConfig(
++    kind="troll_shaman",
++    hp=11,
++    speed=55.0,
++    body=BoxDef(28, 14, 0, -7),
++    hurt=BoxDef(32, 32, 0, -16),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                180.0,
++                330.0,
++                (
++                    IntentOption(IntentKind.WANDER, 30),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.STOP, 50),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                330.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=TrollShamanAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +372,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TROLL_SHAMAN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("troll_shaman", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hex_orb.py b/src/dungeon/render/assets/hex_orb.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hex_orb.py
+@@ -0,0 +1,29 @@
++"""Hex orb projectile: glowing green ball."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++HEX_ORB_PALETTE: dict[str, RGBA] = {
++    "g": (80, 200, 80, 255),
++    "y": (180, 255, 180, 255),
++}
++
++HEX_ORB: Grid = (
++    ".y.y.",
++    "y.y.y",
++    ".yyy.",
++    "y.y.y",
++    ".y.y.",
++)
++
++
++class HexOrbView(ProjectileView):
++    SPRITES = {"hex_orb": SpriteSpec((HEX_ORB,), HEX_ORB_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 220, 120)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,8 +15,10 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hex_orb import HexOrbView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.troll_shaman import TrollShamanView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "troll_shaman": TrollShamanView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "hex_orb": HexOrbView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/troll_shaman.py b/src/dungeon/render/assets/troll_shaman.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/troll_shaman.py
+@@ -0,0 +1,114 @@
++"""Troll shaman: hunched green troll with bone necklace, feather mask and staff."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec, overlay
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SHAMAN_PALETTE: dict[str, RGBA] = {
++    "g": (84, 132, 72, 255),
++    "d": (54, 92, 48, 255),
++    "l": (124, 170, 100, 255),
++    "e": (240, 222, 120, 255),
++    "c": (104, 72, 46, 255),
++    "w": (240, 240, 240, 255),
++    "f": (180, 180, 220, 255),
++    "s": (110, 80, 50, 255),
++    "t": (232, 226, 200, 255),
++}
++
++_SHAMAN_HEAD: Grid = (
++    "....................................",
++    "....................................",
++    "....................................",
++    "..............gggggg................",
++    "............gggggggggg..............",
++    "...........gglggggggggg.............",
++    "..........gglgggggggggg.............",
++    "..........ggdddgggdddgg.............",
++    "..........ggegdgggdgegg.............",
++    "..........ggggggddggggg.............",
++    "..........gtgggggggggtg.............",
++    "...........gtdddddddtg..............",
++    "............gggggggggg..............",
++)
++
++_SHAMAN_BODY: Grid = (
++    ".........llllllllllllllll...........",
++    "........gggggggggggggggggg..........",
++    ".......ggggggdddggdddgggggg.........",
++    "......gggggggggggggggggggggg........",
++    "......gggg.gggllllllggg.gggg........",
++    "......gggg.gggllldllggg.gggg........",
++    ".....dggg..gggggggggggg..gggd.......",
++    ".....dggg..gggggggggggg..gggd.......",
++    ".....dggg..gggggggggggg..gggd.......",
++    ".....dddd..cccccccccccc..dddd.......",
++    ".....dddd...cccccccccc...dddd.......",
++    "............cccccccccc..............",
++)
++
++_SHAMAN_ARMS_UP: Grid = (
++    ".........llllllllllllllll...........",
++    "........ggggggggggggggggggggggggg...",
++    ".......ggggggdddggdddgggggggggggg...",
++    "......gggggggggggggggggggggg........",
++    "......gggg.gggllllllggg.............",
++    "......gggg.gggllldllggg.............",
++    ".....dggg..gggggggggggg.............",
++    ".....dggg..gggggggggggg.............",
++    ".....dggg..gggggggggggg.............",
++    ".....dddd..cccccccccccc.............",
++    ".....dddd...cccccccccc..............",
++    "............cccccccccc..............",
++)
++
++_SHAMAN_LEGS_A: Grid = (
++    "...........ggggg..ggggg.............",
++    "...........gggg....gggg.............",
++    "..........gggg......gggg............",
++    "..........gggg......gggg............",
++    ".........dddd........dddd...........",
++    ".........dddd........dddd...........",
++    *("." * 36,) * 5,
++)
++
++_SHAMAN_LEGS_B: Grid = (
++    "...........ggggg..ggggg.............",
++    "............gggg..gggg..............",
++    "............gggg..gggg..............",
++    "............gggg..gggg..............",
++    "...........ddddd..ddddd.............",
++    "...........ddddd..ddddd.............",
++    *("." * 36,) * 5,
++)
++
++_STAFF: Grid = tuple("s" for _ in range(20))
++
++SHAMAN_WALK = (
++    overlay((*_SHAMAN_HEAD, *_SHAMAN_BODY, *_SHAMAN_LEGS_A), _STAFF, 28, 10),
++    overlay((*_SHAMAN_HEAD, *_SHAMAN_BODY, *_SHAMAN_LEGS_B), _STAFF, 28, 10),
++)
++SHAMAN_CAST = overlay((*_SHAMAN_HEAD, *_SHAMAN_ARMS_UP, *_SHAMAN_LEGS_A), _STAFF, 18, 2)
++
++
++class TrollShamanView(MonsterView):
++    SPRITES = {
++        "shaman_walk": SpriteSpec(SHAMAN_WALK, SHAMAN_PALETTE, outline=True),
++        "shaman_cast": SpriteSpec((SHAMAN_CAST,), SHAMAN_PALETTE, outline=True),
++    }
++    ANCHOR = (18, 31)
++    POOF_COLOR = (150, 190, 130)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "shaman_cast", 0
++        if m.vel.length_sq() > 25.0:
++            return "shaman_walk", int(ctx.anim_time * 6 + m.id) % len(SHAMAN_WALK)
++        return "shaman_walk", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.troll_shaman import TrollShamanBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "troll_shaman": TrollShamanBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/troll_shaman.py b/src/dungeon/sim/ai/troll_shaman.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/troll_shaman.py
+@@ -0,0 +1,131 @@
++"""Troll shaman brain: keep distance, wind-up 1 s, then fan three hex orbs."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrollShamanAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def shaman_attack_config(mcfg: MonsterConfig) -> TrollShamanAttackConfig:
++    if not isinstance(mcfg.attack, TrollShamanAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrollShamanAttackConfig")
++    return mcfg.attack
++
++
++def staff_position(monster: Monster, attack: TrollShamanAttackConfig) -> Vec2:
++    sx, sy = attack.staff_offset
++    return Vec2(monster.pos.x + sx, monster.pos.y + sy)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    attack = shaman_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(staff_position(monster, attack), target, state.room.statics)
++
++
++class TrollShamanBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = shaman_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = shaman_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        staff = staff_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - staff).normalized()
++        distance = monster.pos.distance_to(state.hero.pos)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            in_range = staff.distance_to(target) <= a.max_range
++            los = segment_clear(staff, target, state.room.statics)
++            if monster.attack_cooldown <= 0.0 and in_range and los:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_hex_orbs(state, monster, a, staff, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_hex_orbs(
++    state: GameState, monster: Monster, a: TrollShamanAttackConfig, staff: Vec2, events: list[Event]
++) -> None:
++    base = monster.facing
++    if base.length_sq() == 0.0:
++        base = Vec2(1.0, 0.0)
++    count = a.orb_count
++    spread = math.radians(a.spread_deg)
++    # fan centred on base direction
++    for i in range(count):
++        if count == 1:
++            angle = 0.0
++        else:
++            # distribute evenly: -spread*(count-1)/2 .. +spread*(count-1)/2
++            offset = (i - (count - 1) / 2.0) * spread
++            angle = offset
++        dir_vec = base.rotated(angle)
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="hex_orb",
++                team=Team.MONSTER,
++                pos=staff,
++                vel=dir_vec * a.orb_speed,
++                radius=a.orb_radius,
++                damage=a.orb_damage,
++                lifetime=a.orb_lifetime,
++                origin=staff,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )

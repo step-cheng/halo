@@ -1,0 +1,349 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class FrostSpiderAttackConfig:
++    max_range: float = 400.0
++    windup: float = 0.5
++    aim_lock: float = 0.15
++    web_speed: float = 200.0
++    web_damage: float = 1
++    web_lifetime: float = 4.0
++    web_radius: float = 4.0
++    cooldown: tuple[float, float] = (1.9, 2.1)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    spawn_offset: tuple[float, float] = (0.0, -8.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | FrostSpiderAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +285,41 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++
++FROST_SPIDER = MonsterConfig(
++    kind="frost_spider",
++    hp=3,
++    speed=200.0,
++    body=BoxDef(21, 12, 0, -6),
++    hurt=BoxDef(23, 16, 0, -8),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.3, 0.7)),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                180.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 50, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 30),
++                    IntentOption(IntentKind.STRAFE, 20),
++                ),
++            ),
++        )
++    ),
++    attack=FrostSpiderAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +362,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, FROST_SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("frost_spider", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/frost_spider.py b/src/dungeon/render/assets/frost_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/frost_spider.py
+@@ -0,0 +1,53 @@
++"""Frost spider render view: pale blue spider with frosty legs."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++FROST_SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (180, 220, 255, 255),
++    "w": (240, 250, 255, 255),
++    "i": (100, 180, 255, 255),
++}
++
++# Simple 20x15 spider silhouette
++SPIDER_BODY: Grid = (
++    "....................",
++    "....................",
++    "........bbbbbb......",
++    ".......bbbbbbbb.....",
++    "......biiiiiiib.....",
++    ".....biiiiiiiiib....",
++    "....biiiiiiiiiiib...",
++    "...bwwwww..wwwwwb...",
++    "..bwwwww....wwwwwb..",
++    ".bwwwww......wwwwwb.",
++    "bwwwww........wwwwwb",
++    ".bwwwww......wwwwwb.",
++    "..bwwwww....wwwwwb..",
++    "...bwwwww..wwwwwb...",
++    "....................",
++)
++
++
++class FrostSpiderView(MonsterView):
++    SPRITES = {
++        "frost_spider_run": SpriteSpec((SPIDER_BODY,), FROST_SPIDER_PALETTE, outline=True),
++        "frost_spider_windup": SpriteSpec((SPIDER_BODY,), FROST_SPIDER_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 12)
++    POOF_COLOR = (200, 230, 255)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "frost_spider_windup", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "frost_spider_run", int(ctx.anim_time * 8 + m.id) % 1
++        return "frost_spider_run", 0
+diff --git a/src/dungeon/render/assets/frost_web.py b/src/dungeon/render/assets/frost_web.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/frost_web.py
+@@ -0,0 +1,40 @@
++"""Frost web projectile: small white-blue tangle."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++FROST_WEB_PALETTE: dict[str, RGBA] = {
++    "w": (240, 250, 255, 255),
++    "b": (180, 220, 255, 255),
++}
++
++FROST_WEB: Grid = (
++    "........",
++    "...w...w",
++    "..wbbbw.",
++    ".wbbbbbw",
++    ".wbbbbbw",
++    "..wbbbw.",
++    "...w...w",
++    "........",
++)
++
++
++class FrostWebView(ProjectileView):
++    SPRITES = {"frost_web": SpriteSpec((FROST_WEB,), FROST_WEB_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 240, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["frost_web"][0].normal
++        # Draw with slight rotation to follow flight direction
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.frost_spider import FrostSpiderView
++from dungeon.render.assets.frost_web import FrostWebView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "frost_spider": FrostSpiderView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "frost_web": FrostWebView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/frost_spider.py b/src/dungeon/sim/ai/frost_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/frost_spider.py
+@@ -0,0 +1,115 @@
++"""Frost spider brain: backs away when close, spits frost webs."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, FrostSpiderAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def frost_spider_attack_config(mcfg: MonsterConfig) -> FrostSpiderAttackConfig:
++    if not isinstance(mcfg.attack, FrostSpiderAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a FrostSpiderAttackConfig")
++    return mcfg.attack
++
++
++def spawn_position(monster: Monster, attack: FrostSpiderAttackConfig) -> Vec2:
++    ox, oy = attack.spawn_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class FrostSpiderBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = frost_spider_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = frost_spider_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        spawn = spawn_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - spawn).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and spawn.distance_to(target) <= a.max_range
++                and segment_clear(spawn, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._fire_web(state, monster, a, spawn)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++    def _fire_web(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: FrostSpiderAttackConfig,
++        spawn: Vec2,
++    ) -> None:
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="frost_web",
++                team=Team.MONSTER,
++                pos=spawn,
++                vel=monster.facing * a.web_speed,
++                radius=a.web_radius,
++                damage=a.web_damage,
++                lifetime=a.web_lifetime,
++                origin=spawn,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.frost_spider import FrostSpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "frost_spider": FrostSpiderBrain(),
+     }
+ )
+ 

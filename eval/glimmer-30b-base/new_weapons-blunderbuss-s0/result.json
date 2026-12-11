@@ -1,0 +1,244 @@
+{
+  "id": "new_weapons-blunderbuss",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.2,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-blunderbuss",
+    "score": 0.8333,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'blunderbuss' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "blunderbuss"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "scrap"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "blunderbuss",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "blunderbuss",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "scrap",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "scrap"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "blunderbuss",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "scrap",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "blunderbuss"
+        ],
+        "got": "blunderbuss"
+      },
+      {
+        "name": "projectile name",
+        "ok": false,
+        "expected": [
+          "scrap_shot"
+        ],
+        "got": [
+          "scrap"
+        ]
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "slow",
+        "got": 3.0
+      },
+      {
+        "name": "projectiles_per_shot",
+        "ok": true,
+        "expected": 7,
+        "got": 7
+      },
+      {
+        "name": "spread",
+        "ok": false,
+        "expected": 8,
+        "got": [
+          9.059999999999999,
+          9.813,
+          8.322,
+          5.062,
+          10.33,
+          4.370999999999999
+        ]
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 3,
+        "got": 2.7010000000000005
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          90,
+          165
+        ],
+        "got": 158.5000000000002
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "knockback",
+        "ok": false,
+        "expected": "large",
+        "got": 3.75
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 158.5000000000002
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": -0.08124999999999982
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 48,
+    "tool_calls": 47,
+    "completion_tokens": 21785,
+    "prompt_tokens": 1242815,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

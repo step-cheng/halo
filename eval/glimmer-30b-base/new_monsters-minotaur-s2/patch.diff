@@ -1,0 +1,321 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class MinotaurAttackConfig:
++    trigger_range: float = 70.0
++    windup: float = 0.9
++    facing_lock: float = 0.3
++    charge_time: float = 0.35
++    charge_distance: float = 70.0
++    recover: float = 2.0
++    cooldown: tuple[float, float] = (5.0, 8.0)
++    damage: float = 6.0
++    axe: BoxDef = BoxDef(24, 14)
++    axe_reach: float = 28.0
++    axe_offset: tuple[float, float] = (0.0, -18.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | MinotaurAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++MINOTAUR = MonsterConfig(
++    kind="minotaur",
++    hp=13,
++    speed=240.0,
++    body=BoxDef(36, 24, 0, -12),
++    hurt=BoxDef(48, 48, 0, -24),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "charge",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100, jitter_deg=20),
++                ),
++            ),
++        )
++    ),
++    attack=MinotaurAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, MINOTAUR)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("minotaur", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/minotaur.py b/src/dungeon/render/assets/minotaur.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/minotaur.py
+@@ -0,0 +1,98 @@
++"""Minotaur pixel art and view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++MINOTAUR_PALETTE: dict[str, RGBA] = {
++    "b": (140, 90, 60, 255),   # fur
++    "d": (100, 60, 40, 255),   # dark fur
++    "h": (230, 230, 220, 255), # horns
++    "r": (200, 160, 80, 255),  # brass ring
++    "k": (90, 70, 50, 255),    # kilt
++    "f": (70, 50, 40, 255),    # hooves
++    "a": (190, 190, 200, 255), # axe
++}
++
++W = 48
++H = 54
++
++def _base_grid() -> Grid:
++    grid = [['.' for _ in range(W)] for _ in range(H)]
++    # body
++    for y in range(14, 48):
++        for x in range(14, 34):
++            grid[y][x] = 'b'
++    # head
++    for y in range(4, 14):
++        for x in range(20, 28):
++            grid[y][x] = 'b'
++    # horns
++    grid[2][22] = 'h'
++    grid[2][26] = 'h'
++    grid[3][21] = 'h'
++    grid[3][27] = 'h'
++    # ring
++    grid[10][24] = 'r'
++    # kilt
++    for y in range(40, 46):
++        for x in range(16, 32):
++            grid[y][x] = 'k'
++    # hooves
++    grid[51][18] = 'f'
++    grid[51][29] = 'f'
++    # axe shaft
++    for y in range(10, 32):
++        grid[y][36] = 'a'
++    # axe heads
++    grid[10][36] = 'a'
++    grid[12][37] = 'a'
++    grid[30][36] = 'a'
++    grid[32][37] = 'a'
++    return tuple(''.join(row) for row in grid)
++
++MINOTAUR_BASE = _base_grid()
++
++# Simple two-frame run: second frame shifts hooves slightly
++def _run_frame(offset: int) -> Grid:
++    base = [list(row) for row in MINOTAUR_BASE]
++    # move hooves a bit
++    for y in range(48, 52):
++        for x in range(14, 34):
++            if base[y][x] == 'b':
++                # leave
++                pass
++    # tiny leg wobble by changing a couple pixels
++    if offset:
++        # shift lower body a bit
++        for y in range(44, 48):
++            for x in range(14, 34):
++                if x % 2 == 0:
++                    base[y][x] = 'd'
++    return tuple(''.join(row) for row in base)
++
++MINOTAUR_RUN_FRAMES = (_run_frame(0), _run_frame(1))
++
++MINOTAUR_WINDUP = MINOTAUR_BASE
++MINOTAUR_CHARGE = MINOTAUR_BASE
++
++
++class MinotaurView(MonsterView):
++    SPRITES = {
++        "minotaur_run": SpriteSpec(MINOTAUR_RUN_FRAMES, MINOTAUR_PALETTE, outline=True),
++        "minotaur_windup": SpriteSpec((MINOTAUR_WINDUP,), MINOTAUR_PALETTE, outline=True),
++        "minotaur_charge": SpriteSpec((MINOTAUR_CHARGE,), MINOTAUR_PALETTE, outline=True),
++    }
++    ANCHOR = (24, 50)
++    POOF_COLOR = (170, 120, 90)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "minotaur_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "minotaur_charge", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "minotaur_run", int(ctx.anim_time * 6 + m.id) % len(MINOTAUR_RUN_FRAMES)
++        return "minotaur_run", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.minotaur import MinotaurView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "minotaur": MinotaurView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/minotaur.py b/src/dungeon/sim/ai/minotaur.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/minotaur.py
+@@ -0,0 +1,109 @@
++"""Minotaur brain: always chase, wind-up then charge through axe swing."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, MinotaurAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++CHARGE = AttackPhase.ACTIVE
++
++
++def minotaur_attack_config(mcfg: MonsterConfig) -> MinotaurAttackConfig:
++    if not isinstance(mcfg.attack, MinotaurAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a MinotaurAttackConfig")
++    return mcfg.attack
++
++
++def axe_hitbox(monster: Monster, attack: MinotaurAttackConfig) -> AABB:
++    mx, my = attack.axe_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.axe_reach
++    return AABB.from_center(c.x, c.y, attack.axe.w, attack.axe.h)
++
++
++class MinotaurBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = minotaur_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = CHARGE
++                monster.attack_timer = a.charge_time
++                monster.attack = AttackInstance(state.new_id())
++                speed = a.charge_distance / a.charge_time if a.charge_time > 0 else 0.0
++                monster.vel = monster.facing * speed
++        elif phase is CHARGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                speed = a.charge_distance / a.charge_time if a.charge_time > 0 else 0.0
++                monster.vel = monster.facing * speed
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                # very long rest: cooldown drawn from band
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not CHARGE or monster.attack is None:
++            return
++        a = minotaur_attack_config(mcfg)
++        hitbox = axe_hitbox(monster, a)
++        melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events)
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.minotaur import MinotaurBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "minotaur": MinotaurBrain(),
+     }
+ )
+ 

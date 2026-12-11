@@ -1,0 +1,247 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    projectile_pierce: int = 1
++    knockback_multiplier: float = 1.0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++CATAPULT = GunConfig(
++    kind="catapult",
++    projectile="boulder",
++    fire_cooldown=0.30,
++    magazine=1,
++    reload_time=3.0,
++    bullet_speed=220.0,
++    bullet_damage=4,
++    bullet_lifetime=1.1,
++    bullet_radius=6.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++    projectile_pierce=2,
++    knockback_multiplier=2.0,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = CATAPULT
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/boulder.py b/src/dungeon/render/assets/boulder.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/boulder.py
+@@ -0,0 +1,35 @@
++"""The hero's boulder: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BOULDER_PALETTE: dict[str, RGBA] = {
++    "g": (130, 130, 130, 255),
++    "d": (90, 90, 90, 255),
++}
++BOULDER: Grid = (
++    "....g....",
++    "...ggg...",
++    "..ggggg..",
++    ".ggggggg.",
++    "..ggggg..",
++    "...ggg...",
++    "....g....",
++)
++
++
++class BoulderView(ProjectileView):
++    SPRITES = {"boulder": SpriteSpec((BOULDER,), BOULDER_PALETTE, outline=True)}
++    PUFF_COLOR = (180, 180, 180)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Draw the boulder without a trail."""
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/catapult.py b/src/dungeon/render/assets/catapult.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/catapult.py
+@@ -0,0 +1,27 @@
++"""The hero's catapult: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++CATAPULT_PALETTE: dict[str, RGBA] = {
++    "w": (160, 130, 100, 255),
++    "d": (110, 90, 70, 255),
++    "l": (130, 100, 80, 255),
++}
++
++CATAPULT_ART: Grid = (  # pointing right
++    "..............",
++    "...wwwwwww....",
++    "..wdddddww....",
++    ".wdddlllldw...",
++    ".wddddddd.w...",
++    "..wwwwwwww....",
++    "......w.......",
++)
++
++
++class CatapultView(WeaponView):
++    SPRITES = {"catapult": SpriteSpec((CATAPULT_ART,), CATAPULT_PALETTE, outline=True)}
++    GRIP = (2, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+-from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.boulder import BoulderView
++from dungeon.render.assets.catapult import CatapultView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -29,14 +29,14 @@
+ 
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+-        "bullet": BulletView,
++        "boulder": BoulderView,
+         "arrow": ArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "catapult": CatapultView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,14 +55,14 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback_multiplier: float = 1.0
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
++    monster.knockback = d * cfg.hit_reaction.knockback_speed * knockback_multiplier
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+@@ -114,15 +114,27 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            # projectile destroyed
+             continue
+         if hit is not None and hit.target_id is not None:
+-            p.hit_ids.append(hit.target_id)
+-            if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+-            else:
+-                source = _source_monster(p, state, monsters_by_id)
+-                damage_hero(state, p.damage, source, cfg, events)
++            contact = start + (end - start) * hit.t
++            p.pos = contact
++            # prevent hitting same target again
++            if hit.target_id not in p.hit_ids:
++                p.hit_ids.append(hit.target_id)
++                if p.team is Team.HERO:
++                    damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, p.knockback_multiplier)
++                else:
++                    source = _source_monster(p, state, monsters_by_id)
++                    damage_hero(state, p.damage, source, cfg, events)
++            # projectile continues if it hasn't exhausted its pierce budget
++            p.age += dt
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            if p.lifetime > 0.0 and len(p.hit_ids) < p.max_hits:
++                survivors.append(p)
++            # else drop it
+             continue
++        # no hit
+         p.pos = end
+         p.age += dt
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,8 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            max_hits=g.projectile_pierce,
++            knockback_multiplier=g.knockback_multiplier,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,8 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    max_hits: int = 1
++    knockback_multiplier: float = 1.0
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+diff --git a/tests/test_render_sprite.py b/tests/test_render_sprite.py
+--- a/tests/test_render_sprite.py
++++ b/tests/test_render_sprite.py
+@@ -43,12 +43,12 @@
+     return rows
+ 
+ 
+-def test_bullet_png_matches_grid_pixels(tmp_path: Path) -> None:
+-    out = tmp_path / "bullet.png"
+-    result = run_tool("bullet", "--scale", "1", "--background", "#000000", "--out", str(out))
++def test_boulder_png_matches_grid_pixels(tmp_path: Path) -> None:
++    out = tmp_path / "boulder.png"
++    result = run_tool("boulder", "--scale", "1", "--background", "#000000", "--out", str(out))
+     assert result.returncode == 0, result.stderr
+-    spec = SPRITES["bullet"]
+-    expected = grid_pixels(spec.frames[0], spec.palette, "bullet", spec.outline)
++    spec = SPRITES["boulder"]
++    expected = grid_pixels(spec.frames[0], spec.palette, "boulder", spec.outline)
+     rows = decode_png(out.read_bytes())
+     opaque = [[c if c[3] else (0, 0, 0, 255) for c in row] for row in expected]
+     assert rows == [list(row) for row in opaque]

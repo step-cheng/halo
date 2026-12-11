@@ -1,0 +1,256 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,16 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class MimicAttackConfig:
++    trigger_range: float = 24.0
++    damage: float = 4.0
++    cooldown: tuple[float, float] = (6.0, 10.0)
++    active_time: float = 0.15
++    hitbox: BoxDef = BoxDef(20, 20)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | MimicAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +279,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++MIMIC = MonsterConfig(
++    kind="mimic",
++    hp=6,
++    speed=0.0,
++    body=BoxDef(24, 12, 0, -6),
++    hurt=BoxDef(24, 20, 0, -10),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.STOP, 100),
++                ),
++            ),
++        )
++    ),
++    attack=MimicAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +343,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, MIMIC)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("mimic", 1), SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/mimic.py b/src/dungeon/render/assets/mimic.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/mimic.py
+@@ -0,0 +1,67 @@
++"""Mimic monster: a wooden chest that snaps when the hero gets close."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++MIMIC_PALETTE: dict[str, RGBA] = {
++    "w": (139, 69, 19, 255),
++    "g": (218, 165, 32, 255),
++    "d": (101, 67, 33, 255),
++    "t": (245, 245, 240, 255),
++    "r": (200, 50, 50, 255),
++}
++
++MIMIC_CLOSED: Grid = (
++    "........................",
++    "............gggg........",
++    "..........ggwwwwgg......",
++    "........gwwwwwwwwwg.....",
++    ".......gwwwwwwwwwwwg....",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    ".......gwwwwwwwwwwwg....",
++    "........gwwwwwwwwwg.....",
++    "..........ggwwwwgg......",
++    "............gggg........",
++    "........................",
++)
++
++MIMIC_OPEN: Grid = (
++    "........................",
++    "............gggg........",
++    "..........ggttttgg......",
++    "........gttttttttwg.....",
++    ".......gttttttttttwg....",
++    "......gttrrrrrrrrwg.....",
++    "......gttrrrrrrrrwg.....",
++    "......gttrrrrrrrrwg.....",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    "......gwwwwwwwwwwwwwg...",
++    ".......gwwwwwwwwwwwg....",
++    "........gwwwwwwwwwg.....",
++    "..........ggwwwwgg......",
++    "............gggg........",
++    "........................",
++)
++
++
++class MimicView(MonsterView):
++    SPRITES = {
++        "mimic_closed": SpriteSpec((MIMIC_CLOSED,), MIMIC_PALETTE, outline=True),
++        "mimic_open": SpriteSpec((MIMIC_OPEN,), MIMIC_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 15)
++    POOF_COLOR = (180, 120, 80)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "mimic_open", 0
++        return "mimic_closed", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.mimic import MimicView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "mimic": MimicView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/mimic.py b/src/dungeon/sim/ai/mimic.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/mimic.py
+@@ -0,0 +1,81 @@
++"""Mimic brain: sits still, snaps instantly when hero is very close."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, MimicAttackConfig
++from dungeon.geometry import AABB, Vec2, ZERO
++from dungeon.sim.ai.behaviours import update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def mimic_attack_config(mcfg: MonsterConfig) -> MimicAttackConfig:
++    if not isinstance(mcfg.attack, MimicAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a MimicAttackConfig")
++    return mcfg.attack
++
++
++class MimicBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list,
++    ) -> None:
++        a = mimic_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            monster.vel = ZERO
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_time
++                monster.attack = AttackInstance(state.new_id())
++                if offset.length_sq() > 0.0:
++                    monster.facing = offset.normalized()
++                return
++            # stay still, but keep intent system happy
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            return
++
++        # ACTIVE snap
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer <= 0.0:
++            monster.attack = None
++            monster.attack_phase = AttackPhase.MOVE
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list,
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = mimic_attack_config(mcfg)
++        hb = a.hitbox
++        hitbox = AABB.from_center(
++            monster.pos.x + hb.ox,
++            monster.pos.y + hb.oy,
++            hb.w,
++            hb.h,
++        )
++        melee_hit(state, monster, monster.attack, hitbox, int(a.damage), cfg, events)
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.mimic import MimicBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "mimic": MimicBrain(),
+     }
+ )
+ 

@@ -1,0 +1,431 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,42 @@
+ )
+ 
+ 
++BLOATED_ZOMBIE_ATTACK = TrollAttackConfig(
++    max_range=360.0,
++    draw_time=1.4,
++    aim_lock=0.3,
++    arrow_speed=90.0,
++    arrow_damage=3,
++    arrow_lifetime=5.0,
++    arrow_radius=12.0,
++    cooldown=(7.0, 10.0),
++    initial_cooldown=(0.5, 2.5),
++    bow_offset=(0.0, -22.0),
++)
++
++BLOATED_ZOMBIE = MonsterConfig(
++    kind="bloated_zombie",
++    hp=12,
++    speed=45.0,
++    body=BoxDef(40, 24, 0, -12),
++    hurt=BoxDef(48, 48, 0, -24),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "shamble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 80, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                ),
++            ),
++        )
++    ),
++    attack=BLOATED_ZOMBIE_ATTACK,
++)
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -332,4 +368,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig(monsters=(WOLF, TROLL, BLOATED_ZOMBIE), spawns=(SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bloated_zombie", 1)))
+diff --git a/src/dungeon/render/assets/bile_glob.py b/src/dungeon/render/assets/bile_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bile_glob.py
+@@ -0,0 +1,47 @@
++"""Bile glob projectile view."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BILE_PALETTE: dict[str, RGBA] = {
++    "g": (210, 220, 80, 255),   # sickly yellow-green
++    "d": (150, 170, 60, 255),   # darker shade
++}
++
++BILE_GLOB: Grid = (
++    "................",
++    "................",
++    "........g.......",
++    ".....ggggggg....",
++    "....ggggggggg...",
++    "...ggggggggggg..",
++    "...ggggggggggg..",
++    "...ggggggggggg..",
++    "..ggggggggggggg.",
++    "...ggggggggggg..",
++    "...ggggggggggg..",
++    "...ggggggggggg..",
++    "....ggggggggg...",
++    ".....ggggggg....",
++    "........g.......",
++    "................",
++)
++
++class BileGlobView(ProjectileView):
++    SPRITES = {"bile_glob": SpriteSpec((BILE_GLOB,), BILE_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 220, 80)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["bile_glob"][0].normal
++        # centre the blob on its position
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,17 +13,20 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bile_glob import BileGlobView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.zombie import ZombieView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "bloated_zombie": ZombieView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bile_glob": BileGlobView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/zombie.py b/src/dungeon/render/assets/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/zombie.py
+@@ -0,0 +1,152 @@
++"""Bloated zombie pixel art and view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "p": (120, 100, 140, 255),  # purple-green skin
++    "d": (80, 60, 100, 255),   # dark skin
++    "l": (160, 140, 180, 255), # light highlight
++    "s": (200, 200, 200, 255), # stitches
++}
++
++_ZOMBIE_BODY: Grid = (
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "....................................",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppspspspspspspppppppp.....",
++    "........ppppspspspspspsppppp........",
++    "........ppppspspspspspsppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++)
++
++# Two walk frames – slight arm shift
++_ZOMBIE_BODY_B: Grid = (
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "....................................",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppspspspspspspppppppp.....",
++    "........ppppspspspspspsppppp........",
++    "........ppppspspspspspsppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++)
++
++ZOMBIE_WALK = (_ZOMBIE_BODY, _ZOMBIE_BODY_B)
++
++# Vomit pose – reuse body with slight emphasis
++_ZOMBIE_VOMIT: Grid = (
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "...............pppppp...............",
++    "....................................",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppppppppppppppppppppp.....",
++    ".....pppppppspspspspspspppppppp.....",
++    "........ppppspspspspspsppppp........",
++    "........ppppspspspspspsppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "........pppppppppppppppppppp........",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++    "....................................",
++)
++
++class ZombieView(MonsterView):
++    SPRITES = {
++        "zombie_walk": SpriteSpec(ZOMBIE_WALK, ZOMBIE_PALETTE, outline=True),
++        "zombie_vomit": SpriteSpec((_ZOMBIE_VOMIT,), ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (18, 34)
++    POOF_COLOR = (130, 110, 150)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "zombie_vomit", 0
++        if m.vel.length_sq() > 25.0:
++            return "zombie_walk", int(ctx.anim_time * 4 + m.id) % len(ZOMBIE_WALK)
++        return "zombie_walk", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.zombie import ZombieBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bloated_zombie": ZombieBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/zombie.py b/src/dungeon/sim/ai/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/zombie.py
+@@ -0,0 +1,116 @@
++"""Bloated zombie brain: shamble toward the hero, then WINDUP -> fire bile glob."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrollAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def zombie_attack_config(mcfg: MonsterConfig) -> TrollAttackConfig:
++    """The bloated zombie attack config, checked."""
++    if not isinstance(mcfg.attack, TrollAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrollAttackConfig")
++    return mcfg.attack
++
++
++def vomit_position(monster: Monster, attack: TrollAttackConfig) -> Vec2:
++    """Where bile globs are released from."""
++    bx, by = attack.bow_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class ZombieBrain:
++    """Stateless bloated zombie logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = zombie_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = zombie_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        vomit = vomit_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - vomit).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and vomit.distance_to(target) <= a.max_range
++                and segment_clear(vomit, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_bile(state, monster, a, vomit, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Zombies have no melee hitbox."""
++
++
++def _fire_bile(
++    state: GameState, monster: Monster, a: TrollAttackConfig, vomit: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="bile_glob",
++            team=Team.MONSTER,
++            pos=vomit,
++            vel=monster.facing * a.arrow_speed,
++            radius=a.arrow_radius,
++            damage=a.arrow_damage,
++            lifetime=a.arrow_lifetime,
++            origin=vomit,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    events.append(ArrowFired(monster.id, pid, vomit, monster.facing))

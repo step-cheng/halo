@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-firework_launcher",
+  "sample_index": 3,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.099999999999997,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-firework_launcher",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_collision::test_bullet_destroyed_by_wall"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 61,
+    "tool_calls": 62,
+    "completion_tokens": 35921,
+    "prompt_tokens": 2196599,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

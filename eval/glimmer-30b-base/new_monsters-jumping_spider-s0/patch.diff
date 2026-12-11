@@ -1,0 +1,210 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,40 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++SPIDER = MonsterConfig(
++    kind="spider",
++    hp=1,
++    speed=140.0,
++    body=BoxDef(10, 8, 0, -4),
++    hurt=BoxDef(14, 12, 0, -6),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=60.0,
++        windup=0.15,
++        facing_lock=0.05,
++        lunge_time=0.12,
++        lunge_distance=36.0,
++        recover=0.25,
++        cooldown=1.0,
++        damage=1,
++        bite=BoxDef(8, 8),
++        bite_reach=8.0,
++        mouth_offset=(0.0, -3.0),
++    ),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +347,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("spider", 4))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.spider import SpiderView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "spider": SpiderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/spider.py b/src/dungeon/render/assets/spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/spider.py
+@@ -0,0 +1,120 @@
++"""The jumping spider: tiny fuzzy spider seen from above."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),   # black body
++    "f": (50, 50, 50, 255),   # fuzzy
++    "w": (240, 240, 240, 255), # white leg bands
++    "e": (255, 255, 180, 255), # shiny eyes
++    "p": (80, 180, 180, 255),  # blue-green patch
++}
++
++# Base hop frames – two frames for hopping
++SPIDER_HOP_A: Grid = (
++    "..............",
++    "......ee......",
++    ".....eeee.....",
++    "....effffe....",
++    "....fbbbbf....",
++    "....fbbppf....",
++    "....fbbbbf....",
++    "...f...f...f..",
++    "..f...w...f...",
++    ".f......f.....",
++    "..............",
++    "..............",
++)
++
++SPIDER_HOP_B: Grid = (
++    "..............",
++    "......ee......",
++    ".....eeee.....",
++    "....effffe....",
++    "....fbbbbf....",
++    "....fbbppf....",
++    "....fbbbbf....",
++    "...f..f..f....",
++    "..f.w...w.f...",
++    ".f......f.....",
++    "..............",
++    "..............",
++)
++
++SPIDER_HOP = (SPIDER_HOP_A, SPIDER_HOP_B)
++
++# Wind-up / ready pose – legs tucked
++SPIDER_READY: Grid = (
++    "..............",
++    "......ee......",
++    ".....eeee.....",
++    "....effffe....",
++    "....fbbbbf....",
++    "....fbbppf....",
++    "....fbbbbf....",
++    "..............",
++    "..............",
++    "..............",
++    "..............",
++    "..............",
++)
++
++# Leap pose – body stretched a little forward
++SPIDER_LEAP: Grid = (
++    "..............",
++    "......ee......",
++    ".....eeee.....",
++    "....effffe....",
++    "...fbbbbbbf...",
++    "...fbbbppbf...",
++    "...fbbbbbbf...",
++    "...f...f...f..",
++    "..f...w...f...",
++    ".f......f.....",
++    "..............",
++    "..............",
++)
++
++
++class SpiderView(MonsterView):
++    SPRITES = {
++        "spider_hop": SpriteSpec(SPIDER_HOP, SPIDER_PALETTE, outline=True),
++        "spider_ready": SpriteSpec((SPIDER_READY,), SPIDER_PALETTE, outline=True),
++        "spider_leap": SpriteSpec((SPIDER_LEAP,), SPIDER_PALETTE, outline=True),
++    }
++    ANCHOR = (7, 9)
++    POOF_COLOR = (80, 120, 150)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "spider_ready", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "spider_leap", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "spider_hop", int(ctx.anim_time * 10 + m.id) % len(SPIDER_HOP)
++        return "spider_hop", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """No extra art for spider; could draw a flash."""
++        return None
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            # draw bite hitbox for debugging
++            try:
++                a = wolf_attack_config(ctx.cfg.monster(m.kind))
++                canvas.box(bite_hitbox(m, a), (255, 50, 50))
++            except Exception:
++                pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "spider": WolfBrain(),
+     }
+ )
+ 

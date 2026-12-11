@@ -1,0 +1,249 @@
+{
+  "id": "new_weapons-ice_cannon",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.000000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-ice_cannon",
+    "score": 0.8824,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'ice_cannon' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "ice_cannon"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "ice_chunk"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "ice_cannon",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "ice_cannon",
+          "ice_chunk",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "ice_chunk"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "ice_cannon",
+          "ice_chunk",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "ice_cannon"
+        ],
+        "got": "ice_cannon"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "ice_chunk"
+        ],
+        "got": [
+          "ice_chunk"
+        ]
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": 2,
+        "got": 2
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "slow",
+        "got": 3.0
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 3,
+        "got": 3.0
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          250.0
+        ]
+      },
+      {
+        "name": "knockback",
+        "ok": false,
+        "expected": "large",
+        "got": 3.75
+      },
+      {
+        "name": "damage_over_time",
+        "ok": true,
+        "expected": false,
+        "got": null
+      },
+      {
+        "name": "area_of_effect",
+        "ok": true,
+        "expected": {
+          "damage": 1
+        },
+        "got": {
+          "on_monster": {
+            "radius": 44.015625,
+            "damage": 1.0
+          },
+          "on_wall": {
+            "radius": 31.921875,
+            "damage": 1.0
+          }
+        }
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 513.8333333333338
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "measured hit radius": [
+            4.008,
+            {
+              "width": 6.0,
+              "height": 5.0
+            }
+          ]
+        }
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 41,
+    "tool_calls": 40,
+    "completion_tokens": 18928,
+    "prompt_tokens": 995434,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

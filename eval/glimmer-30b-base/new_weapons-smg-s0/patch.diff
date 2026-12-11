@@ -1,0 +1,201 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    burst_count: int = 1
++    burst_interval: float = 0.0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++SMG = GunConfig(
++    kind="smg",
++    projectile="smg_bullet",
++    fire_cooldown=0.0666667,
++    magazine=30,
++    reload_time=1.2,
++    bullet_speed=600.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.9,
++    bullet_radius=2.0,
++    spread_deg=4.0,
++    muzzle_offset=15.0,
++    burst_count=1,
++    burst_interval=0.0,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = SMG
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.smg import SmgView
++from dungeon.render.assets.smg_bullet import SmgBulletView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -30,6 +32,7 @@
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+         "bullet": BulletView,
++        "smg_bullet": SmgBulletView,
+         "arrow": ArrowView,
+     }
+ )
+@@ -37,6 +40,7 @@
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "smg": SmgView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/smg.py b/src/dungeon/render/assets/smg.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smg.py
+@@ -0,0 +1,27 @@
++"""The SMG the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SMG_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "g": (60, 70, 80, 255),
++    "l": (120, 130, 140, 255),
++}
++
++SMG_ART: Grid = (
++    "................",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++)
++
++
++class SmgView(WeaponView):
++    SPRITES = {"smg": SpriteSpec((SMG_ART,), SMG_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/smg_bullet.py b/src/dungeon/render/assets/smg_bullet.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smg_bullet.py
+@@ -0,0 +1,39 @@
++"""The hero's SMG bullet: pixel art and trail."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SMG_BULLET_PALETTE: dict[str, RGBA] = {
++    "y": (255, 222, 64, 255),
++    "w": (255, 255, 236, 255),
++}
++
++SMG_BULLET: Grid = (
++    ".......",
++    "..yyy..",
++    ".yyyyy.",
++    "..yyy..",
++    ".......",
++)
++
++
++class SmgBulletView(ProjectileView):
++    SPRITES = {"smg_bullet": SpriteSpec((SMG_BULLET,), SMG_BULLET_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 4 fading trail pixels behind the bullet, then the bullet."""
++        d = p.vel.normalized()
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 200 - k * 40
++            canvas.set_at(p.pos - d * (k + 2), (shade, shade * 4 // 5, 40))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -54,6 +54,8 @@
+     ammo: int
+     cooldown: float = 0.0  # time until the next shot is allowed
+     reload_timer: float = 0.0  # time left in the current reload; 0 = not reloading
++    burst_remaining: int = 0
++    burst_timer: float = 0.0
+ 
+     @property
+     def reloading(self) -> bool:
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,24 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with an SMG.
+ 
+-### Pistol
++### SMG
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
++| Size | 16 wide, 7 tall | medium |
++| Ammo | 30 | high |
++| Reload time | 1.0 s, started by hand or by firing an empty magazine | fast |
++| Time between shots | 0.06 s within a burst; 0.35 s between bursts | |
++| Projectiles per shot | 1 | |
++| Projectile spread | none | |
++| Scatter | up to 4 degrees from the aim | |
++| Sequential burst | 5 bullets per trigger pull, 0.06 s apart | |
++| Damage | 0.5 per bullet | |
++| Projectile speed | 600 | fast |
++| Range | ~540 px: a bullet disappears after 0.9 s | |
++| Knockback | none | |
+ | Pierce, ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a compact black submachine gun with a short barrel and a long magazine, medium-sized — a bit bigger than the pistol but shorter than the hero is tall. It fires `smg_bullet`s, small yellow bullets with a short glowing trail, and its hitbox is a circle of radius 2.

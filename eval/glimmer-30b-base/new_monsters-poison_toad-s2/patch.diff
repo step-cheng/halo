@@ -1,0 +1,359 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class PoisonToadAttackConfig:
++    max_range: float = 300.0
++    windup: float = 0.4
++    aim_lock: float = 0.15
++    projectile_speed: float = 80.0
++    projectile_damage: float = 1
++    projectile_lifetime: float = 3.0
++    projectile_radius: float = 6.0
++    cooldown: tuple[float, float] = (1.6, 1.6)
++    initial_cooldown: tuple[float, float] = (0.5, 2.0)
++    mouth_offset: tuple[float, float] = (0.0, -8.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | PoisonToadAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++POISON_TOAD = MonsterConfig(
++    kind="poison_toad",
++    hp=3,
++    speed=50.0,
++    body=BoxDef(21, 10, 0, -5),
++    hurt=BoxDef(21, 21, 0, -10.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 80),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=PoisonToadAttackConfig(),
++    intent_duration=(0.8, 1.5),
+ )
+ 
+ 
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, POISON_TOAD)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("poison_toad", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/poison_glob.py b/src/dungeon/render/assets/poison_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/poison_glob.py
+@@ -0,0 +1,30 @@
++"""Poison glob projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++
++GLOB_PALETTE: dict[str, RGBA] = {
++    "g": (60, 180, 80, 255),
++    "l": (100, 220, 120, 255),
++    "d": (40, 120, 60, 255),
++}
++
++GLOB: Grid = (
++    ".....l.....",
++    "...lllll...",
++    "..lllllll..",
++    ".lllllllll.",
++    ".lgddgglg..",
++    ".lllllllll.",
++    "..lllllll..",
++    "...lllll...",
++    ".....l.....",
++)
++
++
++class PoisonGlobView(ProjectileView):
++    SPRITES = {"poison_glob": SpriteSpec((GLOB,), GLOB_PALETTE, outline=False)}
++    PUFF_COLOR = (100, 200, 120)
+diff --git a/src/dungeon/render/assets/poison_toad.py b/src/dungeon/render/assets/poison_toad.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/poison_toad.py
+@@ -0,0 +1,85 @@
++"""Poison toad: pixel art and view. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TOAD_PALETTE: dict[str, RGBA] = {
++    "p": (128, 64, 160, 255),  # purple skin
++    "d": (96, 48, 120, 255),   # darker purple
++    "l": (180, 120, 200, 255), # light purple
++    "o": (255, 140, 0, 255),   # orange warning spots
++    "e": (255, 215, 0, 255),   # gold eyes
++    "w": (245, 245, 240, 255), # teeth/white
++}
++
++_TOAD_BODY: Grid = (
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++    "............ppp............",
++    "..........ppppppp..........",
++    ".........ppppppppp.........",
++    "........pppepppepp.........",
++    ".......ppppppppppppp.......",
++    "......ppppppppppppppp......",
++    "......ppppppppppppppp......",
++    ".......ppppppppppppp.......",
++    ".......ppppppppppppp.......",
++    "........ppppppppppp........",
++    ".........ppppppppp.........",
++    "..........ppppppp..........",
++    "............ppp............",
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++)
++
++_TOAD_SPIT: Grid = (
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++    "............ppp............",
++    "..........ppppppp..........",
++    ".........ppppppppp.........",
++    "........pppepppepp.........",
++    ".......ppppppppppppp.......",
++    "......ppppppppppppppp......",
++    "......ppppppppppppppp......",
++    ".......ppppppppppppp.......",
++    ".......ppppppppppppp.......",
++    "........ppppppppppp........",
++    ".........ppppppppp.........",
++    "..........ppppppp..........",
++    "............ppp............",
++    "...........................",
++    "...........................",
++    "...........................",
++    "...........................",
++)
++
++
++class ToadView(MonsterView):
++    SPRITES = {
++        "poison_toad_idle": SpriteSpec((_TOAD_BODY,), TOAD_PALETTE, outline=True),
++        "poison_toad_spit": SpriteSpec((_TOAD_SPIT,), TOAD_PALETTE, outline=True),
++    }
++    ANCHOR = (13, 18)
++    POOF_COLOR = (180, 120, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "poison_toad_spit", 0
++        return "poison_toad_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.poison_glob import PoisonGlobView
++from dungeon.render.assets.poison_toad import ToadView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "poison_toad": ToadView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "poison_glob": PoisonGlobView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/poison_toad.py b/src/dungeon/sim/ai/poison_toad.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/poison_toad.py
+@@ -0,0 +1,115 @@
++"""Poison toad brain: wander slowly, then MOVE -> WINDUP -> fire poison glob."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, PoisonToadAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def poison_toad_attack_config(mcfg: MonsterConfig) -> PoisonToadAttackConfig:
++    if not isinstance(mcfg.attack, PoisonToadAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a PoisonToadAttackConfig")
++    return mcfg.attack
++
++
++def mouth_position(monster: Monster, attack: PoisonToadAttackConfig) -> Vec2:
++    mx, my = attack.mouth_offset
++    return Vec2(monster.pos.x + mx, monster.pos.y + my)
++
++
++class PoisonToadBrain:
++    """Stateless poison toad logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = poison_toad_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = poison_toad_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        mouth = mouth_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - mouth).normalized()
++        distance = monster.pos.distance_to(state.hero.pos)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # can see hero and within range?
++            if (
++                monster.attack_cooldown <= 0.0
++                and mouth.distance_to(target) <= a.max_range
++                and segment_clear(mouth, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, (state.hero.pos - monster.pos).normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_glob(state, monster, a, mouth, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_glob(
++    state: GameState, monster: Monster, a: PoisonToadAttackConfig, mouth: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="poison_glob",
++            team=Team.MONSTER,
++            pos=mouth,
++            vel=monster.facing * a.projectile_speed,
++            radius=a.projectile_radius,
++            damage=a.projectile_damage,
++            lifetime=a.projectile_lifetime,
++            origin=mouth,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.poison_toad import PoisonToadBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "poison_toad": PoisonToadBrain(),
+     }
+ )
+ 

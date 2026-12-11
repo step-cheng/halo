@@ -1,0 +1,236 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -133,6 +133,20 @@
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
++GAUSS_RIFLE = GunConfig(
++    kind="gauss_rifle",
++    projectile="gauss_slug",
++    fire_cooldown=1.0,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=900.0,
++    bullet_damage=3,
++    bullet_lifetime=1.5,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=22.0,
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GAUSS_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/gauss_rifle.py b/src/dungeon/render/assets/gauss_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gauss_rifle.py
+@@ -0,0 +1,26 @@
++"""The gauss rifle the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GAUSS_RIFLE_PALETTE: dict[str, RGBA] = {
++    "r": (80, 84, 100, 255),
++    "c": (140, 110, 70, 255),
++    "d": (60, 64, 80, 255),
++}
++
++GAUSS_RIFLE_ART: Grid = (
++    "......................",
++    "cccccccccccccccccccccc",
++    "cccccccccccccccccccccc",
++    "rrrrrrrrrrrrrrrrrrrrrr",
++    "rrrrrrrrrrrrrrrrrrrrrr",
++    "rrrrrrrrrrrrrrrrrrrrrr",
++    "dd....................",
++)
++
++class GaussRifleView(WeaponView):
++    SPRITES = {"gauss_rifle": SpriteSpec((GAUSS_RIFLE_ART,), GAUSS_RIFLE_PALETTE, outline=True)}
++    GRIP = (2, 5)
+diff --git a/src/dungeon/render/assets/gauss_slug.py b/src/dungeon/render/assets/gauss_slug.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gauss_slug.py
+@@ -0,0 +1,38 @@
++"""The hero's gauss slug: pixel art and short trail. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++GAUSS_SLUG_PALETTE: dict[str, RGBA] = {
++    "s": (50, 50, 55, 255),
++    "d": (30, 30, 35, 255),
++}
++
++GAUSS_SLUG: Grid = (
++    "..s..",
++    ".sss.",
++    "sssss",
++    ".sss.",
++    "..s..",
++)
++
++class GaussSlugView(ProjectileView):
++    SPRITES = {"gauss_slug": SpriteSpec((GAUSS_SLUG,), GAUSS_SLUG_PALETTE, outline=False)}
++    PUFF_COLOR = (80, 80, 90)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 4 fading trail pixels behind the slug, then the slug."""
++        d = p.vel.normalized()
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 40 + k * 10
++            canvas.set_at(p.pos - d * (k + 2), (shade, shade, shade + 10))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gauss_rifle import GaussRifleView
++from dungeon.render.assets.gauss_slug import GaussSlugView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "gauss_slug": GaussSlugView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "gauss_rifle": GaussRifleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,14 +55,14 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback_multiplier: float = 1.0
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
++    monster.knockback = d * cfg.hit_reaction.knockback_speed * knockback_multiplier
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+@@ -111,21 +111,33 @@
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
++        if hit is not None:
+             contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++            # advance projectile to contact point
++            p.pos = contact
++            p.age += dt * hit.t
++            p.lifetime = max(0.0, p.lifetime - dt * hit.t)
++            if hit.target_id is None:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
++            # hit a target
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                knockback_multiplier = 2.5 if p.kind == "gauss_slug" else 1.0
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, knockback_multiplier)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
+-        p.age += dt
+-        p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            # pierce handling
++            pierce_limit = 4 if p.kind == "gauss_slug" else 1
++            if len(p.hit_ids) >= pierce_limit:
++                # projectile used up
++                continue
++            # otherwise keep projectile for next step (it stays at contact, will move next frame)
++        else:
++            p.pos = end
++            p.age += dt
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,23 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a gauss rifle.
+ 
+-### Pistol
++### Gauss rifle
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
++| Size | 24 wide, 7 tall | large |
++| Ammo | 3 | low |
++| Reload time | 3.0 s, started by hand or by firing an empty magazine | slow |
++| Time between shots | 1.0 s | |
+ | Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
++| Damage | 3 per slug | |
+ | Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Range | 1350 px: a slug disappears after 1.5 s | |
++| Knockback | ~11 px | large |
++| Pierce | up to 4 monsters | |
++| Ricochet | none | |
++| Area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a long rifle wrapped in copper coils along its barrel. It fires `gauss_slug`s, small dark metal slugs. The slug is a 5 x 5 dark metal dot with a short trail, and its hitbox is a circle of radius 3. Slugs stop at walls without bouncing.

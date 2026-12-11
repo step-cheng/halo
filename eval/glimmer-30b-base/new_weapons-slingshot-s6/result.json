@@ -1,0 +1,245 @@
+{
+  "id": "new_weapons-slingshot",
+  "sample_index": 6,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.650000000000001,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "task_id": "new_weapons-slingshot",
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'slingshot' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "slingshot"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "pebble"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "slingshot",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pebble",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "slingshot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "pebble"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pebble",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "slingshot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "slingshot"
+        ],
+        "got": "slingshot"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "pebble"
+        ],
+        "got": [
+          "pebble"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 8.0
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 1,
+        "got": 1.0
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          375.0
+        ]
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": 5,
+        "got": 5
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "fast",
+        "got": 1.0
+      },
+      {
+        "name": "knockback",
+        "ok": true,
+        "expected": "small",
+        "got": 4.583
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 3,
+        "got": 2.993
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          195,
+          285
+        ],
+        "got": 247.5
+      },
+      {
+        "name": "ricochet",
+        "ok": true,
+        "expected": 0,
+        "got": 0
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 247.5
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0895
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 37,
+    "tool_calls": 36,
+    "completion_tokens": 13478,
+    "prompt_tokens": 671046,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,140 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++TESLA_GUN = GunConfig(
++    kind="tesla_gun",
++    projectile="tesla_arc",
++    fire_cooldown=0.25,
++    magazine=5,
++    reload_time=1.8,
++    bullet_speed=600.0,
++    bullet_damage=1,
++    bullet_lifetime=0.40,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=14.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TESLA_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tesla_arc import TeslaArcView
++from dungeon.render.assets.tesla_gun import TeslaGunView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "tesla_arc": TeslaArcView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tesla_gun": TeslaGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tesla_arc.py b/src/dungeon/render/assets/tesla_arc.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_arc.py
+@@ -0,0 +1,30 @@
++"""The hero's tesla arc: short purple sparks. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TESLA_PALETTE: dict[str, RGBA] = {
++    "p": (170, 80, 255, 255),
++    "v": (120, 40, 220, 255),
++    "l": (220, 150, 255, 255),
++}
++
++TESLA_ARC: Grid = (
++    "..p..",
++    ".plp.",
++    "plvpl",
++    ".plp.",
++    "..p..",
++)
++
++class TeslaArcView(ProjectileView):
++    SPRITES = {"tesla_arc": SpriteSpec((TESLA_ARC,), TESLA_PALETTE, outline=False)}
++    PUFF_COLOR = (170, 80, 255)
+diff --git a/src/dungeon/render/assets/tesla_gun.py b/src/dungeon/render/assets/tesla_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_gun.py
+@@ -0,0 +1,40 @@
++"""The tesla gun the hero holds: brass with a tall coil on top that crackles with purple lightning. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TESLA_PALETTE: dict[str, RGBA] = {
++    "b": (180, 150, 100, 255),  # brass
++    "d": (120, 100, 70, 255),   # dark brass
++    "c": (200, 180, 140, 255),  # coil brass
++    "p": (170, 80, 255, 255),   # purple lightning
++    "l": (210, 190, 160, 255),  # light brass
++}
++
++# pointing right, 15 wide, 18 tall
++TESLA_ART: Grid = (
++    ".......c.......",
++    "......ccc......",
++    ".....ccccc.....",
++    "....c.p.p.c....",
++    "....c...p.c....",
++    "....c.p.p.c....",
++    ".....ccccc.....",
++    "......ccc......",
++    ".......c.......",
++    "......llllll...",
++    ".....bllllll...",
++    ".....bllllll...",
++    ".....bllllll...",
++    ".....bllllll...",
++    "....bbllllll...",
++    "....bb....b....",
++    ".....bb...b....",
++    ".......bb......",
++)
++
++class TeslaGunView(WeaponView):
++    SPRITES = {"tesla_gun": SpriteSpec((TESLA_ART,), TESLA_PALETTE, outline=True)}
++    GRIP = (2, 10)

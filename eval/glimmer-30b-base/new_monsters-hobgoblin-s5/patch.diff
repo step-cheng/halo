@@ -1,0 +1,173 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,42 @@
+ )
+ 
+ 
++HOBGOBLIN = MonsterConfig(
++    kind="hobgoblin",
++    hp=6,
++    speed=140,
++    body=BoxDef(26, 16, 0, -8),
++    hurt=BoxDef(32, 24, 0, -12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=65,
++        windup=0.5,
++        facing_lock=0.15,
++        lunge_time=0.15,
++        lunge_distance=0,
++        recover=0.4,
++        cooldown=2.0,
++        damage=3,
++        bite=BoxDef(22, 12),
++        bite_reach=32,
++        mouth_offset=(0, -10),
++    ),
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, HOBGOBLIN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("hobgoblin", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hobgoblin.py b/src/dungeon/render/assets/hobgoblin.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hobgoblin.py
+@@ -0,0 +1,81 @@
++"""The hobgoblin: pixel art for a front-facing spear monster."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++HOBGOBLIN_PALETTE: dict[str, RGBA] = {
++    "r": (220, 80, 40, 255),
++    "d": (140, 50, 30, 255),
++    "a": (80, 80, 90, 255),
++    "t": (245, 245, 240, 255),
++    "s": (120, 120, 120, 255),
++    "i": (180, 180, 180, 255),
++}
++
++def _make_body() -> Grid:
++    w, h = 32, 32
++    rows = []
++    for y in range(h):
++        row_chars = []
++        for x in range(w):
++            # Body rectangle
++            if 6 <= x <= 25 and 8 <= y <= 26:
++                # Scale armour belt
++                if 12 <= y <= 18 and 10 <= x <= 21:
++                    row_chars.append('a')
++                # Skin
++                elif 10 <= y <= 16:
++                    row_chars.append('r')
++                else:
++                    row_chars.append('r')
++            # Head
++            elif 10 <= x <= 21 and y in (6,7):
++                row_chars.append('r')
++            # Tusks
++            elif x in (11,20) and y == 8:
++                row_chars.append('t')
++            # Spear shaft to the right
++            elif x >= 26 and 12 <= y <= 20:
++                if x == 26:
++                    row_chars.append('s')
++                elif x == 30 and 14 <= y <= 18:
++                    row_chars.append('i')
++                else:
++                    row_chars.append('s')
++            else:
++                row_chars.append('.')
++        rows.append(''.join(row_chars))
++    return tuple(rows)
++
++_HOBGOBLIN_BODY = _make_body()
++
++HOBGOBLIN_WALK: tuple[Grid, ...] = (_HOBGOBLIN_BODY, _HOBGOBLIN_BODY)
++HOBGOBLIN_WINDUP = _HOBGOBLIN_BODY
++HOBGOBLIN_THRUST = _HOBGOBLIN_BODY
++
++
++class HobgoblinView(MonsterView):
++    SPRITES = {
++        "hobgoblin_walk": SpriteSpec(HOBGOBLIN_WALK, HOBGOBLIN_PALETTE, outline=True),
++        "hobgoblin_windup": SpriteSpec((HOBGOBLIN_WINDUP,), HOBGOBLIN_PALETTE, outline=True),
++        "hobgoblin_thrust": SpriteSpec((HOBGOBLIN_THRUST,), HOBGOBLIN_PALETTE, outline=True),
++    }
++    ANCHOR = (16, 24)
++    POOF_COLOR = (200, 120, 80)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "hobgoblin_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "hobgoblin_thrust", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "hobgoblin_walk", int(ctx.anim_time * 9 + m.id) % len(HOBGOBLIN_WALK)
++        return "hobgoblin_walk", 1
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -17,6 +17,7 @@
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.hobgoblin import HobgoblinView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "hobgoblin": HobgoblinView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "hobgoblin": WolfBrain(),
+     }
+ )
+ 

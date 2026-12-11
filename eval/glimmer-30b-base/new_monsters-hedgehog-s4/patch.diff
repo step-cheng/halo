@@ -1,0 +1,385 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -187,8 +187,21 @@
+     initial_cooldown: tuple[float, float] = (0.5, 2.5)  # uniform random at spawn
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+-
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class HedgehogAttackConfig:
++    max_range: float = 300.0
++    windup: float = 0.6
++    aim_lock: float = 0.15
++    quill_speed: float = 375.0
++    quill_damage: float = 1.0
++    quill_lifetime: float = 3.0
++    quill_radius: float = 2.0
++    cooldown: tuple[float, float] = (5.0, 8.0)
++    initial_cooldown: tuple[float, float] = (0.5, 3.0)
++
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | HedgehogAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +284,49 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++HEDGEHOG = MonsterConfig(
++    kind="hedgehog",
++    hp=3,
++    speed=165.0,
++    body=BoxDef(12, 8, 0, -4),
++    hurt=BoxDef(16, 12, 0, -6),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                120.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "medium",
++                120.0,
++                250.0,
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.STOP, 20),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                250.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 60),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 10),
++                ),
++            ),
++        )
++    ),
++    attack=HedgehogAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +369,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, HEDGEHOG)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("hedgehog", 3), SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hedgehog.py b/src/dungeon/render/assets/hedgehog.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hedgehog.py
+@@ -0,0 +1,84 @@
++"""The hedgehog: pixel art and frame selection. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++HEDGEHOG_PALETTE: dict[str, RGBA] = {
++    "b": (120, 80, 40, 255),
++    "c": (240, 220, 180, 255),
++    "n": (20, 20, 20, 255),
++    "p": (220, 200, 180, 255),
++}
++
++# 16x12 run frame 1
++_HEDGEHOG_RUN1: Grid = (
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbpbpbpbpb",
++    "bbbbbbbbbpbpbpbb",
++    "bbcccccbpbpbpbpb",
++    "bbcccccbbpbpbpbb",
++    "bbcccccnbbbbbbbb",
++    "bbcccccbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++)
++
++# 16x12 run frame 2 (slight leg difference – same for simplicity)
++_HEDGEHOG_RUN2: Grid = (
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbpbpbpbpb",
++    "bbbbbbbbbpbpbpbb",
++    "bbcccccbpbpbpbpb",
++    "bbcccccbbpbpbpbb",
++    "bbcccccnbbbbbbbb",
++    "bbcccccbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++)
++
++# Curl pose – 16x12 ball-like
++_HEDGEHOG_CURL: Grid = (
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbb",
++)
++
++HEDGEHOG_RUN = (_HEDGEHOG_RUN1, _HEDGEHOG_RUN2)
++
++
++class HedgehogView(MonsterView):
++    SPRITES = {
++        "hedgehog_run": SpriteSpec(HEDGEHOG_RUN, HEDGEHOG_PALETTE, outline=True),
++        "hedgehog_curl": SpriteSpec((_HEDGEHOG_CURL,), HEDGEHOG_PALETTE, outline=True),
++        "hedgehog_attack": SpriteSpec((_HEDGEHOG_CURL,), HEDGEHOG_PALETTE, outline=True),
++    }
++    ANCHOR = (8, 12)
++    POOF_COLOR = (180, 140, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "hedgehog_curl", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "hedgehog_attack", 0
++        # moving or idle
++        if m.vel.length_sq() > 25.0:
++            return "hedgehog_run", int(ctx.anim_time * 6 + m.id) % len(HEDGEHOG_RUN)
++        return "hedgehog_run", 1
+diff --git a/src/dungeon/render/assets/quill.py b/src/dungeon/render/assets/quill.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/quill.py
+@@ -0,0 +1,30 @@
++"""The hedgehog's quill projectile: tiny brown spine. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++QUILL_PALETTE: dict[str, RGBA] = {
++    "b": (120, 80, 40, 255),
++}
++
++QUILL: Grid = (
++    ".b.",
++    "bbb",
++    ".b.",
++)
++
++
++class QuillView(ProjectileView):
++    SPRITES = {"quill": SpriteSpec((QUILL,), QUILL_PALETTE, outline=False)}
++    PUFF_COLOR = (150, 100, 60)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,10 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.hedgehog import HedgehogView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.quill import QuillView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "hedgehog": HedgehogView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "quill": QuillView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/hedgehog.py b/src/dungeon/sim/ai/hedgehog.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/hedgehog.py
+@@ -0,0 +1,119 @@
++"""Hedgehog brain: retreat when close, curl up then fire 6 quills in a ring."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, HedgehogAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def hedgehog_attack_config(mcfg: MonsterConfig) -> HedgehogAttackConfig:
++    if not isinstance(mcfg.attack, HedgehogAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a HedgehogAttackConfig")
++    return mcfg.attack
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    attack = hedgehog_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(monster.pos, target, state.room.statics)
++
++
++class HedgehogBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = hedgehog_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = hedgehog_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else Vec2(0, 0)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and distance <= a.max_range
++                and has_line_of_sight(state, monster, cfg)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            else:
++                monster.facing = to_hero
++            return
++
++        # WINDUP: curl up
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and to_hero.length_sq() > 0:
++            monster.facing = to_hero
++        if monster.attack_timer <= 0.0:
++            _fire_quills(state, monster, a, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Hedgehog has no melee."""
++
++
++def _fire_quills(
++    state: GameState, monster: Monster, a: HedgehogAttackConfig, events: list[Event]
++) -> None:
++    # six quills in a ring
++    for i in range(6):
++        angle = 2 * math.pi * i / 6
++        dir_vec = Vec2(math.cos(angle), math.sin(angle))
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="quill",
++                team=Team.MONSTER,
++                pos=monster.pos,
++                vel=dir_vec * a.quill_speed,
++                radius=a.quill_radius,
++                damage=a.quill_damage,
++                lifetime=a.quill_lifetime,
++                origin=monster.pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.hedgehog import HedgehogBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "hedgehog": HedgehogBrain(),
+     }
+ )
+ 

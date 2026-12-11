@@ -1,0 +1,178 @@
+{
+  "id": "new_monsters-king_slime",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.8000000000000012,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-king_slime",
+    "score": 0.75,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'king_slime' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "king_slime",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "king_slime"
+        ],
+        "got": "king_slime"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "very_large",
+        "got": 56.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "super_high",
+        "got": 20
+      },
+      {
+        "name": "speed",
+        "ok": null,
+        "expected": "very_slow",
+        "got": null
+      },
+      {
+        "name": "chases_hero",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "speed": null,
+          "retreat_near": null,
+          "moving_fraction": 0.0,
+          "directness": null,
+          "backoff_near": 0.0
+        }
+      },
+      {
+        "name": "damage",
+        "ok": null,
+        "expected": "lethal",
+        "got": null
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.5,
+          1.5
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          5.0,
+          5.0
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          45,
+          90
+        ],
+        "got": 69.984375
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "distinct_poses",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "body": [
+            [
+              "king_slime_move",
+              0
+            ]
+          ],
+          "windup": [
+            [
+              "king_slime_squash",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 20.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 39,
+    "completion_tokens": 15177,
+    "prompt_tokens": 851962,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

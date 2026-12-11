@@ -1,0 +1,257 @@
+{
+  "id": "new_weapons-sonic_blaster",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.6999999999999984,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-sonic_blaster",
+    "score": 0.9412,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'sonic_blaster' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "sonic_blaster"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "sound_wave"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "sonic_blaster",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "sonic_blaster",
+          "sound_wave",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "sound_wave"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "sonic_blaster",
+          "sound_wave",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "sonic_blaster"
+        ],
+        "got": "sonic_blaster"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "sound_wave"
+        ],
+        "got": [
+          "sound_wave"
+        ]
+      },
+      {
+        "name": "projectiles_per_shot",
+        "ok": true,
+        "expected": 5,
+        "got": 5
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": 12,
+        "got": [
+          12.0,
+          12.0,
+          12.0,
+          12.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "knockback",
+        "ok": true,
+        "expected": "large",
+        "got": 11.25
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          90,
+          165
+        ],
+        "got": 133.5
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          360.0,
+          360.0,
+          360.0,
+          360.0,
+          360.0
+        ]
+      },
+      {
+        "name": "pierce",
+        "ok": true,
+        "expected": 3,
+        "got": 3
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 133.5
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "sound_wave": [
+            4.0,
+            {
+              "width": 5.0,
+              "height": 5.0
+            }
+          ],
+          "measured hit radius": [
+            4.008,
+            {
+              "width": 5.0,
+              "height": 5.0
+            }
+          ]
+        }
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 55,
+    "tool_calls": 54,
+    "completion_tokens": 22132,
+    "prompt_tokens": 1510376,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

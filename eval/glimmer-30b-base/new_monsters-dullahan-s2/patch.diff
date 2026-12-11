@@ -1,0 +1,451 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class DullahanAttackConfig:
++    trigger_range: float = 60.0
++    windup: float = 0.5
++    facing_lock: float = 0.2
++    active_duration: float = 0.15
++    damage: float = 5
++    cooldown: tuple[float, float] = (8.0, 12.0)
++    initial_cooldown: tuple[float, float] = (2.0, 4.0)
++    whip_reach: float = 45.0
++    whip_hitbox: BoxDef = BoxDef(30, 20)
++    whip_offset: tuple[float, float] = (0.0, -15.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | DullahanAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -229,6 +243,7 @@
+     attack=WolfAttackConfig(),
+ )
+ 
++
+ TROLL = MonsterConfig(
+     kind="troll",
+     hp=8,
+@@ -270,6 +285,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++DULLAHAN = MonsterConfig(
++    kind="dullahan",
++    hp=18,
++    speed=260.0,
++    body=BoxDef(60, 45, 0, -22.5),
++    hurt=BoxDef(70, 55, 0, -27.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "chase",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=20),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 15),
++                ),
++            ),
++        )
++    ),
++    attack=DullahanAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +352,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, DULLAHAN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("dullahan", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/dullahan.py b/src/dungeon/render/assets/dullahan.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/dullahan.py
+@@ -0,0 +1,205 @@
++"""Dullahan view: headless knight on horse with whip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++DULLAHAN_PALETTE: dict[str, RGBA] = {
++    "g": (40, 100, 40, 255),
++    "b": (20, 20, 20, 255),
++    "h": (10, 10, 10, 255),
++    "e": (100, 200, 255, 255),
++    "w": (180, 180, 180, 255),
++}
++
++DULLAHAN_RUN = (
++    (    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbebbbbbebbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",),
++    (    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbebbbbbebbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "................................",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",),
++)
++
++
++DULLAHAN_WINDUP = (
++    (    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbbw.......",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",),
++)
++
++
++DULLAHAN_ATTACK = (
++    (    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........gggggggggggggggg........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbbwwwwww..",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "........bbbbbbbbbbbbbbbb........",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "......hhhhhhhhhhhhhhhhhhhh......",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",
++    "................................",),
++)
++
++
++class DullahanView(MonsterView):
++    SPRITES = {
++        "dullahan_run": SpriteSpec(DULLAHAN_RUN, DULLAHAN_PALETTE, outline=True),
++        "dullahan_windup": SpriteSpec(DULLAHAN_WINDUP, DULLAHAN_PALETTE, outline=True),
++        "dullahan_attack": SpriteSpec(DULLAHAN_ATTACK, DULLAHAN_PALETTE, outline=True),
++    }
++    ANCHOR = (16, 32)
++    POOF_COLOR = (80, 80, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "dullahan_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "dullahan_attack", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "dullahan_run", int(ctx.anim_time * 9) % 2
++        return "dullahan_run", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.dullahan import DullahanView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "dullahan": DullahanView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/dullahan.py b/src/dungeon/sim/ai/dullahan.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/dullahan.py
+@@ -0,0 +1,106 @@
++"""Dullahan brain: gallop after hero, wind-up then whip crack while moving."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import DullahanAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import AABB, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, WhipCracked, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def dullahan_attack_config(mcfg: MonsterConfig) -> DullahanAttackConfig:
++    if not isinstance(mcfg.attack, DullahanAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a DullahanAttackConfig")
++    return mcfg.attack
++
++
++def whip_hitbox(monster: Monster, attack: DullahanAttackConfig) -> AABB:
++    mx, my = attack.whip_offset
++    origin = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.whip_reach
++    return AABB.from_center(origin.x, origin.y, attack.whip_hitbox.w, attack.whip_hitbox.h)
++
++
++class DullahanBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = dullahan_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = dullahan_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else Vec2(0, 0)
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            return
++
++        # WINDUP and ACTIVE: keep moving while attacking
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++
++        # Continue steering during wind-up/active
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        if phase is AttackPhase.WINDUP:
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_duration
++                monster.attack = AttackInstance(state.new_id())
++                # facing already locked
++        elif phase is AttackPhase.ACTIVE:
++            if to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack = None
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = dullahan_attack_config(mcfg)
++        hitbox = whip_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(WhipCracked(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.dullahan import DullahanBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "dullahan": DullahanBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -82,6 +82,12 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class WhipCracked(Event):
++    monster_id: int
++    pos: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class ProjectileHitWall(Event):
+     """A projectile was destroyed by a wall or pillar (the renderer spawns a puff)."""
+ 

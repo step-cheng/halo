@@ -1,0 +1,135 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,18 +120,18 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
++HUNTING_RIFLE = GunConfig(
++    kind="hunting_rifle",
+     projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++    fire_cooldown=0.80,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=700.0,
++    bullet_damage=3,
++    bullet_lifetime=1.2,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=20.0,
+ )
+ 
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HUNTING_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bullet.py b/src/dungeon/render/assets/bullet.py
+--- a/src/dungeon/render/assets/bullet.py
++++ b/src/dungeon/render/assets/bullet.py
+@@ -1,4 +1,4 @@
+-"""The hero's bullet: pixel art and its short glowing trail. No pygame."""
++"""The hero's hunting round: pixel art and its short glowing trail. No pygame."""
+ 
+ from __future__ import annotations
+ 
+@@ -12,21 +12,27 @@
+     from dungeon.render.canvas import Canvas
+ 
+ BULLET_PALETTE: dict[str, RGBA] = {
+-    "y": (255, 222, 64, 255),
+-    "w": (255, 255, 236, 255),
++    "c": (184, 115, 51, 255),
++    "C": (220, 160, 80, 255),
+ }
+-BULLET: Grid = ("..y..", ".ywy.", "ywwwy", ".ywy.", "..y..")
++BULLET: Grid = (
++    "..c..",
++    ".cCc.",
++    "cCCCc",
++    ".cCc.",
++    "..c..",
++)
+ 
+ 
+ class BulletView(ProjectileView):
+     SPRITES = {"bullet": SpriteSpec((BULLET,), BULLET_PALETTE, outline=False)}
+-    PUFF_COLOR = (255, 230, 140)
++    PUFF_COLOR = (200, 120, 60)
+ 
+     def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
+         """Up to 4 fading trail pixels behind the bullet, then the bullet."""
+         d = p.vel.normalized()
+         trail_len = min(4.0, p.pos.distance_to(p.origin))
+         for k in range(1, int(trail_len) + 1):
+-            shade = 200 - k * 40
+-            canvas.set_at(p.pos - d * (k + 2), (shade, shade * 4 // 5, 40))
++            shade = 180 - k * 35
++            canvas.set_at(p.pos - d * (k + 2), (shade, shade * 4 // 5, 30))
+         super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/hunting_rifle.py b/src/dungeon/render/assets/hunting_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hunting_rifle.py
+@@ -0,0 +1,26 @@
++"""The hunting rifle the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HUNTING_RIFLE_PALETTE: dict[str, RGBA] = {
++    "w": (101, 67, 33, 255),
++    "d": (70, 74, 88, 255),
++}
++
++HUNTING_RIFLE_ART: Grid = (
++    "........................",
++    ".......wwwwwwwwww.......",
++    "......wwwwwwwwwww.......",
++    "......wddddddddddw......",
++    "......wddddddddddw......",
++    "......wwwwwwwwwww.......",
++    "........................",
++)
++
++
++class HuntingRifleView(WeaponView):
++    SPRITES = {"hunting_rifle": SpriteSpec((HUNTING_RIFLE_ART,), HUNTING_RIFLE_PALETTE, outline=True)}
++    GRIP = (7, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,7 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.hunting_rifle import HuntingRifleView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -36,7 +36,7 @@
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "hunting_rifle": HuntingRifleView,
+     }
+ )
+ 

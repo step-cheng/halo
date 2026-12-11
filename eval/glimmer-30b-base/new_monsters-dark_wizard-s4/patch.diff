@@ -1,0 +1,376 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,23 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class DarkWizardAttackConfig:
++    max_range: float = 420.0
++    windup: float = 1.2
++    aim_lock: float = 0.25
++    active_duration: float = 0.2
++    orb_speed: float = 375.0
++    orb_damage: float = 1
++    orb_lifetime: float = 3.0
++    orb_radius: float = 4.0
++    cooldown: tuple[float, float] = (5.0, 7.0)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    staff_offset: tuple[float, float] = (0.0, -18.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | DarkWizardAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -204,6 +220,39 @@
+     attack: AttackConfig
+     intent_duration: tuple[float, float] = (0.4, 1.2)
+ 
++
++DARK_WIZARD = MonsterConfig(
++    kind="dark_wizard",
++    hp=11,
++    speed=120.0,
++    body=BoxDef(22, 14, 0, -7),
++    hurt=BoxDef(24, 26, 0, -13),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                180.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 40),
++                    IntentOption(IntentKind.STOP, 40),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=DarkWizardAttackConfig(),
++)
+ 
+ WOLF = MonsterConfig(
+     kind="wolf",
+@@ -313,8 +362,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, DARK_WIZARD)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("dark_wizard", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/dark_wizard.py b/src/dungeon/render/assets/dark_wizard.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/dark_wizard.py
+@@ -0,0 +1,77 @@
++"""Dark wizard render view: front-facing wizard with staff."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++WIZARD_PALETTE: dict[str, RGBA] = {
++    "p": (120, 70, 180, 255),
++    "s": (210, 210, 210, 255),
++    "h": (90, 50, 140, 255),
++    "b": (180, 170, 160, 255),
++    "c": (110, 70, 40, 255),
++    "v": (140, 60, 200, 255),
++    "f": (240, 220, 200, 255),
++    "e": (240, 220, 120, 255),
++    "r": (150, 80, 220, 255),
++}
++
++WIZARD_BASE: Grid = (
++    "............h............",
++    "...........hhh...........",
++    "..........hhhhh..........",
++    ".........hhhhhhh.........",
++    "........hhhhhhhhh........",
++    ".......hhhhhhhhhhh.......",
++    "......hhhhhhhhhhhhh......",
++    "..........feffff.........",
++    ".........................",
++    ".........................",
++    "..........bbbbbb.........",
++    "....ppppppppppppppppp....",
++    "....ppppspppppppspppp....",
++    "....ppppppppppppppppp....",
++    "....ppppppspppppspppp....",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp.c..",
++    "....ppppppppppppppppp....",
++    "....ppppppppppppppppp....",
++    ".........................",
++)
++
++WIZARD_WINDUP: Grid = WIZARD_BASE
++WIZARD_CAST: Grid = WIZARD_BASE
++
++WIZARD_IDLE_FRAMES: tuple[Grid, ...] = (WIZARD_BASE, WIZARD_BASE)
++
++
++class DarkWizardView(MonsterView):
++    SPRITES = {
++        "dark_wizard_idle": SpriteSpec(WIZARD_IDLE_FRAMES, WIZARD_PALETTE, outline=True),
++        "dark_wizard_windup": SpriteSpec((WIZARD_WINDUP,), WIZARD_PALETTE, outline=True),
++        "dark_wizard_cast": SpriteSpec((WIZARD_CAST,), WIZARD_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 24)
++    POOF_COLOR = (150, 100, 200)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "dark_wizard_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "dark_wizard_cast", 0
++        return "dark_wizard_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,8 +14,10 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.dark_wizard import DarkWizardView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.shadow_orb import ShadowOrbView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "dark_wizard": DarkWizardView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "shadow_orb": ShadowOrbView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/shadow_orb.py b/src/dungeon/render/assets/shadow_orb.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/shadow_orb.py
+@@ -0,0 +1,30 @@
++"""Shadow orb projectile view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ORB_PALETTE: dict[str, RGBA] = {
++    "v": (80, 30, 120, 255),
++    "d": (40, 10, 80, 255),
++}
++
++ORB: Grid = (
++    "..v..",
++    ".vvd.",
++    "vddd.",
++    ".vvd.",
++    "..v..",
++)
++
++
++class ShadowOrbView(ProjectileView):
++    SPRITES = {"shadow_orb": SpriteSpec((ORB,), ORB_PALETTE, outline=False)}
++    PUFF_COLOR = (100, 40, 160)
+diff --git a/src/dungeon/sim/ai/dark_wizard.py b/src/dungeon/sim/ai/dark_wizard.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/dark_wizard.py
+@@ -0,0 +1,126 @@
++"""Dark wizard brain: retreat when close, long wind-up fan of shadow orbs."""
++
++from __future__ import annotations
++
++import random
++import math
++
++from dungeon.config import GameConfig, MonsterConfig, DarkWizardAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def dark_wizard_attack_config(mcfg: MonsterConfig) -> DarkWizardAttackConfig:
++    if not isinstance(mcfg.attack, DarkWizardAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a DarkWizardAttackConfig")
++    return mcfg.attack
++
++
++def staff_position(monster: Monster, attack: DarkWizardAttackConfig) -> Vec2:
++    sx, sy = attack.staff_offset
++    return Vec2(monster.pos.x + sx, monster.pos.y + sy)
++
++
++class DarkWizardBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = dark_wizard_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = dark_wizard_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        staff = staff_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - staff)
++        aim_len = aim.length()
++        aim_dir = aim.normalized() if aim_len > 0 else ZERO
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and aim_len <= a.max_range
++                and segment_clear(staff, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim_dir.length_sq() > 0:
++                    monster.facing = aim_dir
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim_dir.length_sq() > 0:
++                monster.facing = aim_dir
++            return
++
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_phase is AttackPhase.WINDUP:
++            if monster.attack_timer > a.aim_lock + eps and aim_dir.length_sq() > 0:
++                monster.facing = aim_dir
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_duration
++        elif monster.attack_phase is AttackPhase.ACTIVE:
++            if monster.attack_timer <= 0.0:
++                _fire_orbs(state, monster, a, staff, events)
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++                monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_orbs(
++    state: GameState, monster: Monster, a: DarkWizardAttackConfig, staff: Vec2, events: list[Event]
++) -> None:
++    count = 5
++    spread_deg = 15.0
++    base_angle = math.atan2(monster.facing.y, monster.facing.x)
++    for i in range(count):
++        offset = (i - count // 2) * math.radians(spread_deg)
++        angle = base_angle + offset
++        dir_vec = Vec2(math.cos(angle), math.sin(angle))
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="shadow_orb",
++                team=Team.MONSTER,
++                pos=staff,
++                vel=dir_vec * a.orb_speed,
++                radius=a.orb_radius,
++                damage=a.orb_damage,
++                lifetime=a.orb_lifetime,
++                origin=staff,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.dark_wizard import DarkWizardBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "dark_wizard": DarkWizardBrain(),
+     }
+ )
+ 

@@ -1,0 +1,141 @@
+{
+  "id": "new_monsters-snail",
+  "sample_index": 2,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.950000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-snail",
+    "score": 0.9167,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'snail' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "snail",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "snail"
+        ],
+        "got": "snail"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "never attacks",
+        "ok": true,
+        "expected": null,
+        "got": {
+          "trigger": null,
+          "damage": null
+        }
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 8.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": 40.00000000000079
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 40.00000000000079,
+          "retreat_near": 0.2160007755988078,
+          "moving_fraction": 0.875,
+          "directness": 0.027870512312601688,
+          "backoff_near": 0.4263888888888889
+        }
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 40.00000000000079,
+          "retreat_near": 0.2160007755988078,
+          "moving_fraction": 0.875,
+          "directness": 0.027870512312601688,
+          "backoff_near": 0.4263888888888889
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 4.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 43,
+    "tool_calls": 42,
+    "completion_tokens": 14273,
+    "prompt_tokens": 1004528,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

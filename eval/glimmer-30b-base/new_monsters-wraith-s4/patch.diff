@@ -1,0 +1,544 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class WraithAttackConfig:
++    trigger_range: float = 45.0
++    windup: float = 1.0
++    facing_lock: float = 0.15
++    damage: float = 2
++    recover: float = 0.5
++    cooldown: tuple[float, float] = (1.5, 3.0)
++    active_time: float = 0.2
++    scythe_reach: float = 30.0
++    scythe_box: BoxDef = BoxDef(24, 12)
++    scythe_offset: tuple[float, float] = (0.0, -8.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | WraithAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++WRAITH = MonsterConfig(
++    kind="wraith",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(32, 28, 0, -14),
++    hurt=BoxDef(34, 30, 0, -15),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "drift",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 60),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 25),
++                    IntentOption(IntentKind.STOP, 15),
++                ),
++            ),
++        )
++    ),
++    attack=WraithAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, WRAITH)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("wraith", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.wraith import WraithView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "wraith": WraithView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/wraith.py b/src/dungeon/render/assets/wraith.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/wraith.py
+@@ -0,0 +1,171 @@
++"""Wraith monster view: drifting cloak, scythe raised / reap poses."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++WRAITH_PALETTE: dict[str, RGBA] = {
++    "c": (10, 10, 10, 255),      # tattered black cloak
++    "e": (0, 255, 255, 255),     # glowing cyan eyes
++    "h": (180, 180, 180, 255),   # skeletal grey hands
++    "s": (210, 210, 210, 255),   # silver scythe blade
++}
++
++WRAITH_DRIFT_0: Grid = (
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............c...............',
++    '..............ccc..............',
++    '.............ccccc.............',
++    '............ccccccc............',
++    '...........ccccccccc...........',
++    '..........ccecccccecc..........',
++    '.........ccccccccccccc.........',
++    '........ccccccccccccccc........',
++    '.......ccccccccccccccccc.......',
++    '........ccccccccccccccc........',
++    '.........ccccccccccccc.........',
++    '..........hccccccccch..........',
++    '...........ccccccccc...........',
++    '............ccccccc...s........',
++    '.............ccccc.....s.......',
++    '..............ccc.......s......',
++    '...............c.........s.....',
++    '..........................s....',
++    '...........................s...',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++)
++
++WRAITH_DRIFT_1: Grid = (
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............c...............',
++    '..............ccc..............',
++    '.............ccccc.............',
++    '............ccccccc............',
++    '...........ccccccccc...........',
++    '..........ccecccccecc..........',
++    '.........ccccccccccccc.........',
++    '........ccccccccccccccc........',
++    '.......ccccccccccccccccc.......',
++    '........ccccccccccccccc........',
++    '.........ccccccccccccc.........',
++    '..........hccccccccch..........',
++    '...........ccccccccc...........',
++    '............ccccccc...s........',
++    '.............ccccc.....s.......',
++    '..............ccc.......s......',
++    '...............c.........s.....',
++    '..........................s....',
++    '...........................s...',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++)
++
++WRAITH_RAISE: Grid = (
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...................s...........',
++    '..................s............',
++    '...............c.s.............',
++    '..............ccs..............',
++    '.............ccscc.............',
++    '............ccscccc............',
++    '...........ccccccccc...........',
++    '..........ccecccccecc..........',
++    '.........ccccccccccccc.........',
++    '........ccccccccccccccc........',
++    '.......ccccccccccccccccc.......',
++    '........ccccccccccccccc........',
++    '.........ccccccccccccc.........',
++    '..........hccccccccch..........',
++    '...........ccccccccc...........',
++    '............ccccccc............',
++    '.............ccccc.............',
++    '..............ccc..............',
++    '...............c...............',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++)
++
++WRAITH_REAP: Grid = (
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............c...............',
++    '..............ccc..............',
++    '.............ccccc.............',
++    '............ccccccc............',
++    '...........ccccccccc...........',
++    '..........ccecccccecc..........',
++    '.........ccccccccccccc.........',
++    '........ccccccccccccccc........',
++    '.......ccccccccccccccccc.......',
++    '........ccscccccccccccc........',
++    '.........scccccccccccc.........',
++    '........s.hccccccccch..........',
++    '.......s...ccccccccc...........',
++    '......s.....ccccccc............',
++    '.....s.......ccccc.............',
++    '..............ccc..............',
++    '...............c...............',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++    '...............................',
++)
++
++
++class WraithView(MonsterView):
++    SPRITES = {
++        "wraith_drift": SpriteSpec((WRAITH_DRIFT_0, WRAITH_DRIFT_1), WRAITH_PALETTE, outline=True),
++        "wraith_raise": SpriteSpec((WRAITH_RAISE,), WRAITH_PALETTE, outline=True),
++        "wraith_reap": SpriteSpec((WRAITH_REAP,), WRAITH_PALETTE, outline=True),
++    }
++    ANCHOR = (15, 20)
++    POOF_COLOR = (120, 120, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "wraith_raise", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "wraith_reap", 0
++        # drift animation when moving
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "wraith_drift", int(ctx.anim_time * 6 + m.id) % 2
++        return "wraith_drift", 1
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.wraith import WraithBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "wraith": WraithBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/wraith.py b/src/dungeon/sim/ai/wraith.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/wraith.py
+@@ -0,0 +1,111 @@
++"""Wraith brain: drifts randomly, then WINDUP (scythe raise while drifting) -> REAP -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WraithAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def wraith_attack_config(mcfg: MonsterConfig) -> WraithAttackConfig:
++    if not isinstance(mcfg.attack, WraithAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WraithAttackConfig")
++    return mcfg.attack
++
++
++def scythe_hitbox(monster: Monster, attack: WraithAttackConfig) -> AABB:
++    mx, my = attack.scythe_offset
++    base = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.scythe_reach
++    return AABB.from_center(base.x, base.y, attack.scythe_box.w, attack.scythe_box.h)
++
++
++class WraithBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = wraith_attack_config(mcfg)
++        lo, hi = a.cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = wraith_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                # keep current velocity so it drifts while raising
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++
++        if phase is AttackPhase.WINDUP:
++            # keep drifting – do not zero velocity
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = a.active_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = ZERO
++            return
++
++        if phase is AttackPhase.ACTIVE:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            return
++
++        if phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++            return
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = wraith_attack_config(mcfg)
++        hitbox = scythe_hitbox(monster, a)
++        melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events)
+diff --git a/wraith_drift.png b/wraith_drift.png
+new file mode 100644
+--- /dev/null
++++ b/wraith_drift.png
+@@ -0,0 +1,76 @@
++�PNG
++
++   
++IHDR  �      _�d
+\ No newline at end of file
++  	�IDATx���=γ:�Qj����ˠbC�M)���S�:�o��-���mێϳ,���s��x>�@�sι�s�9�\�9�s�$�>�s
+\ No newline at end of file
++��s�9x�9�
+\ No newline at end of file
++<�s����s�m�s�9�\�9�s.�s�9��s�9��9�s���8�s��sιw�s�9�E�9�s��s���sν��sι-z�9�
+\ No newline at end of file
++<�s��s�9���s�9��} �9�\�9�s.�s�9��s�9��9�s���8�s��sιw�s�9�E�9�s��sι�s�9����`�sι-z�9�
+\ No newline at end of file
++<�s��s�9���s�9��} �9�\�9�s.�s�9��s�9��9�s.�sι��@�sιw�G>^���qι-z.�s��
+\ No newline at end of file
++<�s���9��;x~����s[�\�9�
+\ No newline at end of file
++<x�9���sιw����<��c	�sK���-z.�?���
+\ No newline at end of file
++<�\��s��
+\ No newline at end of file
++<���[��7�?�l�-z.�s����s.�\��s��{o��cI�sK���-z.��~�
+\ No newline at end of file
++<x.�s��o��s.��;xKtu��ǹ%[n��
+\ No newline at end of file
++<�\��s��
+\ No newline at end of file
++<x,��{o��
+\ No newline at end of file
++���m��
+\ No newline at end of file
++�
+\ No newline at end of file
++�s�7������s�7��9x�
+\ No newline at end of file
++�%����Ϲ%[n�� 
+\ No newline at end of file
++<�\��`����`���` ����
+\ No newline at end of file
++�f�Β���m��
+\ No newline at end of file
++�
+\ No newline at end of file
++�s�7�o�����s�7�Ϲ��|s��-�X����`���` ���-�\�] ��̷�s�wp.�����[��w,�p������Eo�] ~��`���` ���-�>�vp�~0���sKt�t8w?�o[��qp����o�7������� � 8w?�o�
+\ No newline at end of file
++|_K2�qO�|��%
+\ No newline at end of file
++n���ߟ-z�x�_.��^��s�x�7�/�
+\ No newline at end of file
++��{oIF����[����m�
+\ No newline at end of file
++��s.�/�>��
+\ No newline at end of file
++<�/�o�^��A�ͷw�d
+\ No newline at end of file
++K:����ͷ-z�w\ \��|
+\ No newline at end of file
++��
+\ No newline at end of file
++�
+\ No newline at end of file
++�
+\ No newline at end of file
++��
+\ No newline at end of file
++�x��\��;xK2�%
+\ No newline at end of file
++�~xK����x�~x�-�� ��
+\ No newline at end of file
++��x�x x�����^���%
+\ No newline at end of file
++�~0߶�
++��@�w?�o�7��
+\ No newline at end of file
++��
+\ No newline at end of file
++�-��qp��c����D�X����|ۢ7��
+\ No newline at end of file
++��̷�x�pp���x� ���1���[�q,�p��c�m�`�����x� ���1��G� ��`�3ޒ����c��1߶�
++��P��c�� ;. �~p̷�`������ޒ�c����v��59�x��8�p
+\ No newline at end of file
++���o�� �. � s������d�X����q?آw8��o�� �. G��|;�p
+\ No newline at end of file
++���o��/�t\�d��v��59�c���v��p
+\ No newline at end of file
++07ߎ�A�] ����q?xoIǱD�ͷ�~H�E�0�h�ͷ�A�] . �ͷ�~x�c���v����\�Y׵x
+\ No newline at end of file
++Y���~��%<��-z�x�_.��~x�xn�^�� ���x���,�|����rKx�~�E/�Ϲ�
+\ No newline at end of file
++��� ^���Q�x�x����w�t�k�d,�pK��l�~m�
+\ No newline at end of file
++����r�x���^��x�x��
+\ No newline at end of file
++<x�x��-�8�,�X��l-���ڢx����/��	��s�-�/�. �x.�/���[���? w/���^<�t���dk�� � �o�x�xn�^�� ��ͷ#���[³Dw���x�_n�-�ڢ�. ���|
+\ No newline at end of file
++��s��s�-�/�. ,��|
+\ No newline at end of file
++��{oI'ʒ����
+\ No newline at end of file
++7ߖl�η�� ^��x��. ����/��^��x��ޒN����~����d�u�� ��ͷ�
+\ No newline at end of file
++<w��/x�x.��ͷ�
+\ No newline at end of file
++�w�%�їT,�p�m�6�|
+\ No newline at end of file
++�
+\ No newline at end of file
++@��
+\ No newline at end of file
++��
+\ No newline at end of file
++<x�x.�/�\��s�7������tF_R���ͷ%۬�-�. �x.�/�\�^��
+\ No newline at end of file
++��s�x��|{��/�d_"���-�Y��:�/�/�\�^��
+\ No newline at end of file
++��s�x������o������t�/�Y���,�F�o�x�x.�/�\�^��
+\ No newline at end of file
++��s�w��r�7�����K&��%
+\ No newline at end of file
++n�֒m��x����
+\ No newline at end of file
++��
+\ No newline at end of file
++<x�O���o��������o��y�%�ϒ�dk�6�|
+\ No newline at end of file
++���~�^��
+\ No newline at end of file
++��'�\�ͷ�s�w��\�ͷw�[ұ��-ٚo[��� 8x�-� �ߧߗ��s.�\�}���ʹ%
+\ No newline at end of file
++n����7�Ϲ�s����s.�\�}?��� �\��w����rnɉs
+\ No newline at end of file
++o	O�9xι�s��s.� �s�ox0�-9q��-�	<��9xι�s��s��s.�m��9��[�x�9�\�9�s.�sι����9�sK��59�9�\��s�9x �9�|����p�9��\�9�s��sι�s�9�M�}�9�<�
+\ No newline at end of file
++<�s.�s�9x�9眷	��9�ۢ�sι�s�9�\�9�s�
+\ No newline at end of file
++<�s�m�s�9��q�9��9�s��9�sn��s�9��9�
+\ No newline at end of file
++��9�{�9�s[��s�9x�9�
+\ No newline at end of file
++<�sν��s�m��@�sι�s�9�\�9�s�
+\ No newline at end of file
++<�s�m�s�9��q�9��9����
++����
++�0    IEND�B`�
+\ No newline at end of file

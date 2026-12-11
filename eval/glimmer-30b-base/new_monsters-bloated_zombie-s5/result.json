@@ -1,0 +1,216 @@
+{
+  "id": "new_monsters-bloated_zombie",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.000000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-bloated_zombie",
+    "score": 0.8947,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'bloated_zombie' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "bloated_zombie",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "bloated_zombie"
+        ],
+        "got": "bloated_zombie"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "bile_glob"
+        ],
+        "got": [
+          "bile_glob"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 32.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": 45.000000000000554
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 45.000000000000554,
+          "retreat_near": -0.5481646692377593,
+          "moving_fraction": 0.7967013888888889,
+          "directness": 0.6231945861472217,
+          "backoff_near": 0.10138888888888889
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          90.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          8.25,
+          12.75
+        ],
+        "got": [
+          12.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 5,
+        "got": [
+          5.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "heavy",
+        "got": [
+          3.0
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          1.4,
+          1.4
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          9.0,
+          9.0
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 12.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "bile_glob": [
+            12.0,
+            {
+              "width": 11.0,
+              "height": 8.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 40,
+    "tool_calls": 43,
+    "completion_tokens": 15892,
+    "prompt_tokens": 997054,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

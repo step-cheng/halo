@@ -1,0 +1,200 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,43 @@
+ )
+ 
+ 
++CLOCKWORK_SPIDER_ATTACK = WolfAttackConfig(
++    trigger_range=28.0,
++    windup=0.25,
++    facing_lock=0.10,
++    lunge_time=0.08,
++    lunge_distance=0.0,
++    recover=0.20,
++    cooldown=0.6,
++    damage=1,
++    bite=BoxDef(12, 10),
++    bite_reach=9.0,
++    mouth_offset=(0.0, -4.0),
++)
++
++CLOCKWORK_SPIDER = MonsterConfig(
++    kind="clockwork_spider",
++    hp=3,
++    speed=210.0,
++    body=BoxDef(14, 12, 0, -6),
++    hurt=BoxDef(17, 17, 0, -7.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "skitter",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 80, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 15),
++                    IntentOption(IntentKind.STOP, 5, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=CLOCKWORK_SPIDER_ATTACK,
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CLOCKWORK_SPIDER)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("clockwork_spider", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/clockwork_spider.py b/src/dungeon/render/assets/clockwork_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/clockwork_spider.py
+@@ -0,0 +1,86 @@
++"""Clockwork spider view: brass spider seen from above."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++SPIDER_PALETTE: dict[str, RGBA] = {
++    "b": (180, 140, 90, 255),   # brass body
++    "c": (184, 115, 51, 255),   # copper legs
++    "r": (60, 60, 60, 255),     # rivets
++    "g": (150, 150, 150, 255),  # gear
++    "e": (220, 30, 30, 255),    # red glass eye
++}
++
++# 20x20 sprite, seen from above, anchor near bottom centre
++SPIDER_BODY: Grid = (
++    "....................",
++    "....................",
++    "......c.......c.....",
++    "....................",
++    "....................",
++    "....................",
++    "........c.b.c.......",
++    ".......r.bbb.r......",
++    "..c.....bbebb.....c.",
++    "......cbbbgbbbc.....",
++    "......bbbgbgbbb.....",
++    "......cbbbgbbbc.....",
++    "..c.....bbbbb.....c.",
++    ".......r.bbb.r......",
++    "........c.b.c.......",
++    "....................",
++    "....................",
++    "....................",
++    "......c.......c.....",
++    "....................",
++)
++
++# Slight leg shift for animation
++SPIDER_BODY_RUN2: Grid = (
++    "....................",
++    "....................",
++    "......c.......c.....",
++    "....................",
++    "....................",
++    "....................",
++    "........c.b.c.......",
++    ".......r.bbb.r......",
++    "..c.....bbebb.....c.",
++    "......cbbbgbbbc.....",
++    "......bbbgbgbbb.....",
++    "......cbbbgbbbc.....",
++    "..c.....bbbbb.....c.",
++    ".......r.bbb.r......",
++    "........c.b.c.......",
++    "....................",
++    "....................",
++    "....................",
++    "......c.......c.....",
++    "....................",
++)
++
++# Wind-up / bite use same body for simplicity
++SPIDER_WINDUP = SPIDER_BODY
++SPIDER_BITE = SPIDER_BODY
++
++
++class ClockworkSpiderView(MonsterView):
++    SPRITES = {
++        "spider_run": SpriteSpec((SPIDER_BODY, SPIDER_BODY_RUN2), SPIDER_PALETTE, outline=True),
++        "spider_windup": SpriteSpec((SPIDER_WINDUP,), SPIDER_PALETTE, outline=True),
++        "spider_bite": SpriteSpec((SPIDER_BITE,), SPIDER_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 18)
++    POOF_COLOR = (190, 170, 130)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "spider_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "spider_bite", 0
++        if m.vel.length_sq() > 25.0:
++            return "spider_run", int(ctx.anim_time * 9 + m.id) % 2
++        return "spider_run", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.clockwork_spider import ClockworkSpiderView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "clockwork_spider": ClockworkSpiderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/clockwork_spider.py b/src/dungeon/sim/ai/clockwork_spider.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/clockwork_spider.py
+@@ -0,0 +1,8 @@
++"""Clockwork spider brain: melee skitterer, reuses wolf logic."""
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++
++class ClockworkSpiderBrain(WolfBrain):
++    """Stateless brain for clockwork spider; uses WolfBrain melee mechanics."""
++    pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.clockwork_spider import ClockworkSpiderBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "clockwork_spider": ClockworkSpiderBrain(),
+     }
+ )
+ 

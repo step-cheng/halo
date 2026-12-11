@@ -1,0 +1,128 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -133,6 +133,21 @@
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
++
++TESLA_GUN = GunConfig(
++    kind="tesla_gun",
++    projectile="tesla_arc",
++    fire_cooldown=0.20,
++    magazine=5,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=1,
++    bullet_lifetime=0.4,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TESLA_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tesla_arc import TeslaArcView
++from dungeon.render.assets.tesla_gun import TeslaGunView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "tesla_arc": TeslaArcView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tesla_gun": TeslaGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tesla_arc.py b/src/dungeon/render/assets/tesla_arc.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_arc.py
+@@ -0,0 +1,24 @@
++"""The hero's tesla arc: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TESLA_ARC_PALETTE: dict[str, RGBA] = {
++    "p": (170, 120, 255, 255),
++    "v": (130, 80, 220, 255),
++}
++
++TESLA_ARC_ART: Grid = (
++    "..p..",
++    ".pvp.",
++    "pvppv",
++    ".pvp.",
++    "..p..",
++)
++
++
++class TeslaArcView(ProjectileView):
++    SPRITES = {"tesla_arc": SpriteSpec((TESLA_ARC_ART,), TESLA_ARC_PALETTE, outline=False)}
++    PUFF_COLOR = (170, 120, 255)
+diff --git a/src/dungeon/render/assets/tesla_gun.py b/src/dungeon/render/assets/tesla_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tesla_gun.py
+@@ -0,0 +1,33 @@
++"""The tesla gun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TESLA_GUN_PALETTE: dict[str, RGBA] = {
++    "b": (184, 150, 100, 255),
++    "c": (210, 180, 120, 255),
++    "p": (170, 120, 255, 255),
++}
++
++TESLA_GUN_ART: Grid = (
++    "...............",
++    ".......c.p.....",
++    "......c.p......",
++    "......c.p......",
++    ".....c...c.....",
++    ".....c...c.....",
++    ".....c...c.....",
++    ".....c...c.....",
++    "....c.....c....",
++    "....c.....c....",
++    "....bbbbbb.....",
++    "....bbbbbb.....",
++    ".....bbbb......",
++)
++
++
++class TeslaGunView(WeaponView):
++    SPRITES = {"tesla_gun": SpriteSpec((TESLA_GUN_ART,), TESLA_GUN_PALETTE, outline=True)}
++    GRIP = (3, 10)

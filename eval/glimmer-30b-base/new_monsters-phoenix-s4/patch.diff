@@ -1,0 +1,354 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class PhoenixAttackConfig:
++    windup: float = 0.6
++    cooldown: tuple[float, float] = (1.5, 3.0)
++    feather_speed: float = 600.0
++    feather_damage: float = 3
++    feather_count: int = 5
++    feather_spread_deg: float = 10.0
++    feather_lifetime: float = 2.0
++    feather_radius: float = 2.0
++    feather_origin_offset: tuple[float, float] = (0.0, -20.0)
++
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | PhoenixAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,32 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++
++
++PHOENIX = MonsterConfig(
++    kind="phoenix",
++    hp=11,
++    speed=240.0,
++    body=BoxDef(34, 16, 0, -8),
++    hurt=BoxDef(38, 17, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "swoop",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.2, 0.6)),
++                    IntentOption(IntentKind.STRAFE, 10),
++                ),
++            ),
++        )
++    ),
++    attack=PhoenixAttackConfig(),
++    intent_duration=(0.3, 0.9),
+ )
+ 
+ 
+@@ -313,8 +353,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, PHOENIX)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("phoenix", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/phoenix.py b/src/dungeon/render/assets/phoenix.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/phoenix.py
+@@ -0,0 +1,64 @@
++"""Phoenix monster view: large fiery bird with a fan of feathers."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++PHOENIX_PALETTE: dict[str, RGBA] = {
++    "r": (200, 30, 30, 255),  # crimson feathers
++    "g": (220, 180, 40, 255),  # gold feathers
++    "o": (255, 120, 0, 255),  # flame tail
++    "w": (255, 255, 255, 255),  # bright eyes
++}
++
++PHOENIX_GRID: Grid = (
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "........ggggggggg...............................",
++    "........ggggggggg...............................",
++    "........ggggggwwg...............................",
++    "........ggggggggg...............................",
++    "........ggggggggg.rrrrrrrrrrrrr.................",
++    "..........rrrrrrr.rrrrrrrrrrrrr.................",
++    "..........rrrrrrr.rrrrrrrrrrrrr.ooooooooooooo...",
++    "..................rrrrrrrrrrrrr.ooooooooooooo...",
++    "..................rrrrrrrrrrrrr.ooooooooooooo...",
++    "..................rrrrrrrrrrrrr.................",
++    "........ggggggggg.rrrrrrrrrrrrr.................",
++    "........ggggggggg...............................",
++    "........ggggggggg...............................",
++    "........ggggggggg...............................",
++    "........ggggggggg...............................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++)
++
++class PhoenixView(MonsterView):
++    SPRITES = {
++        "phoenix": SpriteSpec((PHOENIX_GRID,), PHOENIX_PALETTE, outline=True),
++    }
++    ANCHOR = (24, 24)
++    POOF_COLOR = (255, 120, 40)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Simple single-frame view; windup pulses red via base draw logic
++        return "phoenix", 0
+diff --git a/src/dungeon/render/assets/phoenix_feather.py b/src/dungeon/render/assets/phoenix_feather.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/phoenix_feather.py
+@@ -0,0 +1,32 @@
++"""Phoenix feather projectile view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FEATHER_PALETTE: dict[str, RGBA] = {
++    "g": (255, 200, 60, 255),  # glowing gold
++    "r": (255, 80, 40, 255),   # glowing red
++}
++
++FEATHER_GRID: Grid = (
++    "........",
++    "........",
++    "...gr...",
++    "...gr...",
++    "...gr...",
++    "..ggrr..",
++    "...gr...",
++    "...gr...",
++    "...gr...",
++    "...gr...",
++    "........",
++    "........",
++)
++
++class FeatherView(ProjectileView):
++    SPRITES = {
++        "phoenix_feather": SpriteSpec((FEATHER_GRID,), FEATHER_PALETTE, outline=False),
++    }
++    PUFF_COLOR = (255, 180, 100)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -17,6 +17,8 @@
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.phoenix import PhoenixView
++from dungeon.render.assets.phoenix_feather import FeatherView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "phoenix": PhoenixView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "phoenix_feather": FeatherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/phoenix.py b/src/dungeon/sim/ai/phoenix.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/phoenix.py
+@@ -0,0 +1,127 @@
++"""Phoenix brain: swoops randomly, fires a fan of feathers while keeping movement."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, PhoenixAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def phoenix_attack_config(mcfg: MonsterConfig) -> PhoenixAttackConfig:
++    if not isinstance(mcfg.attack, PhoenixAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a PhoenixAttackConfig")
++    return mcfg.attack
++
++
++def feather_origin(monster: Monster, attack: PhoenixAttackConfig) -> Vec2:
++    ox, oy = attack.feather_origin_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class PhoenixBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = phoenix_attack_config(mcfg)
++        lo, hi = a.cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = phoenix_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        to_hero = state.hero.pos - monster.pos
++        distance = to_hero.length()
++        to_hero_dir = to_hero.normalized() if to_hero.length_sq() > 0 else ZERO
++
++        phase = monster.attack_phase
++
++        # Helper to move according to current intent
++        def move():
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero_dir, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if monster.vel.length_sq() > 0:
++                monster.facing = monster.vel.normalized()
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= eps:
++                # start windup, keep flying
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero_dir
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            move()
++            # face roughly toward hero when idle
++            if to_hero.length_sq() > 0:
++                monster.facing = to_hero_dir
++            return
++
++        # WINDUP: keep moving while telegraphing
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        move()
++        # aim locks toward hero for the whole windup
++        if to_hero.length_sq() > 0:
++            monster.facing = to_hero_dir
++
++        if monster.attack_timer <= eps:
++            _fire_feathers(state, monster, a, events)
++            monster.attack_phase = AttackPhase.MOVE
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # Phoenix has no melee hitbox
++        return
++
++
++def _fire_feathers(state: GameState, monster: Monster, a: PhoenixAttackConfig, events: list[Event]) -> None:
++    origin = feather_origin(monster, a)
++    target = state.hero.pos
++    to_target = target - origin
++    base_angle = math.atan2(to_target.y, to_target.x)
++    count = a.feather_count
++    spread_rad = math.radians(a.feather_spread_deg)
++    for i in range(count):
++        offset = (i - (count - 1) / 2.0) * spread_rad
++        angle = base_angle + offset
++        dir_vec = Vec2(math.cos(angle), math.sin(angle))
++        vel = dir_vec * a.feather_speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="phoenix_feather",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=vel,
++                radius=a.feather_radius,
++                damage=a.feather_damage,
++                lifetime=a.feather_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.phoenix import PhoenixBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "phoenix": PhoenixBrain(),
+     }
+ )
+ 

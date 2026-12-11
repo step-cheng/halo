@@ -1,0 +1,241 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,14 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class GelatinousCubeAttackConfig:
++    trigger_range: float = 28.0
++    damage: float = 3.0
++    cooldown: float = 2.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | GelatinousCubeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +277,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++GELATINOUS_CUBE = MonsterConfig(
++    kind="gelatinous_cube",
++    hp=12,
++    speed=45,
++    body=BoxDef(44, 44, 0, -22),
++    hurt=BoxDef(42, 42, 0, -21),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "slide",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.DRIFT_TOWARD, 100),
++                ),
++            ),
++        )
++    ),
++    attack=GelatinousCubeAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +341,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, GELATINOUS_CUBE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("gelatinous_cube", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/gelatinous_cube.py b/src/dungeon/render/assets/gelatinous_cube.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gelatinous_cube.py
+@@ -0,0 +1,58 @@
++"""Gelatinous cube view: a translucent green cube with items inside."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++CUBE_PALETTE: dict[str, RGBA] = {
++    "g": (80, 200, 80, 180),
++    "l": (120, 255, 120, 200),
++    "s": (220, 220, 220, 255),
++    "k": (60, 60, 60, 255),
++    "c": (255, 215, 0, 255),
++}
++
++# 28x28 cube with soft rounded border and items inside
++CUBE_GRID: Grid = (
++    "llllllllllllllllllllllllllll",
++    "llllllllllllllllllllllllllll",
++    "ll........................ll",
++    "ll........................ll",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........s...............gg",
++    "gg........s...............gg",
++    "gg........s...............gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg............kk..........gg",
++    "gg............kk..........gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg......c.................gg",
++    "gg.......c................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gg........................gg",
++    "gggggggggggggggggggggggggggg",
++    "gggggggggggggggggggggggggggg",
++)
++
++
++class GelatinousCubeView(MonsterView):
++    SPRITES = {
++        "gelatinous_cube": SpriteSpec((CUBE_GRID,), CUBE_PALETTE, outline=True),
++    }
++    ANCHOR = (14, 14)
++    POOF_COLOR = (100, 200, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        return "gelatinous_cube", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gelatinous_cube import GelatinousCubeView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "gelatinous_cube": GelatinousCubeView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/gelatinous_cube.py b/src/dungeon/sim/ai/gelatinous_cube.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/gelatinous_cube.py
+@@ -0,0 +1,77 @@
++"""Gelatinous cube brain: slow drift toward hero, engulf with no wind-up."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, GelatinousCubeAttackConfig, MonsterConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++from dungeon.sim.state import box_at
++
++
++def cube_attack_config(mcfg: MonsterConfig) -> GelatinousCubeAttackConfig:
++    if not isinstance(mcfg.attack, GelatinousCubeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a GelatinousCubeAttackConfig")
++    return mcfg.attack
++
++
++class GelatinousCubeBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list,
++    ) -> None:
++        a = cube_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 1e-9 else ZERO
++
++        # movement intent always
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # attack state machine
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = 0.05
++                monster.attack = AttackInstance(state.new_id())
++                monster.attack_cooldown = a.cooldown
++                # no telegraph event, no red flash
++        elif monster.attack_phase is AttackPhase.ACTIVE:
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack = None
++        # keep facing toward hero for visuals
++        if to_hero.length_sq() > 0.0:
++            monster.facing = to_hero
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list,
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = cube_attack_config(mcfg)
++        # engulf hitbox is the monster's hurtbox
++        hitbox = box_at(monster.pos, mcfg.hurt)
++        melee_hit(state, monster, monster.attack, hitbox, int(a.damage), cfg, events)
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.gelatinous_cube import GelatinousCubeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "gelatinous_cube": GelatinousCubeBrain(),
+     }
+ )
+ 

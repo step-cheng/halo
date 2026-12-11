@@ -1,0 +1,164 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -131,6 +131,20 @@
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
+     spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++NEEDLE_GUN = GunConfig(
++    kind="needle_gun",
++    projectile="needle",
++    fire_cooldown=0.05,
++    magazine=24,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=0.25,
++    bullet_lifetime=1.5,
++    bullet_radius=2.0,
++    spread_deg=2.0,
+     muzzle_offset=13.5,
+ )
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = NEEDLE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/needle.py b/src/dungeon/render/assets/needle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/needle.py
+@@ -0,0 +1,27 @@
++"""The hero's needle: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++NEEDLE_PALETTE: dict[str, RGBA] = {
++    "n": (180, 180, 190, 255),
++    "h": (240, 240, 250, 255),
++    "d": (100, 100, 110, 255),
++}
++
++NEEDLE_ART: Grid = (
++    "..n..",
++    ".hnh.",
++    ".nnn.",
++    ".nnn.",
++    ".nnn.",
++    ".hnh.",
++    "..n..",
++)
++
++
++class NeedleView(ProjectileView):
++    SPRITES = {"needle": SpriteSpec((NEEDLE_ART,), NEEDLE_PALETTE, outline=False)}
++    PUFF_COLOR = (220, 220, 230)
+diff --git a/src/dungeon/render/assets/needle_gun.py b/src/dungeon/render/assets/needle_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/needle_gun.py
+@@ -0,0 +1,26 @@
++"""The needle gun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++NEEDLE_GUN_PALETTE: dict[str, RGBA] = {
++    "s": (190, 190, 200, 255),
++    "d": (110, 110, 120, 255),
++    "g": (200, 220, 255, 255),
++}
++
++NEEDLE_GUN_ART: Grid = (
++    "..............",
++    "sssssssssssss.",
++    "sssssssssssss.",
++    "ssssssssssggs.",
++    "ssssssssssggs.",
++    "sssssssss.....",
++)
++
++
++class NeedleGunView(WeaponView):
++    SPRITES = {"needle_gun": SpriteSpec((NEEDLE_GUN_ART,), NEEDLE_GUN_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.needle import NeedleView
++from dungeon.render.assets.needle_gun import NeedleGunView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "needle": NeedleView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "needle_gun": NeedleGunView,
+     }
+ )
+ 
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,24 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a needle gun.
+ 
+-### Pistol
++### Needle gun
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+ | Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
+-| Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Ammo | 24 | high |
++| Reload time | 2.0 s | medium |
++| Time between shots | 0.05 s | |
++| Projectiles per shot | 1 | |
++| Scatter | up to 2° either side of aim | |
++| Sequential burst | 4 needles per pull, 0.05 s apart | |
++| Damage | 0.25 per needle | |
++| Projectile speed | 600 | fast |
++| Range | 900 px: a needle disappears after 1.5 s | |
++| Knockback | none | |
++| Pierce | 2 monsters | |
++| Ricochet, area of effect, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a slim silver gun with a glass tube full of needles. It fires "needles", thin glinting steel needles. Its `needle` is a thin steel needle with a glint, and its hitbox is a circle of radius 2.

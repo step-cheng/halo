@@ -1,0 +1,287 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -228,6 +228,45 @@
+     ),
+     attack=WolfAttackConfig(),
+ )
++DULLAHAN_ATTACK = WolfAttackConfig(
++    trigger_range=60.0,
++    windup=0.5,
++    facing_lock=0.15,
++    lunge_time=0.25,
++    lunge_distance=40.0,
++    recover=0.3,
++    cooldown=8.0,
++    damage=5,
++    bite=BoxDef(30, 14),
++    bite_reach=35.0,
++    mouth_offset=(0.0, -12.0),
++)
++
++DULLAHAN = MonsterConfig(
++    kind="dullahan",
++    hp=18,
++    speed=250.0,
++    body=BoxDef(70, 42, 0, -21),
++    hurt=BoxDef(72, 50, 0, -25),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 80, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.4, 1.0)),
++                ),
++            ),
++        )
++    ),
++    attack=DULLAHAN_ATTACK,
++)
++
++
++
+ 
+ TROLL = MonsterConfig(
+     kind="troll",
+@@ -313,8 +352,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, DULLAHAN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("dullahan", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/dullahan.py b/src/dungeon/render/assets/dullahan.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/dullahan.py
+@@ -0,0 +1,73 @@
++"""Dullahan view: huge headless knight on horse with whip. Pixel art placeholder."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++DULLAHAN_PALETTE: dict[str, RGBA] = {
++    "g": (30, 80, 30, 255),
++    "d": (15, 40, 15, 255),
++    "k": (10, 10, 10, 255),
++    "h": (5, 5, 5, 255),
++    "e": (80, 180, 255, 255),
++    "w": (220, 220, 220, 255),
++    "m": (120, 120, 140, 255),
++}
++
++WIDTH = 60
++HEIGHT = 48
++
++def _empty_grid() -> Grid:
++    return tuple("." * WIDTH for _ in range(HEIGHT))
++
++def _fill_rect(grid: list[str], r0: int, c0: int, h: int, w: int, ch: str) -> None:
++    for r in range(r0, r0 + h):
++        if 0 <= r < HEIGHT:
++            line = list(grid[r])
++            for c in range(c0, c0 + w):
++                if 0 <= c < WIDTH:
++                    line[c] = ch
++            grid[r] = "".join(line)
++
++def make_body() -> Grid:
++    g = list(_empty_grid())
++    # horse body
++    _fill_rect(g, 28, 10, 12, 40, "k")
++    # cloak
++    _fill_rect(g, 18, 15, 20, 30, "k")
++    # armour
++    _fill_rect(g, 22, 20, 10, 20, "g")
++    # helmet/head placeholder (held)
++    _fill_rect(g, 12, 22, 4, 6, "w")
++    # whip
++    _fill_rect(g, 20, 45, 1, 10, "w")
++    # glowing eyes
++    _fill_rect(g, 30, 18, 1, 2, "e")
++    return tuple(g)
++
++DULLAHAN_BODY = make_body()
++
++DULLAHAN_RUN = (DULLAHAN_BODY, DULLAHAN_BODY)
++DULLAHAN_WINDUP = (DULLAHAN_BODY,)
++DULLAHAN_ATTACK = (DULLAHAN_BODY,)
++
++
++class DullahanView(MonsterView):
++    SPRITES = {
++        "dullahan_run": SpriteSpec(DULLAHAN_RUN, DULLAHAN_PALETTE, outline=True),
++        "dullahan_windup": SpriteSpec(DULLAHAN_WINDUP, DULLAHAN_PALETTE, outline=True),
++        "dullahan_attack": SpriteSpec(DULLAHAN_ATTACK, DULLAHAN_PALETTE, outline=True),
++    }
++    ANCHOR = (30, 45)
++    POOF_COLOR = (40, 90, 40)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "dullahan_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "dullahan_attack", 0
++        if m.vel.length_sq() > 25.0:
++            return "dullahan_run", int(ctx.anim_time * 6 + m.id) % len(DULLAHAN_RUN)
++        return "dullahan_run", 1
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.dullahan import DullahanView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "dullahan": DullahanView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/dullahan.py b/src/dungeon/sim/ai/dullahan.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/dullahan.py
+@@ -0,0 +1,106 @@
++"""Dullahan brain: chase fast, then WINDUP -> ACTIVE (whip) -> RECOVER -> COOLDOWN."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++ACTIVE = AttackPhase.ACTIVE
++
++
++def dullahan_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def whip_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class DullahanBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = dullahan_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else Vec2(0, 0)
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = ACTIVE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is ACTIVE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / a.lunge_time)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not ACTIVE or monster.attack is None:
++            return
++        a = dullahan_attack_config(mcfg)
++        hitbox = whip_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.dullahan import DullahanBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "dullahan": DullahanBrain(),
+     }
+ )
+ 

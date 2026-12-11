@@ -1,0 +1,392 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class WingedSnakeAttackConfig:
++    windup: float = 0.6
++    facing_lock: float = 0.15
++    cooldown: float = 2.5
++    fireball_speed: float = 375.0
++    fireball_damage: float = 1
++    fireball_radius: float = 4.0
++    fireball_lifetime: float = 3.0
++    fan_spread_deg: float = 30.0
++    projectile_count: int = 3
++    mouth_offset: tuple[float, float] = (0.0, -8.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | WingedSnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++WINGED_SNAKE = MonsterConfig(
++    kind="winged_snake",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(22, 12, 0, -6),
++    hurt=BoxDef(24, 14, 0, -7),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.5, 1.5)),
++                ),
++            ),
++        )
++    ),
++    attack=WingedSnakeAttackConfig(),
++    intent_duration=(0.5, 1.5),
+ )
+ 
+ 
+@@ -313,8 +350,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, WINGED_SNAKE)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("winged_snake", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/fireball.py b/src/dungeon/render/assets/fireball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fireball.py
+@@ -0,0 +1,35 @@
++"""Fireball projectile: small orange ball of flame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FIREBALL_PALETTE: dict[str, RGBA] = {
++    "o": (255, 140, 0, 255),
++    "f": (255, 200, 50, 255),
++}
++
++FIREBALL: Grid = (
++    ".....",
++    ".offo",
++    ".of o",
++    ".offo",
++    ".....",
++)
++
++# Actually need consistent width. Let's make 5x5.
++FIREBALL_GRID: Grid = (
++    ".....",
++    ".offo",
++    ".ofo.",
++    ".offo",
++    ".....",
++)
++
++
++class FireballView(ProjectileView):
++    SPRITES = {
++        "fireball": SpriteSpec((FIREBALL_GRID,), FIREBALL_PALETTE, outline=True),
++    }
++    PUFF_COLOR = (255, 140, 0)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,9 +14,11 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fireball import FireballView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.winged_snake import WingedSnakeView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "winged_snake": WingedSnakeView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "fireball": FireballView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/winged_snake.py b/src/dungeon/render/assets/winged_snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/winged_snake.py
+@@ -0,0 +1,80 @@
++"""Winged snake: red snake with white feathered wings, yellow eyes, forked tongue."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++SNAKE_PALETTE: dict[str, RGBA] = {
++    "r": (210, 60, 60, 255),
++    "p": (240, 110, 110, 255),
++    "w": (245, 245, 245, 255),
++    "y": (250, 230, 80, 255),
++    "t": (255, 180, 180, 255),
++}
++
++SNAKE_BODY: Grid = (
++    ".........................",
++    "............wwwwww.......",
++    "..........wwwwwwwwww.....",
++    ".........wrrrrrrrrrw.....",
++    ".......rrrrrrrrrrrrrrr...",
++    "......rrrrrppppppppprrrr.",
++    ".....rrrrrppppppppppprrr.",
++    ".....rrrrrppppppppppprrr.",
++    "......rrrrrrrrrrrrrrrrr..",
++    ".......rrrrrrrrrrrrrr....",
++    ".........rrrrrrrrr.......",
++    "...........yyyyy.........",
++    ".........................",
++)
++
++SNAKE_BODY_2: Grid = (
++    ".........................",
++    "............wwwwww.......",
++    "..........wwwwwwwwww.....",
++    ".........wrrrrrrrrrw.....",
++    ".......rrrrrrrrrrrrrrr...",
++    "......rrrrrppppppppprrrr.",
++    ".....rrrrrppppppppppprrr.",
++    ".....rrrrrppppppppppprrr.",
++    "......rrrrrrrrrrrrrrrrr..",
++    ".......rrrrrrrrrrrrrr....",
++    ".........rrrrrrrrr.......",
++    "...........yyyyy.........",
++    ".........................",
++)
++
++SNAKE_WINDUP: Grid = (
++    ".........................",
++    "............wwwwww.......",
++    "..........wwwwwwwwww.....",
++    ".........wrrrrrrrrrw.....",
++    ".......rrrrrrrrrrrrrrr...",
++    "......rrrrrppppppppprrrr.",
++    ".....rrrrrppppppppppprrr.",
++    ".....rrrrrppppppppppprrr.",
++    "......rrrrrrrrrrrrrrrrr..",
++    ".......rrrrrrrrrrrrrr....",
++    ".........rrrrrrrrr.......",
++    "...........yyyyy.........",
++    "............ttt..........",
++    ".........................",
++)
++
++
++class WingedSnakeView(MonsterView):
++    SPRITES = {
++        "snake_move": SpriteSpec((SNAKE_BODY, SNAKE_BODY_2), SNAKE_PALETTE, outline=True),
++        "snake_windup": SpriteSpec((SNAKE_WINDUP,), SNAKE_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 13)
++    POOF_COLOR = (210, 90, 90)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "snake_windup", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "snake_move", int(ctx.anim_time * 6 + m.id) % 2
++        return "snake_move", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.winged_snake import WingedSnakeBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "winged_snake": WingedSnakeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/winged_snake.py b/src/dungeon/sim/ai/winged_snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/winged_snake.py
+@@ -0,0 +1,124 @@
++"""Winged snake brain: wander with no goal, then WINDUP -> FIRE fan of fireballs."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WingedSnakeAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event, FireballFired
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def winged_snake_attack_config(mcfg: MonsterConfig) -> WingedSnakeAttackConfig:
++    if not isinstance(mcfg.attack, WingedSnakeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WingedSnakeAttackConfig")
++    return mcfg.attack
++
++
++def mouth_position(monster: Monster, attack: WingedSnakeAttackConfig) -> Vec2:
++    mx, my = attack.mouth_offset
++    return Vec2(monster.pos.x + mx, monster.pos.y + my)
++
++
++class WingedSnakeBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        # start with a random cooldown so snakes don't all fire together
++        a = winged_snake_attack_config(mcfg)
++        monster.attack_cooldown = rng.uniform(0.0, a.cooldown)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = winged_snake_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        to_hero = state.hero.pos - monster.pos
++        distance = to_hero.length()
++        aim = to_hero.normalized() if to_hero.length_sq() > 0 else monster.facing
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # start attack whenever cooldown is ready
++            if monster.attack_cooldown <= 0.0:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero.normalized() if to_hero.length_sq()>0 else ZERO, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP: hold still, lock aim for final part
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.facing_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            # fire fan
++            _fire_fireballs(state, monster, a, events)
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # no melee hitbox
++        pass
++
++
++def _fire_fireballs(
++    state: GameState, monster: Monster, a: WingedSnakeAttackConfig, events: list[Event]
++) -> None:
++    origin = mouth_position(monster, a)
++    base_angle = math.atan2(monster.facing.y, monster.facing.x)
++    count = a.projectile_count
++    spread = math.radians(a.fan_spread_deg)
++    # spread evenly
++    for i in range(count):
++        if count == 1:
++            offset = 0.0
++        else:
++            t = (i / (count - 1)) * 2 - 1  # -1 .. 1
++            offset = t * spread / 2
++        angle = base_angle + offset
++        dir_vec = Vec2(math.cos(angle), math.sin(angle))
++        vel = dir_vec * a.fireball_speed
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="fireball",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=vel,
++                radius=a.fireball_radius,
++                damage=a.fireball_damage,
++                lifetime=a.fireball_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        events.append(FireballFired(monster.id, pid, origin, dir_vec))
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class FireballFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

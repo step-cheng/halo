@@ -1,0 +1,197 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,44 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++HELLHOUND_ATTACK = WolfAttackConfig(
++    trigger_range=55.0,
++    windup=0.5,
++    facing_lock=0.2,
++    lunge_time=0.25,
++    lunge_distance=60.0,
++    recover=0.6,
++    cooldown=2.2,
++    damage=5,
++    bite=BoxDef(22, 16),
++    bite_reach=20.0,
++    mouth_offset=(4.0, -12.0),
++)
++
++HELLHOUND = MonsterConfig(
++    kind="hellhound",
++    hp=12,
++    speed=240.0,
++    body=BoxDef(26, 14, 0, -7),
++    hurt=BoxDef(36, 22, 0, -11),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 5, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=HELLHOUND_ATTACK,
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, HELLHOUND)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("hellhound", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hellhound.py b/src/dungeon/render/assets/hellhound.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hellhound.py
+@@ -0,0 +1,77 @@
++"""The hellhound: pixel art, which frame to show, its bite arc and debug hitbox.
++
++Copied from wolf template with a black/orange palette.
++"""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++HELLHOUND_PALETTE: dict[str, RGBA] = {
++    "g": (15, 15, 15, 255),  # black hide
++    "d": (5, 5, 5, 255),  # darker hide
++    "l": (255, 120, 0, 255),  # glowing orange cracks
++    "e": (255, 200, 0, 255),  # burning yellow eyes
++    "t": (245, 245, 240, 255),  # teeth
++    "n": (40, 40, 48, 255),  # nose
++}
++
++# Reuse wolf grids for shape; palette gives hellhound look
++from dungeon.render.assets.wolf import (
++    _WOLF_TOP,
++    _WOLF_LEGS_STRETCHED,
++    _WOLF_LEGS_GATHERED,
++    WOLF_RUN as WOLF_RUN_TUPLE,
++    WOLF_CROUCH as WOLF_CROUCH_GRID,
++    WOLF_BITE as WOLF_BITE_GRID,
++    WOLF_BITE_ARC,
++    WOLF_BITE_ARC_PALETTE,
++)
++
++HELLHOUND_RUN = WOLF_RUN_TUPLE
++HELLHOUND_CROUCH = WOLF_CROUCH_GRID
++HELLHOUND_BITE = WOLF_BITE_GRID
++
++
++class HellhoundView(MonsterView):
++    SPRITES = {
++        "hellhound_run": SpriteSpec(HELLHOUND_RUN, HELLHOUND_PALETTE, outline=True),
++        "hellhound_crouch": SpriteSpec((HELLHOUND_CROUCH,), HELLHOUND_PALETTE, outline=True),
++        "hellhound_bite": SpriteSpec((HELLHOUND_BITE,), HELLHOUND_PALETTE, outline=True),
++        "hellhound_bite_arc": SpriteSpec((WOLF_BITE_ARC,), WOLF_BITE_ARC_PALETTE, outline=False),
++    }
++    ANCHOR = (18, 22)
++    POOF_COLOR = (180, 60, 30)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "hellhound_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "hellhound_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "hellhound_run", int(ctx.anim_time * 9 + m.id) % len(HELLHOUND_RUN)
++        return "hellhound_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        """Bite arc while active, like the wolf."""
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 13.5)
++        arc = self.frames["hellhound_bite_arc"][0].normal
++        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bite_hitbox(m, wolf_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.hellhound import HellhoundView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "hellhound": HellhoundView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/hellhound.py b/src/dungeon/sim/ai/hellhound.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/hellhound.py
+@@ -0,0 +1,13 @@
++"""Hellhound brain: chase with a jittery behaviour table, then MOVE -> WINDUP -> LUNGE -> RECOVER.
++
++Same logic as wolf, different stats.
++"""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++
++class HellhoundBrain(WolfBrain):
++    """Stateless hellhound logic; reuses wolf behaviour with hellhound stats."""
++    pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.hellhound import HellhoundBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "hellhound": HellhoundBrain(),
+     }
+ )
+ 

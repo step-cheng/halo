@@ -1,0 +1,258 @@
+{
+  "id": "new_weapons-gatling_gun",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.4499999999999993,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-gatling_gun",
+    "score": 0.8947,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'gatling_gun' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "gatling_gun"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "gatling_round"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "gatling_gun",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "gatling_gun",
+          "gatling_round",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "gatling_round"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "gatling_gun",
+          "gatling_round",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "gatling_gun"
+        ],
+        "got": "gatling_gun"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "gatling_round"
+        ],
+        "got": [
+          "gatling_round"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "very_large",
+        "got": 44.0
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": "high",
+        "got": 200
+      },
+      {
+        "name": "time_between_shots",
+        "ok": true,
+        "expected": 0.04,
+        "got": 0.03333333333333333
+      },
+      {
+        "name": "scatter",
+        "ok": true,
+        "expected": 5,
+        "got": 4.994
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "slow",
+        "got": 3.0
+      },
+      {
+        "name": "knockback",
+        "ok": false,
+        "expected": "small",
+        "got": 3.75
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          390,
+          540
+        ],
+        "got": 502.0
+      },
+      {
+        "name": "pierce",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 502.0
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "gatling_round": [
+            3.0,
+            {
+              "width": 9.0,
+              "height": 9.0
+            }
+          ],
+          "measured hit radius": [
+            3.008,
+            {
+              "width": 9.0,
+              "height": 9.0
+            }
+          ]
+        }
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": -0.059
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 53,
+    "tool_calls": 52,
+    "completion_tokens": 23053,
+    "prompt_tokens": 1261322,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

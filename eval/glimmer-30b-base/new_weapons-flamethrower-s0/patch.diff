@@ -1,0 +1,273 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++FLAMETHROWER = GunConfig(
++    kind="flamethrower",
++    projectile="flame",
++    fire_cooldown=0.05,
++    magazine=200,
++    reload_time=2.0,
++    bullet_speed=450.0,
++    bullet_damage=0.25,
++    bullet_lifetime=0.267,
++    bullet_radius=8.0,
++    spread_deg=8.0,
++    muzzle_offset=15.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = FLAMETHROWER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/flame.py b/src/dungeon/render/assets/flame.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/flame.py
+@@ -0,0 +1,23 @@
++"""The hero's flame projectile: pixel art."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FLAME_PALETTE: dict[str, RGBA] = {
++    "o": (255, 150, 0, 255),
++    "y": (255, 220, 80, 255),
++}
++
++FLAME_ART: Grid = (
++    "..o..",
++    ".oyo.",
++    "oyyyo",
++    ".oyo.",
++    "..o..",
++)
++
++class FlameView(ProjectileView):
++    SPRITES = {"flame": SpriteSpec((FLAME_ART,), FLAME_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 180, 80)
+diff --git a/src/dungeon/render/assets/flamethrower.py b/src/dungeon/render/assets/flamethrower.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/flamethrower.py
+@@ -0,0 +1,27 @@
++"""The flamethrower the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FLAMETHROWER_PALETTE: dict[str, RGBA] = {
++    "r": (200, 30, 30, 255),
++    "d": (80, 20, 20, 255),
++    "b": (20, 20, 20, 255),
++    "l": (220, 80, 80, 255),
++}
++
++FLAMETHROWER_ART: Grid = (  # pointing right
++    ".......rrr......",
++    "...rrrrrrrrrr...",
++    "..rrrrrrrrrrrr..",
++    "rrrrrrrrrrrrrrb.",
++    "rr..rrr..rrr..b.",
++    "rr..rrr..rrr..b.",
++    "rrrrrrrrrrrrrrb.",
++)
++
++class FlamethrowerView(WeaponView):
++    SPRITES = {"flamethrower": SpriteSpec((FLAMETHROWER_ART,), FLAMETHROWER_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.flame import FlameView
++from dungeon.render.assets.flamethrower import FlamethrowerView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "flame": FlameView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "flamethrower": FlamethrowerView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -42,30 +42,31 @@
+ 
+ 
+ def damage_hero(
+-    state: GameState, amount: int, source: Monster, cfg: GameConfig, events: list[Event]
++    state: GameState, amount: float, source: Monster, cfg: GameConfig, events: list[Event]
+ ) -> bool:
+     """Apply damage to the hero unless invincible. Returns True if damage was dealt."""
+     hero = state.hero
+     if hero.hp <= 0 or hero_invincible(hero, cfg):
+         return False
+-    hero.hp = max(0, hero.hp - amount)
++    hero.hp = max(0.0, hero.hp - amount)
+     hero.hurt_timer = cfg.hero.hurt_iframes
+-    events.append(HeroHurt(amount, hero.hp, source.id, source.kind, hero.pos))
++    events.append(HeroHurt(int(amount), int(hero.hp), source.id, source.kind, hero.pos))
+     return True
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event], knockback: bool = True
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+-    monster.hp = max(0, monster.hp - amount)
+-    d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
+-    events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+-    if monster.hp == 0:
++    monster.hp = max(0.0, monster.hp - amount)
++    if knockback:
++        d = direction.normalized()
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    events.append(MonsterHurt(monster.id, monster.kind, int(amount), int(monster.hp), monster.pos, direction))
++    if monster.hp <= 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+ 
+ 
+@@ -81,7 +82,7 @@
+     attacker: Monster,
+     attack: AttackInstance,
+     hitbox: AABB,
+-    damage: int,
++    damage: float,
+     cfg: GameConfig,
+     events: list[Event],
+ ) -> bool:
+@@ -118,7 +119,19 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                if p.kind == "flame":
++                    # flame does immediate damage without knockback and applies burning
++                    damage_monster(monster, p.damage, p.vel, cfg, events, knockback=False)
++                    # start burning: 1 damage per second for 3 seconds
++                    if monster.burn_ticks == 0:
++                        monster.burn_ticks = 3
++                        monster.burn_timer = 1.0
++                    else:
++                        # refresh burn duration
++                        monster.burn_ticks = max(monster.burn_ticks, 3)
++                else:
++                    damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -149,4 +162,4 @@
+     source = by_id.get(p.source_id)
+     if source is not None:
+         return source
+-    return Monster(id=p.source_id, kind=p.source_kind, pos=p.origin, hp=0)
++    return Monster(id=p.source_id, kind=p.source_kind, pos=p.origin, hp=0.0)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -76,7 +76,7 @@
+ class Hero:
+     id: int
+     pos: Vec2
+-    hp: int
++    hp: float
+     gun: GunState
+     vel: Vec2 = ZERO
+     aim: Vec2 = ZERO  # world-space aim point
+@@ -109,7 +109,7 @@
+     id: int
+     kind: str
+     pos: Vec2
+-    hp: int
++    hp: float
+     vel: Vec2 = ZERO
+     facing: Vec2 = RIGHT  # unit vector; wolf bite direction / troll aim
+     intent: Intent = field(default_factory=Intent)
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    burn_timer: float = 0.0  # time until next burn tick
++    burn_ticks: int = 0  # remaining burn damage ticks
+ 
+ 
+ @dataclass(slots=True)
+@@ -129,7 +131,7 @@
+     pos: Vec2  # hitbox centre (an arrow's head)
+     vel: Vec2
+     radius: float
+-    damage: int
++    damage: float
+     lifetime: float  # time left
+     origin: Vec2  # where the first sweep starts (gun pivot / bow)
+     source_id: int
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -9,7 +9,7 @@
+ from dungeon.input import InputState
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+-from dungeon.sim.combat import knockback_velocity, update_projectiles
++from dungeon.sim.combat import knockback_velocity, update_projectiles, damage_monster
+ from dungeon.sim.events import Event, GameOver, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+@@ -75,6 +75,20 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++
++        # apply burning damage over time
++        for m in state.monsters:
++            if m.burn_ticks > 0:
++                m.burn_timer = tick(m.burn_timer, dt, cfg.sim.time_eps)
++                if m.burn_timer <= 0.0:
++                    # apply one tick of burn damage
++                    damage_monster(m, 1.0, Vec2(0, 0), cfg, events, knockback=False)
++                    m.burn_ticks -= 1
++                    if m.burn_ticks > 0:
++                        m.burn_timer = 1.0
++                    else:
++                        m.burn_timer = 0.0
++
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

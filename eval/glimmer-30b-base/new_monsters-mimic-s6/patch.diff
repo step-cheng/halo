@@ -1,0 +1,174 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,40 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++MIMIC = MonsterConfig(
++    kind="mimic",
++    hp=6,
++    speed=0.0,
++    body=BoxDef(22, 20, 0, -10),
++    hurt=BoxDef(24, 24, 0, -12),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.STOP, 100),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=24.0,
++        windup=0.0,
++        facing_lock=0.0,
++        lunge_time=0.1,
++        lunge_distance=0.0,
++        recover=0.3,
++        cooldown=8.0,
++        damage=4,
++        bite=BoxDef(18, 18),
++        bite_reach=12.0,
++        mouth_offset=(0.0, -10.0),
++    ),
++)
++
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +347,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, MIMIC)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("mimic", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/mimic.py b/src/dungeon/render/assets/mimic.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/mimic.py
+@@ -0,0 +1,61 @@
++"""The mimic: a chest that snaps. Pixel art and frame selection."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++MIMIC_PALETTE: dict[str, RGBA] = {
++    "w": (139, 100, 60, 255),   # wood
++    "d": (100, 70, 40, 255),    # dark wood
++    "g": (220, 180, 80, 255),   # gold trim
++    "t": (245, 245, 240, 255),  # teeth
++    "k": (200, 60, 60, 255),    # tongue
++}
++
++# Closed chest, 12x12
++MIMIC_CLOSED: Grid = (
++    "............",
++    "....wwww....",
++    "...wggggw...",
++    "...wggggw...",
++    "...wggggw...",
++    "....wwww....",
++    "....wwww....",
++    "...wggggw...",
++    "...wggggw...",
++    "....wwww....",
++    "............",
++    "............",
++)
++
++# Open chest with teeth and tongue
++MIMIC_OPEN: Grid = (
++    "............",
++    "....dddd....",
++    "...dggggd...",
++    "...dtttkd...",
++    "...dtttkd...",
++    "....dddd....",
++    "....wwww....",
++    "...wggggw...",
++    "...wtttkw...",
++    "...wggggw...",
++    "............",
++    "............",
++)
++
++
++class MimicView(MonsterView):
++    SPRITES = {
++        "mimic_closed": SpriteSpec((MIMIC_CLOSED,), MIMIC_PALETTE, outline=True),
++        "mimic_open": SpriteSpec((MIMIC_OPEN,), MIMIC_PALETTE, outline=True),
++    }
++    ANCHOR = (6, 10)
++    POOF_COLOR = (150, 120, 90)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP or m.attack_phase is AttackPhase.ACTIVE:
++            return "mimic_open", 0
++        return "mimic_closed", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.mimic import MimicView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "mimic": MimicView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/mimic.py b/src/dungeon/sim/ai/mimic.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/mimic.py
+@@ -0,0 +1,10 @@
++"""Mimic brain: sits still and snaps when the hero gets close."""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++
++class MimicBrain(WolfBrain):
++    """Stateless mimic logic; reuses WolfBrain for melee snap with no movement."""
++    pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.mimic import MimicBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "mimic": MimicBrain(),
+     }
+ )
+ 

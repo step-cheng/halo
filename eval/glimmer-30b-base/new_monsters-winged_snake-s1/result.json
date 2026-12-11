@@ -1,0 +1,191 @@
+{
+  "id": "new_monsters-winged_snake",
+  "sample_index": 1,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.349999999999996,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-winged_snake",
+    "score": 0.8824,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'winged_snake' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "troll",
+          "winged_snake",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "winged_snake"
+        ],
+        "got": "winged_snake"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "fireball"
+        ],
+        "got": [
+          "fireball"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "medium",
+        "got": 6
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "medium",
+        "got": 135.00000000000074
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 135.00000000000074,
+          "retreat_near": 0.21721324144755594,
+          "moving_fraction": 0.6644097222222223,
+          "directness": 0.03348804655681429,
+          "backoff_near": 0.4013888888888889
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "fan",
+        "got": {
+          "kind": "fan",
+          "gaps": [
+            15.0,
+            15.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          375.0
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": 2.5,
+        "got": [
+          2.5,
+          2.5
+        ]
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "MOVE": 101.83255935494276,
+          "WINDUP": 0.0
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 5.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots are aimed at the hero",
+        "ok": true,
+        "expected": 0.0,
+        "got": 1.1099999999999994
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "fireball": [
+            4.0,
+            {
+              "width": 4.0,
+              "height": 3.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 71,
+    "tool_calls": 70,
+    "completion_tokens": 29958,
+    "prompt_tokens": 2668458,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

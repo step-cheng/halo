@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-hive_gun",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.4999999999999956,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-hive_gun",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_game_flow::test_victory_on_last_kill_and_frozen_after"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 71,
+    "tool_calls": 70,
+    "completion_tokens": 30651,
+    "prompt_tokens": 2471561,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

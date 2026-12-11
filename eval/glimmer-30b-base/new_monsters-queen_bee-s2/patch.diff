@@ -1,0 +1,438 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class QueenBeeAttackConfig:
++    max_range: float = 420.0
++    windup: float = 0.4
++    aim_lock: float = 0.12
++    dart_speed: float = 600.0
++    dart_damage: float = 1
++    dart_lifetime: float = 2.0
++    dart_radius: float = 2.0
++    cooldown: tuple[float, float] = (0.6, 1.2)
++    initial_cooldown: tuple[float, float] = (0.3, 1.0)
++    fan_spread_deg: float = 10.0
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | QueenBeeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++QUEEN_BEE = MonsterConfig(
++    kind="queen_bee",
++    hp=11,
++    speed=210.0,
++    body=BoxDef(36, 28, 0, -14),
++    hurt=BoxDef(40, 34, 0, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "buzz",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=QueenBeeAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, QUEEN_BEE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("queen_bee", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/queen_bee.py b/src/dungeon/render/assets/queen_bee.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/queen_bee.py
+@@ -0,0 +1,144 @@
++"""Queen bee pixel art and view."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++QUEEN_PALETTE: dict[str, RGBA] = {
++    "y": (240, 210, 80, 255),   # striped yellow
++    "b": (30, 30, 30, 255),     # black stripes
++    "g": (220, 180, 40, 255),   # golden crown
++    "w": (230, 240, 255, 255),  # shimmering wings
++    "o": (200, 120, 60, 255),   # orange abdomen
++}
++
++# Simplified bee body 31x31
++_BASE_BODY: Grid = (
++    "...............................",
++    "...............................",
++    ".............yyyyyyyyy..........",
++    "............ybbbbbbbby.........",
++    "...........ybbbbbbbbby.........",
++    "..........ybbbbbbbbbbby........",
++    "..........ybyyyyyyyyyby........",
++    ".........ybyyyyyyyyyyby........",
++    "........ybyyyyyyyyyyyby........",
++    "........ybyyyyyyyyyyyby........",
++    ".......ybyyyyyyyyyyyyby........",
++    ".......ybyyyyyyyyyyyyby........",
++    "......ybyyyyyyyyyyyyyby........",
++    "......ybyyyyyyyyyyyyyby........",
++    "......ybyyyyyyyyyyyyyby........",
++    "......ybyyyyyyyyyyyyyby........",
++    ".......ybyyyyyyyyyyyyby........",
++    ".......ybyyyyyyyyyyyyby........",
++    "........ybyyyyyyyyyyyby........",
++    "........ybyyyyyyyyyyyby........",
++    ".........ybyyyyyyyyyby.........",
++    "..........ybyyyyyyyyby.........",
++    "...........ybyyyyyyby..........",
++    "............ybyyyyby...........",
++    ".............ybyby..............",
++    "..............yyy...............",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++    "...............................",
++)
++
++_CROWN: Grid = (
++    "...............................",
++    "...............................",
++    "...............ggg..............",
++    "..............ggggg.............",
++    ".............ggggggg............",
++    "...............................",
++    *("." * 31,) * 25,
++)
++
++_WINGS_A: Grid = (
++    "...............................",
++    ".......wwwwwwwwwww......wwww...",
++    ".....wwwwwwwwwwwwww....wwwwwww.",
++    "....wwwwwwwwwwwwwww...wwwwwwwww",
++    "....wwwwwwwwwwwwwww...wwwwwwwww",
++    ".....wwwwwwwwwwwwww....wwwwwww.",
++    ".......wwwwwwwwwww......wwww...",
++    *("." * 31,) * 24,
++)
++
++_WINGS_B: Grid = (
++    "...............................",
++    "......wwwwwwwwwww.......wwww...",
++    ".....wwwwwwwwwwwwww....wwwwwww.",
++    "....wwwwwwwwwwwwwww...wwwwwwwww",
++    "....wwwwwwwwwwwwwww...wwwwwwwww",
++    ".....wwwwwwwwwwwwww....wwwwwww.",
++    "......wwwwwwwwwww.......wwww...",
++    *("." * 31,) * 24,
++)
++
++QUEEN_FLY_1 = tuple(_BASE_BODY[i] if i < len(_BASE_BODY) else "."*31 for i in range(31))
++# Build fly frames with wings
++def _with_wings(body: Grid, wings: Grid) -> Grid:
++    out = []
++    for i in range(31):
++        b = body[i]
++        w = wings[i]
++        merged = []
++        for j in range(31):
++            c = w[j]
++            if c != ".":
++                merged.append(c)
++            else:
++                merged.append(b[j])
++        out.append("".join(merged))
++    return tuple(out)
++
++QUEEN_FLY_A = _with_wings(_BASE_BODY, _WINGS_A)
++QUEEN_FLY_B = _with_wings(_BASE_BODY, _WINGS_B)
++
++# Wind-up pose: wings slightly raised, crown emphasized
++QUEEN_WINDUP = _with_wings(_BASE_BODY, _WINGS_A)
++# Add crown on top
++def _overlay_top(base: Grid, top: Grid) -> Grid:
++    out = []
++    for i in range(31):
++        row = list(base[i])
++        t = top[i]
++        for j,ch in enumerate(t):
++            if ch != ".":
++                row[j] = ch
++        out.append("".join(row))
++    return tuple(out)
++
++QUEEN_WINDUP = _overlay_top(QUEEN_FLY_A, _CROWN)
++
++# Shoot pose similar to wind-up
++QUEEN_SHOOT = QUEEN_WINDUP
++
++
++class QueenBeeView(MonsterView):
++    SPRITES = {
++        "queen_bee_fly": SpriteSpec((QUEEN_FLY_A, QUEEN_FLY_B), QUEEN_PALETTE, outline=True),
++        "queen_bee_windup": SpriteSpec((QUEEN_WINDUP,), QUEEN_PALETTE, outline=True),
++        "queen_bee_shoot": SpriteSpec((QUEEN_SHOOT,), QUEEN_PALETTE, outline=True),
++    }
++    ANCHOR = (15, 22)
++    POOF_COLOR = (220, 200, 120)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "queen_bee_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "queen_bee_shoot", 0
++        # flying animation
++        return "queen_bee_fly", int(ctx.anim_time * 8 + m.id) % 2
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.queen_bee import QueenBeeView
++from dungeon.render.assets.stinger_dart import StingerDartView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "queen_bee": QueenBeeView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "stinger_dart": StingerDartView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/stinger_dart.py b/src/dungeon/render/assets/stinger_dart.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/stinger_dart.py
+@@ -0,0 +1,41 @@
++"""Stinger dart projectile."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++DART_PALETTE: dict[str, RGBA] = {
++    "b": (10, 10, 10, 255),
++    "g": (60, 60, 60, 255),
++}
++
++DART: Grid = (
++    ".....b....",
++    "....bbb...",
++    "...bbbbb..",
++    "..bbbbbbb.",
++    ".bbbbbbbb.",
++    "..bbbbbbb.",
++    "...bbbbb..",
++    "....bbb...",
++    ".....b....",
++)
++
++
++class StingerDartView(ProjectileView):
++    SPRITES = {"stinger_dart": SpriteSpec((DART,), DART_PALETTE, outline=False)}
++    PUFF_COLOR = (40, 40, 40)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["stinger_dart"][0].normal
++        # draw rotated, tip at p.pos
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/sim/ai/queen_bee.py b/src/dungeon/sim/ai/queen_bee.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/queen_bee.py
+@@ -0,0 +1,124 @@
++"""Queen bee brain: wanders randomly, never stops moving, fires a fan of three stinger darts."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, QueenBeeAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def queen_bee_attack_config(mcfg: MonsterConfig) -> QueenBeeAttackConfig:
++    if not isinstance(mcfg.attack, QueenBeeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a QueenBeeAttackConfig")
++    return mcfg.attack
++
++
++class QueenBeeBrain:
++    """Stateless queen bee logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = queen_bee_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = queen_bee_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        target = hero_hurtbox(state.hero, cfg).center
++        to_hero_vec = target - monster.pos
++        distance = to_hero_vec.length()
++        to_hero = to_hero_vec.normalized() if distance > 1e-9 else ZERO
++
++        # Always keep moving
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Update facing to movement direction if moving
++        if monster.vel.length_sq() > 1e-6:
++            monster.facing = monster.vel.normalized()
++
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= eps
++                and distance <= a.max_range
++                and segment_clear(monster.pos, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                # keep moving, do not zero velocity
++            return
++
++        if phase is AttackPhase.WINDUP:
++            monster.attack_timer = tick(monster.attack_timer, dt, eps)
++            # Aim locks shortly before wind-up ends
++            if monster.attack_timer > a.aim_lock + eps and to_hero.length_sq() > 0:
++                monster.facing = to_hero
++            if monster.attack_timer <= eps:
++                self._fire(state, monster, a, events)
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++            # continue moving
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Queen bee has no melee hitbox."""
++
++    def _fire(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: QueenBeeAttackConfig,
++        events: list[Event],
++    ) -> None:
++        base = monster.facing
++        if base.length_sq() < 1e-9:
++            base = Vec2(1.0, 0.0)
++        spread = math.radians(a.fan_spread_deg)
++        for i in range(3):
++            angle = (i - 1) * spread
++            dir_vec = base.rotated(angle)
++            vel = dir_vec * a.dart_speed
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind="stinger_dart",
++                    team=Team.MONSTER,
++                    pos=monster.pos,
++                    vel=vel,
++                    radius=a.dart_radius,
++                    damage=a.dart_damage,
++                    lifetime=a.dart_lifetime,
++                    origin=monster.pos,
++                    source_id=monster.id,
++                    source_kind=monster.kind,
++                )
++            )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.queen_bee import QueenBeeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "queen_bee": QueenBeeBrain(),
+     }
+ )
+ 

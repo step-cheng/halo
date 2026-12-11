@@ -1,0 +1,319 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class VampireAttackConfig:
++    trigger_range: float = 45.0
++    windup: float = 0.25
++    facing_lock: float = 0.1
++    lunge_time: float = 0.05
++    lunge_distance: float = 0.0
++    recover: float = 0.0
++    cooldown: float = 1.2
++    damage: float = 3
++    bite: BoxDef = BoxDef(18, 14)
++    bite_reach: float = 12.0
++    mouth_offset: tuple[float, float] = (0.0, -10.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | VampireAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -272,6 +287,27 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++
++VAMPIRE = MonsterConfig(
++    kind="vampire",
++    hp=11,
++    speed=210,
++    body=BoxDef(22, 14, 0, -7),
++    hurt=BoxDef(24, 28, 0, -14),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100, jitter_deg=20),
++                ),
++            ),
++        )
++    ),
++    attack=VampireAttackConfig(),
++)
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, VAMPIRE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("vampire", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -17,6 +17,7 @@
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.vampire import VampireView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "vampire": VampireView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/vampire.py b/src/dungeon/render/assets/vampire.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/vampire.py
+@@ -0,0 +1,94 @@
++"""The vampire: pixel art, front view, cape-spread wind-up, bite."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++VAMPIRE_PALETTE: dict[str, RGBA] = {
++    "p": (240, 230, 220, 255),  # pale skin
++    "h": (20, 20, 20, 255),  # slicked black hair
++    "e": (200, 30, 30, 255),  # red eyes
++    "f": (250, 250, 250, 255),  # fangs
++    "g": (90, 90, 100, 255),  # dark grey waistcoat
++    "c": (10, 10, 10, 255),  # black cape
++    "r": (180, 30, 30, 255),  # red lining
++}
++
++W = 27
++
++def _row(content: str) -> str:
++    if len(content) > W:
++        content = content[:W]
++    left = (W - len(content)) // 2
++    right = W - left - len(content)
++    return "." * left + content + "." * right
++
++def _make_grid(contents: list[str]) -> Grid:
++    return tuple(_row(c) for c in contents)
++
++_BASE_CONTENTS = [
++    "",
++    "",
++    "",
++    "hhhhh",
++    "hhhhhhh",
++    "hhhhhhhhh",
++    "hhhhhhhhhhh",
++    "ppppppppppppppp",
++    "ppppppppppppppp",
++    "pppppeeppppp",
++    "pppppffppppp",
++    "ppppppppppppppp",
++    "ggggggggggggggg",
++    "ggggggggggggggg",
++    "ggggggggggggggg",
++    "ccccccccccccccc",
++    "cccccccrrrcccccc",
++    "ccccccccccccccc",
++    "ppppppppppppppp",
++    "ppppppppppppppp",
++    "ppppppppppppppp",
++    "",
++    "",
++    "",
++    "",
++]
++
++VAMPIRE_WALK1 = _make_grid(_BASE_CONTENTS)
++VAMPIRE_WALK2 = _make_grid(_BASE_CONTENTS)
++
++_WINDUP_CONTENTS = _BASE_CONTENTS.copy()
++_WINDUP_CONTENTS[15] = "ccccccccccccccccccccccc"
++_WINDUP_CONTENTS[16] = "cccccccccccccrrrccccccccccc"
++_WINDUP_CONTENTS[17] = "ccccccccccccccccccccccc"
++VAMPIRE_WINDUP = _make_grid(_WINDUP_CONTENTS)
++
++_BITE_CONTENTS = _BASE_CONTENTS.copy()
++_BITE_CONTENTS[10] = "pppppfffffpppp"
++VAMPIRE_BITE = _make_grid(_BITE_CONTENTS)
++
++
++class VampireView(MonsterView):
++    SPRITES = {
++        "vampire_walk": SpriteSpec((VAMPIRE_WALK1, VAMPIRE_WALK2), VAMPIRE_PALETTE, outline=True),
++        "vampire_windup": SpriteSpec((VAMPIRE_WINDUP,), VAMPIRE_PALETTE, outline=True),
++        "vampire_bite": SpriteSpec((VAMPIRE_BITE,), VAMPIRE_PALETTE, outline=True),
++    }
++    ANCHOR = (13, 24)
++    POOF_COLOR = (220, 220, 230)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "vampire_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "vampire_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "vampire_walk", int(ctx.anim_time * 6 + m.id) % 2
++        return "vampire_walk", 0
+\ No newline at end of file
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -7,12 +7,14 @@
+ 
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
++from dungeon.sim.ai.vampire import VampireBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "vampire": VampireBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/vampire.py b/src/dungeon/sim/ai/vampire.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/vampire.py
+@@ -0,0 +1,111 @@
++"""Vampire brain: chase relentlessly, quick wind-up, bite for 3 damage, fast cooldown."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, VampireAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE  # the vampire's active bite phase
++
++
++def vampire_attack_config(mcfg: MonsterConfig) -> VampireAttackConfig:
++    """The vampire attack config, checked."""
++    if not isinstance(mcfg.attack, VampireAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a VampireAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: VampireAttackConfig) -> AABB:
++    """The bite AABB, in front of the mouth along the locked facing."""
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class VampireBrain:
++    """Stateless vampire logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = vampire_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = a.lunge_time
++                monster.attack = AttackInstance(state.new_id())
++                # vampire doesn't lunge forward (lunge_distance = 0)
++                monster.vel = monster.facing * (a.lunge_distance / max(a.lunge_time, 1e-6))
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / max(a.lunge_time, 1e-6))
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = vampire_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))

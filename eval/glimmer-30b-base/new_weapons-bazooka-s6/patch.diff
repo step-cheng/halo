@@ -1,0 +1,229 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BAZOOKA = GunConfig(
++    kind="bazooka",
++    projectile="rocket",
++    fire_cooldown=0.20,
++    magazine=1,
++    reload_time=3.0,
++    bullet_speed=375.0,
++    bullet_damage=3,
++    bullet_lifetime=2.0,
++    bullet_radius=6.0,
++    spread_deg=0.0,
++    muzzle_offset=30.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BAZOOKA
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bazooka.py b/src/dungeon/render/assets/bazooka.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bazooka.py
+@@ -0,0 +1,27 @@
++"""The bazooka the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BAZOOKA_PALETTE: dict[str, RGBA] = {
++    "o": (120, 128, 80, 255),
++    "d": (80, 90, 60, 255),
++    "s": (200, 200, 200, 255),
++}
++
++BAZOOKA_ART: Grid = (
++    "...........................",
++    "............sss............",
++    "............s.s............",
++    "ooooooooooooooooooooooooooo",
++    "ooooooooooooooooooooooooooo",
++    "ooooooooooooooooooooooooooo",
++    "ooooodddddddooooooooooooooo",
++)
++
++
++class BazookaView(WeaponView):
++    SPRITES = {"bazooka": SpriteSpec((BAZOOKA_ART,), BAZOOKA_PALETTE, outline=True)}
++    GRIP = (3, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bazooka import BazookaView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.rocket import RocketView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "rocket": RocketView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bazooka": BazookaView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/rocket.py b/src/dungeon/render/assets/rocket.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rocket.py
+@@ -0,0 +1,33 @@
++"""The hero's rocket: pixel art."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ROCKET_PALETTE: dict[str, RGBA] = {
++    "r": (200, 80, 60, 255),
++    "d": (120, 40, 30, 255),
++    "f": (120, 128, 80, 255),
++}
++
++ROCKET: Grid = (
++    ".....r....",
++    "...rrrrr..",
++    "..rrrrrrr.",
++    ".rrrrrrrrr",
++    "....fff...",
++    "....f.f...",
++    "....fff...",
++)
++
++
++class RocketView(ProjectileView):
++    SPRITES = {"rocket": SpriteSpec((ROCKET,), ROCKET_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 180, 80)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -101,6 +101,30 @@
+     return True
+ 
+ 
++# Rocket explosion parameters
++_ROCKET_EXPLOSION_RADIUS = 48.0
++_ROCKET_EXPLOSION_DAMAGE = 3
++_ROCKET_KNOCKBACK_SPEED = 225.0
++
++
++def _explode_rocket(state: GameState, cfg: GameConfig, contact: Vec2, events: list[Event]) -> None:
++    """Deal area damage and knockback to monsters near ``contact``."""
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        offset = m.pos - contact
++        dist = offset.length()
++        if dist <= _ROCKET_EXPLOSION_RADIUS:
++            direction = offset.normalized() if dist > 1e-6 else Vec2(1.0, 0.0)
++            if m.hp > 0:
++                m.hp = max(0, m.hp - _ROCKET_EXPLOSION_DAMAGE)
++                events.append(MonsterHurt(m.id, m.kind, _ROCKET_EXPLOSION_DAMAGE, m.hp, m.pos, direction))
++                m.knockback = direction * _ROCKET_KNOCKBACK_SPEED
++                m.knockback_timer = cfg.hit_reaction.knockback_time
++                if m.hp == 0:
++                    events.append(MonsterDied(m.id, m.kind, m.pos))
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -111,11 +135,18 @@
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++        if hit is not None:
++            if hit.target_id is None:
++                contact = start + (end - start) * hit.t
++                if p.kind == "rocket":
++                    _explode_rocket(state, cfg, contact, events)
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
++            # hit a target
++            if p.team is Team.HERO and p.kind == "rocket":
++                contact = start + (end - start) * hit.t
++                _explode_rocket(state, cfg, contact, events)
++                continue
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,22 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with a bazooka.
+ 
+-### Pistol
++### Bazooka
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
++| Size | 27 wide, 7 tall | very large |
++| Ammo | 1 | low |
++| Reload time | 3.0 s, started by hand or by firing an empty magazine | slow |
+ | Time between shots | 0.2 s | |
+ | Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Damage | 3 per rocket | |
++| Projectile speed | 375 | medium |
++| Range | ~750 px: a rocket disappears after 2 s | |
++| Knockback | large | |
++| Area of effect | 48 px radius, 3 damage on explosion | |
++| Pierce, ricochet, damage over time | none | |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a long olive-green tube with a sight and a shoulder rest. It is very large, well over the hero's height from end to end. It fires `rocket`s, pointed rockets with fins. Its hitbox is a circle of radius 6.

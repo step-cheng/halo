@@ -1,0 +1,196 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -134,6 +134,20 @@
+     muzzle_offset=13.5,
+ )
+ 
++ICE_CANNON = GunConfig(
++    kind="ice_cannon",
++    projectile="ice_chunk",
++    fire_cooldown=0.30,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=200.0,
++    bullet_damage=3,
++    bullet_lifetime=3.0,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
++)
++
+ 
+ @dataclass(frozen=True)
+ class RollConfig:
+@@ -155,7 +169,7 @@
+ @dataclass(frozen=True)
+ class HitReactionConfig:
+     flash_time: float = 0.08  # white flash on damage (renderer)
+-    knockback_speed: float = 90.0  # initial knockback impulse, px/s
++    knockback_speed: float = 200.0  # initial knockback impulse, px/s
+     knockback_time: float = 0.1  # impulse decays linearly to zero over this time
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = ICE_CANNON
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/ice_cannon.py b/src/dungeon/render/assets/ice_cannon.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_cannon.py
+@@ -0,0 +1,32 @@
++"""The ice cannon the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ICE_CANNON_PALETTE: dict[str, RGBA] = {
++    "w": (220, 240, 255, 255),
++    "b": (180, 210, 255, 255),
++    "i": (200, 240, 255, 255),
++    "g": (120, 150, 180, 255),
++}
++
++ICE_CANNON_ART: Grid = (
++    "......iiii......",
++    ".....ibbbbii....",
++    "....iwbbbbbi....",
++    "...iwbwwwwbwi...",
++    "..iwbwwwwwbwi...",
++    ".iwbwwwwwwwbwi..",
++    "iwbwwwwwwwwbwi..",
++    "wbbbbbbbbbbbbbw.",
++    "wgggggggggggggw.",
++    "wgggggggggggggw.",
++    "wgggggggggggggw.",
++)
++
++
++class IceCannonView(WeaponView):
++    SPRITES = {"ice_cannon": SpriteSpec((ICE_CANNON_ART,), ICE_CANNON_PALETTE, outline=True)}
++    GRIP = (1, 7)
+diff --git a/src/dungeon/render/assets/ice_chunk.py b/src/dungeon/render/assets/ice_chunk.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_chunk.py
+@@ -0,0 +1,25 @@
++"""Ice chunk projectile: jagged blue ice block. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ICE_CHUNK_PALETTE: dict[str, RGBA] = {
++    "b": (80, 160, 255, 255),
++    "l": (150, 210, 255, 255),
++    "w": (220, 240, 255, 255),
++}
++
++ICE_CHUNK_ART: Grid = (
++    ".l...",
++    "lwb.l",
++    "bwlb.",
++    "lwb.l",
++    ".l...",
++)
++
++
++class IceChunkView(ProjectileView):
++    SPRITES = {"ice_chunk": SpriteSpec((ICE_CHUNK_ART,), ICE_CHUNK_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 220, 255)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_cannon import IceCannonView
++from dungeon.render.assets.ice_chunk import IceChunkView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_chunk": IceChunkView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "ice_cannon": IceCannonView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -22,6 +22,10 @@
+     box_at,
+ )
+ from dungeon.sim.timers import tick
++
++# Ice chunk shatter radius in logical pixels
++ICE_SHATTER_RADIUS = 40.0
++ICE_SHATTER_DAMAGE = 1
+ 
+ 
+ def hero_hurtbox(hero: Hero, cfg: GameConfig) -> AABB:
+@@ -83,7 +87,7 @@
+     hitbox: AABB,
+     damage: int,
+     cfg: GameConfig,
+-    events: list[Event],
++    events: list[Event]
+ ) -> bool:
+     """Resolve a monster's melee hitbox against the hero. Returns True on a damaging hit.
+ 
+@@ -101,6 +105,19 @@
+     return True
+ 
+ 
++def _apply_ice_shatter(state: GameState, cfg: GameConfig, contact: Vec2, events: list[Event]) -> None:
++    """Damage all monsters within ICE_SHATTER_RADIUS of contact with 1 damage, no knockback."""
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if (m.pos - contact).length() <= ICE_SHATTER_RADIUS:
++            # Apply damage without knockback
++            m.hp = max(0, m.hp - ICE_SHATTER_DAMAGE)
++            events.append(MonsterHurt(m.id, m.kind, ICE_SHATTER_DAMAGE, m.hp, m.pos, Vec2(0, 0)))
++            if m.hp == 0:
++                events.append(MonsterDied(m.id, m.kind, m.pos))
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -114,11 +131,16 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.kind == "ice_chunk":
++                _apply_ice_shatter(state, cfg, contact, events)
+             continue
+         if hit is not None and hit.target_id is not None:
++            contact = start + (end - start) * hit.t
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                if p.kind == "ice_chunk":
++                    _apply_ice_shatter(state, cfg, contact, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)

@@ -1,0 +1,174 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++SNOWBALL_LAUNCHER = GunConfig(
++    kind="snowball_launcher",
++    projectile="snowball",
++    fire_cooldown=0.20,
++    magazine=5,
++    reload_time=1.0,
++    bullet_speed=450.0,
++    bullet_damage=1,
++    bullet_lifetime=1.5,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=14.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = SNOWBALL_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.snowball import SnowballView
++from dungeon.render.assets.snowball_launcher import SnowballLauncherView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "snowball": SnowballView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "snowball_launcher": SnowballLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/snowball.py b/src/dungeon/render/assets/snowball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/snowball.py
+@@ -0,0 +1,33 @@
++"""Snowball projectile: round white snowball."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++from typing import TYPE_CHECKING
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SNOWBALL_PALETTE: dict[str, RGBA] = {
++    "o": (255, 255, 255, 255),
++}
++
++SNOWBALL_ART: Grid = (
++    ".ooooo.",
++    ".ooooo.",
++    "ooooooo",
++    "ooooooo",
++    "ooooooo",
++    ".ooooo.",
++    ".ooooo.",
++)
++
++
++class SnowballView(ProjectileView):
++    SPRITES = {"snowball": SpriteSpec((SNOWBALL_ART,), SNOWBALL_PALETTE, outline=False)}
++    PUFF_COLOR = (230, 240, 250)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/snowball_launcher.py b/src/dungeon/render/assets/snowball_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/snowball_launcher.py
+@@ -0,0 +1,27 @@
++"""Snowball launcher: wooden contraption with catapult arm and bucket."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SNOWBALL_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "w": (150, 110, 70, 255),
++    "d": (100, 70, 40, 255),
++    "l": (190, 150, 110, 255),
++}
++
++SNOWBALL_LAUNCHER_ART: Grid = (
++    "...............",
++    ".wwwwwwwwwwwww.",
++    ".w...........w.",
++    ".w...........w.",
++    ".w...........w.",
++    ".wwwwwwwwwwwww.",
++    "...............",
++)
++
++
++class SnowballLauncherView(WeaponView):
++    SPRITES = {"snowball_launcher": SpriteSpec((SNOWBALL_LAUNCHER_ART,), SNOWBALL_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -101,6 +101,21 @@
+     return True
+ 
+ 
++def _snowball_burst(state: GameState, cfg: GameConfig, events: list[Event], center: Vec2, projectile: Projectile, exclude_id: int | None = None) -> None:
++    """Snowball hits: burst into powder dealing damage to nearby monsters."""
++    radius = 12.0
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if exclude_id is not None and m.id == exclude_id:
++            continue
++        if m.pos.distance_to(center) <= radius:
++            dir_vec = m.pos - center
++            if dir_vec.length() < 1e-6:
++                dir_vec = projectile.vel
++            damage_monster(m, projectile.damage, dir_vec, cfg, events)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -114,11 +129,17 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.kind == "snowball":
++                _snowball_burst(state, cfg, events, contact, p)
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id.get(hit.target_id)
++                if monster:
++                    damage_monster(monster, p.damage, p.vel, cfg, events)
++                    if p.kind == "snowball":
++                        _snowball_burst(state, cfg, events, monster.pos, p, exclude_id=monster.id)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)

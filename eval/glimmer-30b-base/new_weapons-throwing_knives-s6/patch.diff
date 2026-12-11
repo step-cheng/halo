@@ -1,0 +1,202 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,20 +118,24 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    projectiles_per_shot: int = 1
++    projectile_spread_deg: float = 0.0
+ 
+ 
+ PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
++    kind="throwing_knives",
++    projectile="knives",
+     fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
++    magazine=5,
++    reload_time=1.5,
++    bullet_speed=600.0,
+     bullet_damage=1,
+     bullet_lifetime=1.0,
+-    bullet_radius=3.0,
++    bullet_radius=2.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++    projectiles_per_shot=3,
++    projectile_spread_deg=10.0,
+ )
+ 
+ 
+diff --git a/src/dungeon/evaluation.py b/src/dungeon/evaluation.py
+--- a/src/dungeon/evaluation.py
++++ b/src/dungeon/evaluation.py
+@@ -47,11 +47,12 @@
+     bot = BOTS[bot_name](config, seed)
+     shots = hits = damage = 0
+     by_kind: dict[str, int] = {m.kind: 0 for m in config.monsters}
++    projectiles_per_shot = config.gun.projectiles_per_shot
+     while True:
+         result = env.step(bot.act(state))
+         for e in result.events:
+             if isinstance(e, ShotFired):
+-                shots += 1
++                shots += projectiles_per_shot
+             elif isinstance(e, MonsterHurt):
+                 hits += 1
+             elif isinstance(e, HeroHurt):
+diff --git a/src/dungeon/render/assets/knives.py b/src/dungeon/render/assets/knives.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/knives.py
+@@ -0,0 +1,23 @@
++"""The hero's throwing knife projectile: small silver blade."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++KNIVES_PALETTE: dict[str, RGBA] = {
++    "s": (200, 200, 210, 255),
++    "l": (240, 240, 245, 255),
++}
++
++KNIVES_ART: Grid = (  # small silver blade pointing right
++    "..s..",
++    ".slls",
++    "slsss",
++    ".slls",
++    "..s..",
++)
++
++class KnivesView(ProjectileView):
++    SPRITES = {"knives": SpriteSpec((KNIVES_ART,), KNIVES_PALETTE, outline=False)}
++    PUFF_COLOR = (210, 210, 220)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,7 +15,9 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.knives import KnivesView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.throwing_knives import ThrowingKnivesView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "knives": KnivesView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "throwing_knives": ThrowingKnivesView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/throwing_knives.py b/src/dungeon/render/assets/throwing_knives.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/throwing_knives.py
+@@ -0,0 +1,27 @@
++"""The throwing knives the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++THROWING_KNIVES_PALETTE: dict[str, RGBA] = {
++    "s": (192, 192, 192, 255),
++    "d": (120, 128, 146, 255),
++    "l": (220, 220, 220, 255),
++}
++
++THROWING_KNIVES_ART: Grid = (  # three knives fanned out, pointing right
++    "...............",
++    ".......s.......",
++    "......sls......",
++    ".....slls......",
++    "....slllsl.....",
++    ".....slls......",
++    "......sls......",
++    ".......s.......",
++)
++
++class ThrowingKnivesView(WeaponView):
++    SPRITES = {"throwing_knives": SpriteSpec((THROWING_KNIVES_ART,), THROWING_KNIVES_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,40 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
+-    direction = aim_direction(hero, cfg)
++    base_dir = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+-        direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
++        base_dir = base_dir.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++    n = max(1, g.projectiles_per_shot)
++    spread = g.projectile_spread_deg
++    first_pid = None
++    first_muzzle = None
++    first_dir = None
++    for i in range(n):
++        offset_deg = (i - (n - 1) / 2) * spread
++        dir_i = base_dir.rotated(math.radians(offset_deg))
++        muzzle = pivot + dir_i * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=dir_i * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
+         )
+-    )
++        if i == 0:
++            first_pid = pid
++            first_muzzle = muzzle
++            first_dir = dir_i
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    if first_pid is not None:
++        events.append(ShotFired(first_pid, first_muzzle, first_dir))

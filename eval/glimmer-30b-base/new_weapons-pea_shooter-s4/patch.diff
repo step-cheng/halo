@@ -1,0 +1,127 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++PEA_SHOOTER = GunConfig(
++    kind="pea_shooter",
++    projectile="pea",
++    fire_cooldown=7.0 / 60.0,
++    magazine=30,
++    reload_time=0.8,
++    bullet_speed=375.0,
++    bullet_damage=0.25,
++    bullet_lifetime=1.5,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=10.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PEA_SHOOTER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pea.py b/src/dungeon/render/assets/pea.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pea.py
+@@ -0,0 +1,32 @@
++"""The hero's pea projectile: pixel art and trail. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++PEA_PALETTE: dict[str, RGBA] = {
++    "g": (90, 190, 90, 255),
++    "d": (60, 140, 60, 255),
++}
++PEA: Grid = (
++    "..g..",
++    ".ggg.",
++    "ggggg",
++    ".ggg.",
++    "..g..",
++)
++
++class PeaView(ProjectileView):
++    SPRITES = {"pea": SpriteSpec((PEA,), PEA_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 200, 120)
++
++    def draw(self, canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Tiny green ball with a short fading trail."""
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 180 - k * 50
++            canvas.set_at(p.pos - d * (k + 1), (shade, shade * 4 // 3, shade // 2))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/pea_shooter.py b/src/dungeon/render/assets/pea_shooter.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pea_shooter.py
+@@ -0,0 +1,25 @@
++"""The pea shooter the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PEA_SHOOTER_PALETTE: dict[str, RGBA] = {
++    "g": (80, 160, 80, 255),
++    "d": (50, 110, 50, 255),
++    "l": (140, 210, 140, 255),
++}
++
++PEA_SHOOTER_ART: Grid = (  # pointing right
++    ".............",
++    ".....g.......",
++    "....ggg......",
++    "...g.g.g.....",
++    "..g...g......",
++    "...ggg.......",
++)
++
++class PeaShooterView(WeaponView):
++    SPRITES = {"pea_shooter": SpriteSpec((PEA_SHOOTER_ART,), PEA_SHOOTER_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.pea import PeaView
++from dungeon.render.assets.pea_shooter import PeaShooterView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "pea": PeaView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pea_shooter": PeaShooterView,
+     }
+ )
+ 

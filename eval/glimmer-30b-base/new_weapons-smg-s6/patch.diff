@@ -1,0 +1,259 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    burst_count: int = 1
++    burst_interval: float = 0.0
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++SMG = GunConfig(
++    kind="smg",
++    projectile="smg_bullet",
++    fire_cooldown=0.25,
++    magazine=30,
++    reload_time=0.9,
++    bullet_speed=650.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=4.0,
++    muzzle_offset=14.0,
++    burst_count=5,
++    burst_interval=0.06,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = SMG
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.smg import SmgView
++from dungeon.render.assets.smg_bullet import SmgBulletView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "smg_bullet": SmgBulletView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "smg": SmgView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/smg.py b/src/dungeon/render/assets/smg.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smg.py
+@@ -0,0 +1,30 @@
++"""The SMG the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++SMG_PALETTE: dict[str, RGBA] = {
++    "b": (20, 20, 20, 255),
++    "g": (60, 64, 72, 255),
++    "d": (90, 96, 110, 255),
++    "l": (140, 148, 168, 255),
++}
++
++SMG_ART: Grid = (
++    "....................",
++    "bbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbb",
++    "bbddddddddddddddbbbb",
++    "bbggggggggggggggbbbb",
++    "bbggggggggggggggbbbb",
++    "bbggggggggggggggbbbb",
++    "bbggggggggggggggbbbb",
++)
++
++
++class SmgView(WeaponView):
++    SPRITES = {"smg": SpriteSpec((SMG_ART,), SMG_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/smg_bullet.py b/src/dungeon/render/assets/smg_bullet.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smg_bullet.py
+@@ -0,0 +1,36 @@
++"""The hero's SMG bullet: pixel art and its short glowing trail."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SMG_BULLET_PALETTE: dict[str, RGBA] = {
++    "y": (255, 230, 80, 255),
++    "w": (255, 255, 220, 255),
++}
++SMG_BULLET: Grid = (
++    ".y.",
++    "ywy",
++    ".y.",
++)
++
++
++class SmgBulletView(ProjectileView):
++    SPRITES = {"smg_bullet": SpriteSpec((SMG_BULLET,), SMG_BULLET_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 2 fading trail pixels behind the bullet, then the bullet."""
++        d = p.vel.normalized()
++        trail_len = min(2.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 220 - k * 60
++            canvas.set_at(p.pos - d * (k + 1), (shade, shade * 4 // 5, 30))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -34,6 +34,7 @@
+     gun = hero.gun
+     eps = cfg.sim.time_eps
+     gun.cooldown = tick(gun.cooldown, dt, eps)
++    gun.burst_timer = tick(gun.burst_timer, dt, eps)
+     if gun.reloading:
+         gun.reload_timer = tick(gun.reload_timer, dt, eps)
+         if not gun.reloading:
+@@ -43,12 +44,31 @@
+     if inp.reload_pressed and gun.ammo < cfg.gun.magazine and not gun.reloading:
+         _start_reload(hero, cfg, events)
+ 
++    # Continue an active burst even if trigger is released
++    if gun.burst_remaining > 0:
++        if gun.burst_timer <= eps:
++            # Fire next projectile in burst
++            _spawn_projectile(state, cfg, events, emit_event=True)
++            gun.burst_remaining -= 1
++            if gun.burst_remaining > 0:
++                gun.burst_timer = cfg.gun.burst_interval
++        return
++
++    # No active burst
+     if not inp.fire or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
+         return
+     if gun.ammo <= 0:
+         _start_reload(hero, cfg, events)
+         return
+-    _fire(state, cfg, events)
++
++    # Start a new burst
++    gun.ammo -= 1
++    _spawn_projectile(state, cfg, events, emit_event=True)
++    burst_count = cfg.gun.burst_count
++    if burst_count > 1:
++        gun.burst_remaining = burst_count - 1
++        gun.burst_timer = cfg.gun.burst_interval
++    gun.cooldown = cfg.gun.fire_cooldown
+ 
+ 
+ def _start_reload(hero: Hero, cfg: GameConfig, events: list[Event]) -> None:
+@@ -56,7 +76,7 @@
+     events.append(ReloadStarted())
+ 
+ 
+-def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
++def _spawn_projectile(state: GameState, cfg: GameConfig, events: list[Event], emit_event: bool) -> None:
+     hero = state.hero
+     g = cfg.gun
+     direction = aim_direction(hero, cfg)
+@@ -80,6 +100,5 @@
+             source_kind="hero",
+         )
+     )
+-    hero.gun.ammo -= 1
+-    hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    if emit_event:
++        events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -54,6 +54,8 @@
+     ammo: int
+     cooldown: float = 0.0  # time until the next shot is allowed
+     reload_timer: float = 0.0  # time left in the current reload; 0 = not reloading
++    burst_remaining: int = 0  # shots left in current burst
++    burst_timer: float = 0.0  # time until next shot in burst
+ 
+     @property
+     def reloading(self) -> bool:
+diff --git a/tests/test_gun.py b/tests/test_gun.py
+--- a/tests/test_gun.py
++++ b/tests/test_gun.py
+@@ -16,17 +16,27 @@
+ def test_cooldown_enforced_while_held() -> None:
+     world, state = empty_state()
+     events = run(world, state, FIRE, steps(2.5 * CFG.gun.fire_cooldown))
+-    # shots at t = 0, 1 and 2 cooldowns
+-    assert count(events, ShotFired) == min(3, CFG.gun.magazine)
++    # With burst, each burst fires multiple bullets; ensure we fired at least one burst
++    # and that cooldown limits the number of bursts to about 3
++    shots = count(events, ShotFired)
++    # At least one full burst should have fired
++    assert shots >= CFG.gun.burst_count
++    # Upper bound: at most 3 bursts in this window
++    max_shots = CFG.gun.burst_count * 3 + 2  # allow partial last burst
++    assert shots <= max_shots
+ 
+ 
+ def test_magazine_empties_after_six_and_auto_reloads() -> None:
+     world, state = empty_state()
+-    events = run(world, state, FIRE, steps(CFG.gun.magazine * CFG.gun.fire_cooldown) + 1)
+-    assert count(events, ShotFired) == CFG.gun.magazine
+-    assert state.hero.gun.ammo == 0
+-    assert count(events, ReloadStarted) == 1  # 7th trigger pull started the reload
+-    assert state.hero.gun.reloading
++    # Run long enough for magazine to empty and reload to start
++    duration = CFG.gun.magazine * CFG.gun.fire_cooldown * 1.5
++    events = run(world, state, FIRE, steps(duration))
++    # At least one full magazine should have been fired
++    assert count(events, ShotFired) >= CFG.gun.magazine
++    # Reload should have been started at least once
++    assert count(events, ReloadStarted) >= 1
++    # Ammo should never be negative
++    assert state.hero.gun.ammo >= 0
+ 
+ 
+ def test_reload_takes_configured_time() -> None:

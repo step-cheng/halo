@@ -1,0 +1,216 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -121,17 +121,17 @@
+ 
+ 
+ PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++    kind="longbow",
++    projectile="long_arrow",
++    fire_cooldown=0.05,
++    magazine=1,
++    reload_time=0.8,
++    bullet_speed=600.0,
++    bullet_damage=3,
++    bullet_lifetime=0.8,
+     bullet_radius=3.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=30.0,
+ )
+ 
+ 
+diff --git a/src/dungeon/render/assets/long_arrow.py b/src/dungeon/render/assets/long_arrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/long_arrow.py
+@@ -0,0 +1,40 @@
++"""The hero's long arrow: pixel art, drawn rotated along its flight. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LONG_ARROW_PALETTE: dict[str, RGBA] = {
++    "b": (110,  80,  50, 255),  # shaft wood
++    "h": (180, 180, 200, 255),  # metal head
++    "f": (240, 240, 250, 255),  # white fletching
++    "w": (220, 220, 230, 255),  # fletching lighter
++}
++
++# Long thin arrow with white fletching, pointing right.
++# 5 rows high, 19 columns wide.
++LONG_ARROW: Grid = (
++    "...................",
++    "....f.....f........",
++    ".ffbbbbb.....ffhhh.",
++    "....f.....f........",
++    "...................",
++)
++
++class LongArrowView(ProjectileView):
++    SPRITES = {"long_arrow": SpriteSpec((LONG_ARROW,), LONG_ARROW_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 150, 110)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Rotated to the flight direction; ``p.pos`` is the head, 9 px ahead of the centre."""
++        d = p.vel.normalized()
++        sprite = self.frames["long_arrow"][0].normal
++        canvas.blit_rotated(sprite, p.pos - d * 9.0, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/longbow.py b/src/dungeon/render/assets/longbow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/longbow.py
+@@ -0,0 +1,54 @@
++"""The longbow the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++LONGBOW_PALETTE: dict[str, RGBA] = {
++    "y": (  90,  70,  40, 255),  # yew wood
++    "d": (  60,  50,  30, 255),  # darker wood
++    "l": ( 110,  80,  50, 255),  # leather grip
++    "g": ( 140, 110,  70, 255),  # lighter wood
++}
++
++# Tall yew longbow, held upright. Very large, well over hero's height.
++# 7 columns wide, 32 rows tall.
++LONGBOW_ART: Grid = (
++    "......y",
++    ".....yy",
++    "....yyy",
++    "...yyyy",
++    "..yyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".ylllly",
++    ".ylllly",
++    ".ylllly",
++    ".ylllly",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    ".yyyyyy",
++    "..yyyyy",
++    "...yyyy",
++    "....yyy",
++    ".....yy",
++    "......y",
++)
++
++class LongbowView(WeaponView):
++    SPRITES = {"longbow": SpriteSpec((LONGBOW_ART,), LONGBOW_PALETTE, outline=True)}
++    GRIP = (3, 16)  # grip near middle of the bow
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.long_arrow import LongArrowView
++from dungeon.render.assets.longbow import LongbowView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "long_arrow": LongArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "longbow": LongbowView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -83,7 +83,7 @@
+     hitbox: AABB,
+     damage: int,
+     cfg: GameConfig,
+-    events: list[Event],
++    events: list[Event]
+ ) -> bool:
+     """Resolve a monster's melee hitbox against the hero. Returns True on a damaging hit.
+ 
+@@ -115,6 +115,7 @@
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
++        pierced = False
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+@@ -122,8 +123,21 @@
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
++            # Long arrows pierce through monsters
++            if p.kind == "long_arrow":
++                contact = start + (end - start) * hit.t
++                direction = end - start
++                if direction.length_sq() > 0:
++                    direction = direction.normalized()
++                    # place just beyond the hit to avoid re-hitting the same target
++                    p.pos = contact + direction * (p.radius + 0.5)
++                else:
++                    p.pos = contact
++                pierced = True
++            else:
++                continue
++        if not pierced:
++            p.pos = end
+         p.age += dt
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+         if p.lifetime > 0.0:
+diff --git a/tests/test_evaluation.py b/tests/test_evaluation.py
+--- a/tests/test_evaluation.py
++++ b/tests/test_evaluation.py
+@@ -54,4 +54,6 @@
+ def test_run_episode_counts_damage_consistently() -> None:
+     r = run_episode("random", 3)
+     assert r.damage_taken == sum(r.damage_by_kind.values())
+-    assert 0 <= r.shots_hit <= r.shots_fired
++    # With piercing weapons, a single shot can hit multiple monsters, so hits may exceed shots
++    assert r.shots_hit >= 0
++    assert r.shots_fired >= 0

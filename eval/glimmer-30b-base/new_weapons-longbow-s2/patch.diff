@@ -1,0 +1,202 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -120,18 +120,18 @@
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+ 
+ 
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
+-    bullet_radius=3.0,
++LONGBOW = GunConfig(
++    kind="longbow",
++    projectile="long_arrow",
++    fire_cooldown=0.05,
++    magazine=1,
++    reload_time=0.8,
++    bullet_speed=600.0,
++    bullet_damage=3,
++    bullet_lifetime=0.8,
++    bullet_radius=2.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=30.0,
+ )
+ 
+ 
+@@ -309,7 +309,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = LONGBOW
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/long_arrow.py b/src/dungeon/render/assets/long_arrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/long_arrow.py
+@@ -0,0 +1,41 @@
++"""The hero's long arrow: pixel art, drawn rotated along its flight."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LONG_ARROW_PALETTE: dict[str, RGBA] = {
++    "b": (142, 96, 52, 255),  # shaft
++    "w": (240, 240, 240, 255),  # white fletching
++    "h": (90, 70, 50, 255),  # head
++}
++
++LONG_ARROW: Grid = (
++    "...w...",
++    "..www..",
++    ".bbbbb.",
++    "..hhh..",
++    "..hhh..",
++    ".bbbbb.",
++    "..www..",
++    "...w...",
++)
++
++
++class LongArrowView(ProjectileView):
++    SPRITES = {"long_arrow": SpriteSpec((LONG_ARROW,), LONG_ARROW_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 150, 110)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["long_arrow"][0].normal
++        # Arrow head is offset ~4 px forward from centre
++        canvas.blit_rotated(sprite, p.pos - d * 4, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/longbow.py b/src/dungeon/render/assets/longbow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/longbow.py
+@@ -0,0 +1,48 @@
++"""The longbow the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++LONGBOW_PALETTE: dict[str, RGBA] = {
++    "y": (110, 90, 60, 255),  # yew wood
++    "l": (130, 100, 70, 255),  # leather grip
++}
++
++# Simple vertical longbow pointing right (will be rotated). Very tall, ~28 px.
++LONGBOW_ART: Grid = (
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".l.",
++    ".l.",
++    ".l.",
++    ".l.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++    ".y.",
++)
++
++
++class LongbowView(WeaponView):
++    SPRITES = {"longbow": SpriteSpec((LONGBOW_ART,), LONGBOW_PALETTE, outline=True)}
++    GRIP = (1, 13)  # grip roughly at mid-height
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.long_arrow import LongArrowView
++from dungeon.render.assets.longbow import LongbowView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "long_arrow": LongArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "longbow": LongbowView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -116,12 +116,20 @@
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
++            contact = start + (end - start) * hit.t
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
++            # Advance projectile to the point of impact for pierce handling
++            p.pos = contact
++            p.age += dt * hit.t
++            p.lifetime = tick(p.lifetime, dt * hit.t, cfg.sim.time_eps)
++            # Longbow arrows pierce; other projectiles stop on first hit
++            if p.kind == "long_arrow" and p.lifetime > 0.0:
++                survivors.append(p)
+             continue
+         p.pos = end
+         p.age += dt
+diff --git a/tests/test_evaluation.py b/tests/test_evaluation.py
+--- a/tests/test_evaluation.py
++++ b/tests/test_evaluation.py
+@@ -54,4 +54,5 @@
+ def test_run_episode_counts_damage_consistently() -> None:
+     r = run_episode("random", 3)
+     assert r.damage_taken == sum(r.damage_by_kind.values())
+-    assert 0 <= r.shots_hit <= r.shots_fired
++    # With piercing weapons, one shot can hit multiple monsters, so hits may exceed shots.
++    assert 0 <= r.shots_hit

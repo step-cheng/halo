@@ -1,0 +1,90 @@
+{
+  "id": "new_weapons-spark_wand",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.25,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-spark_wand",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "the hero holds a new weapon",
+        "ok": false,
+        "expected": "not the pistol",
+        "got": {
+          "kind": "pistol",
+          "weapon": {
+            "errors": {},
+            "burst": {
+              "count": 1,
+              "gap": null
+            },
+            "time_between_shots": 0.1,
+            "ammo": 99,
+            "reload_time": 1.2,
+            "projectiles_per_shot": 1,
+            "volley_offsets_deg": [
+              0.0
+            ],
+            "projectile_speed": [
+              800.0
+            ],
+            "projectile_kinds": [
+              "bullet"
+            ],
+            "radius_by_kind": {
+              "bullet": 2.0
+            },
+            "kept_kind": "bullet",
+            "scatter": 9.959,
+            "aim_centre": 1.4135,
+            "range": 120.16666666666669,
+            "hit_radius": 2.008,
+            "projectile_art": {
+              "bullet": {
+                "width": 5.0,
+                "height": 5.0
+              }
+            },
+            "size": 9.0,
+            "pierce": 1,
+            "knockback": 0.0,
+            "ricochet": 0,
+            "area_on_monster": null,
+            "area_on_wall": null,
+            "range_slack": 13.333333333333334,
+            "damage": 0.25,
+            "damage_over_time": null,
+            "hero_hp_lost": 0.0
+          }
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 46,
+    "tool_calls": 45,
+    "completion_tokens": 14437,
+    "prompt_tokens": 904235,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

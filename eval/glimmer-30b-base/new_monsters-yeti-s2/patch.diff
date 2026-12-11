@@ -1,0 +1,504 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,40 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++YETI = MonsterConfig(
++    kind="yeti",
++    hp=20,
++    speed=45,
++    body=BoxDef(36, 24, 0, -12),
++    hurt=BoxDef(48, 60, 0, -30),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "plod",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=20),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.5, 1.5)),
++                    IntentOption(IntentKind.WANDER, 10),
++                ),
++            ),
++        )
++    ),
++    attack=TrollAttackConfig(
++        max_range=240.0,
++        draw_time=1.2,
++        aim_lock=0.25,
++        arrow_speed=120.0,
++        arrow_damage=5,
++        arrow_lifetime=5.0,
++        arrow_radius=12.0,
++        cooldown=(7.0, 10.0),
++        initial_cooldown=(7.0, 10.0),
++        bow_offset=(0.0, -30.0),
++    ),
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +347,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, YETI)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("yeti", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ice_boulder.py b/src/dungeon/render/assets/ice_boulder.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_boulder.py
+@@ -0,0 +1,41 @@
++"""Ice boulder projectile thrown by the yeti."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ICE_PALETTE: dict[str, RGBA] = {
++    "i": (200, 230, 255, 255),
++    "b": (170, 210, 245, 255),
++    "w": (240, 250, 255, 255),
++}
++
++ICE_BOULDER: Grid = (
++    ".....iii.....",
++    "...iiibbi....",
++    "..iiibbbii...",
++    ".iiibbbbbi...",
++    ".iibbbbbbi...",
++    ".iiibbbbbi...",
++    "..iiibbbii...",
++    "...iiibbi....",
++    ".....iii.....",
++)
++
++
++class IceBoulderView(ProjectileView):
++    SPRITES = {"ice_boulder": SpriteSpec((ICE_BOULDER,), ICE_PALETTE, outline=False)}
++    PUFF_COLOR = (190, 230, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["ice_boulder"][0].normal
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,15 +15,18 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_boulder import IceBoulderView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.yeti import YetiView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "yeti": YetiView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_boulder": IceBoulderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/yeti.py b/src/dungeon/render/assets/yeti.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/yeti.py
+@@ -0,0 +1,88 @@
++"""The yeti: huge white-furred monster with blue-grey skin, throws ice boulders."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++YETI_PALETTE: dict[str, RGBA] = {
++    "w": (245, 245, 240, 255),  # white fur
++    "f": (210, 210, 210, 255),  # fur shading
++    "s": (120, 150, 170, 255),  # blue-grey skin
++    "b": (40, 40, 48, 255),  # black eyes
++}
++
++W = 40
++H = 30
++
++def _row(ch: str, start: int, end: int) -> str:
++    return "." * start + ch * (end - start) + "." * (W - end)
++
++# Simple rectangular yeti body
++YETI_BODY: Grid = tuple(
++    _row("w", 12, 28) if y < 5 else
++    _row("w", 10, 30) if y < 10 else
++    _row("w", 8, 32) if y < 15 else
++    _row("w", 10, 30) if y < 22 else
++    _row("w", 12, 28) if y < 26 else
++    _row("w", 15, 25)
++    for y in range(H)
++)
++
++# Add face skin and eyes
++def _add_face(grid: Grid) -> Grid:
++    rows = [list(r) for r in grid]
++    # face skin
++    for y in range(6, 10):
++        for x in range(14, 26):
++            rows[y][x] = "s"
++    # eyes
++    rows[7][16] = "b"
++    rows[7][23] = "b"
++    return tuple("".join(r) for r in rows)
++
++YETI_BASE = _add_face(YETI_BODY)
++
++# Walk frames: slight horizontal shift
++def _shift(grid: Grid, dx: int) -> Grid:
++    shifted = []
++    for row in grid:
++        if dx > 0:
++            new = "." * dx + row[:W - dx]
++        elif dx < 0:
++            new = row[-dx:] + "." * (-dx)
++        else:
++            new = row
++        shifted.append(new)
++    return tuple(shifted)
++
++YETI_WALK = (_shift(YETI_BASE, -1), _shift(YETI_BASE, 1))
++
++# Raise pose: add a small boulder indicator on top
++RAISE_ROWS = [list(r) for r in YETI_BASE]
++for x in range(18, 22):
++    if len(RAISE_ROWS[3]) > x:
++        RAISE_ROWS[3][x] = "f"
++YETI_RAISE = (tuple("".join(r) for r in RAISE_ROWS),)
++
++
++class YetiView(MonsterView):
++    SPRITES = {
++        "yeti_walk": SpriteSpec(YETI_WALK, YETI_PALETTE, outline=True),
++        "yeti_raise": SpriteSpec(YETI_RAISE, YETI_PALETTE, outline=True),
++    }
++    ANCHOR = (20, 28)
++    POOF_COLOR = (220, 240, 250)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "yeti_raise", 0
++        if m.vel.length_sq() > 25.0:
++            return "yeti_walk", int(ctx.anim_time * 6 + m.id) % len(YETI_WALK)
++        return "yeti_walk", 1
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.yeti import YetiBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "yeti": YetiBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/yeti.py b/src/dungeon/sim/ai/yeti.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/yeti.py
+@@ -0,0 +1,121 @@
++"""Yeti brain: slow plod toward hero, ranged ice boulder throw with long wind-up and rare cooldown."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrollAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++DRAW = AttackPhase.WINDUP  # the yeti's name for its wind-up
++
++
++def yeti_attack_config(mcfg: MonsterConfig) -> TrollAttackConfig:
++    """The yeti attack config, checked."""
++    if not isinstance(mcfg.attack, TrollAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrollAttackConfig")
++    return mcfg.attack
++
++
++def boulder_position(monster: Monster, attack: TrollAttackConfig) -> Vec2:
++    """Where boulders are released from."""
++    bx, by = attack.bow_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class YetiBrain:
++    """Stateless yeti logic: plod, then wind-up and hurl a slow lethal boulder."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = yeti_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = yeti_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        boulder = boulder_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - boulder).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # attack when hero is within max_range and in sight
++            if (
++                monster.attack_cooldown <= 0.0
++                and boulder.distance_to(target) <= a.max_range
++                and segment_clear(boulder, target, state.room.statics)
++            ):
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.draw_time
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.draw_time))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # DRAW / wind-up
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_boulder(state, monster, a, boulder, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Yeti has no melee hitbox."""
++
++
++def _fire_boulder(
++    state: GameState, monster: Monster, a: TrollAttackConfig, boulder: Vec2, events: list[Event]
++) -> None:
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="ice_boulder",
++            team=Team.MONSTER,
++            pos=boulder,
++            vel=monster.facing * a.arrow_speed,
++            radius=a.arrow_radius,
++            damage=a.arrow_damage,
++            lifetime=a.arrow_lifetime,
++            origin=boulder,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
++    # reuse ArrowFired event for compatibility with existing listeners
++    events.append(ArrowFired(monster.id, pid, boulder, monster.facing))
+diff --git a/yeti_walk.png b/yeti_walk.png
+new file mode 100644
+--- /dev/null
++++ b/yeti_walk.png
+@@ -0,0 +1,68 @@
++�PNG
++
++   
++IHDR  �   �   ���?  
+\ No newline at end of file
++�IDATx��ݱ��J�Q��(�!�Q	�[�C�R 0F�j��'x�7��.G���y��M���}}?
+\ No newline at end of file
++N�-�]
+\ No newline at end of file
++����/�����
+\ No newline at end of file
++��?�0����݁0�n��jw L ���*��}m<���v�)�ߗ��W�u��`���W���@� f��U|�;&���|_���
+\ No newline at end of file
++��A<D-Q��|_��b� f��U|�;&���|_��
+\ No newline at end of file
++� ��v���~_���!jy��n���Wo1L ���*��Ձ0�n�+c��W"�0���|_}�C�����W����b� ��e��U|u L �����*�:&��n���;�
+\ No newline at end of file
++��<Dm��U|�3� &���|_
+\ No newline at end of file
++� � f��U|u 
+\ No newline at end of file
++`���W��w�
+\ No newline at end of file
++�����v����b�L ���*�:�L ���*�:�L ���*�ڽ��!jy��n��j�3�0����݁0�n�����@� f��U|���
+\ No newline at end of file
++�IL�<dm�+_�Wo1L ���W�Ձ0?b��n���@�0����� ���4�T0�O;_�*�z�`��|���@� 0;_�*�:&��n���;��������W��[� � f�+_�W"�$���|_
+\ No newline at end of file
++� � f��U|�
+\ No newline at end of file
++D
+\ No newline at end of file
++^����v����b�0����` ��v���D�L ���*���K*{�r��b
+\ No newline at end of file
++����*�z�` ��v���D�L ���*��Ձ0�n�+���W�Al�!j� �C�v��|�3� 0����W��Ձ0�
+\ No newline at end of file
++`v��|u 
+\ No newline at end of file
++` ���|�+_}�C�5 ��j�S���C�v;_��Wo1
+\ No newline at end of file
++` ���W��Ձ0�
+\ No newline at end of file
++`v;_��W�:0���|�+_��;��>D
++0Q��|�+_��-f�
+\ No newline at end of file
++`;_��W�:0�9P�|�+_��@� 0;_��W������C�
+\ No newline at end of file
++���|嫷����W��D�
+\ No newline at end of file
++` ��|�` ��|�+_��;�
+\ No newline at end of file
++��<Dm�+_��Wo1
+\ No newline at end of file
++` ���|_
+\ No newline at end of file
++� � f�+_�W"� 0���|_}�퇤��󐵝�|�+_��
+\ No newline at end of file
++0
+\ No newline at end of file
++`v��|u 
+\ No newline at end of file
++" ���|�+_
+\ No newline at end of file
++� � f�+_��W�A���4��0���|�+_��
+\ No newline at end of file
++0́h�+_��W"�0���|�+_
+\ No newline at end of file
++� � f�+_��W�Al���K����_��
+\ No newline at end of file
++0	`v��W"�$��
+\ No newline at end of file
++�_
+\ No newline at end of file
++� � fw J|�z �c�R��9��|����-f�ID;_%�:&��W��D�I ��U�� z�Z����_��
+\ No newline at end of file
++0	`v�J|u L���_
+\ No newline at end of file
++� � f��W�A���!j;_%�z�`��|���@�0�Q�`��D�����!j�C�v/��U|�3�$��
+\ No newline at end of file
++�|�
+\ No newline at end of file
++� � fw �Ur L���W����(y��Ad��Wo1K s ��*�Ձ(́h��W"�$���_}`��T�|���-f�ID;_%�:&��W��D�I ��U�� z�Z����_��
+\ No newline at end of file
++0	`v�J|u L���_
+\ No newline at end of file
++� � f��W�A���!j;_%�z�`��|���@�0�Q�`��D�����!j�C�v/��U|�3�$��
+\ No newline at end of file
++�|�
+\ No newline at end of file
++� � �@r �Ur L���W��)��}��j /���*��[� � f��W"�0���*�Ձ0	`v�J|�
+\ No newline at end of file
++�zYL�s���*�˷�&�9�|���@� 0;_%�:&���W������K^B��U⫷�&��W��D�I ��U�`��|���;��������W��[� � f�+_�W"�$���|_
+\ No newline at end of file
++� � f��U|�
+\ No newline at end of file
++DQK
+\ No newline at end of file
++����*�z�`��v���D�L ���*�:0�n���W�A�<Dm��U|嫷�&���|_��@� f��U�`���W�����!jy���b��Wo1L s���*�Ձ0
+\ No newline at end of file
++`v�J|u L ���_}�CԒ���|���-f�I ��U�`��|���@�0;_�*�����%Q���W��[� � f�+_�W"�$���|_
+\ No newline at end of file
++� � f��U|�
+\ No newline at end of file
++DQK
+\ No newline at end of file
++����*�z�`��v���D�L ���*�:0�n���W�A��<Dm��U|嫷�&���|���@� f��U�`���W�����!jy���b��Wo1L s���*�Ձ0
+\ No newline at end of file
++`v�J|u L ���_}�CԒ���|���-f�I ��U�`��|���@�0;_�*�����%Q���W��[� � f��U|u L���W�Ձ0	`v;_�W�A�����(�ߧ��|_��
+\ No newline at end of file
++0
+\ No newline at end of file
++`v��U|u L ���|_
+\ No newline at end of file
++� � f��U|�
+\ No newline at end of file
++ļYL%����⫷�&���W���D�	` ���`��v�������
+\ No newline at end of file
++`
+\ No newline at end of file
++����*�z�` ��v���D�L ���*�:0�n���;�v�^����W��[�v�	`v;_�W� �	`v;_�W� �	`v;_�W��T<D-Q��|_��b� f��U|�;&���|_��
+\ No newline at end of file
++� ��v���~_���!jy��n���Wo1L ���*��Ձ0�n�+_��W"�0���|_}�C���ߗ��|_��
+\ No newline at end of file
++0���n���@� ��e��U|u L ���W��w=D-�y��n���-f�L ���*�:0�n���@�L ���*�����YG�DY`��}��|�+_��l� f��U|u �0���|_
+\ No newline at end of file
++�v�
+\ No newline at end of file
++`v;_�W�A��z�`�������W�z��0��n���@�
+\ No newline at end of file
++` ���*�:� ��v�����h�����w���|_���` �����W�Ձ�` ���W����@� f��|���?V/��n��vo1L ���|�݁0�n��v"�0���W��}�C����n�+_��b� f����W�` ��n�+_�D;� f����W�� �=D�!j���W����[�v��n����t �0���W���Ӂh��v;_��W�A�{��C�v���|嫷�� ��n���@�
+\ No newline at end of file
++`v�����0����n���;�vQ{����v;_�Wo1�� f��U|u �� f��|�;0���|�+_��ŗ��T�    IEND�B`�
+\ No newline at end of file

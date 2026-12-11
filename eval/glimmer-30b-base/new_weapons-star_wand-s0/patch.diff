@@ -1,0 +1,182 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++STAR_WAND = GunConfig(
++    kind="star_wand",
++    projectile="star",
++    fire_cooldown=0.30,
++    magazine=3,
++    reload_time=2.0,
++    bullet_speed=200.0,
++    bullet_damage=1,
++    bullet_lifetime=1.5,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=12.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = STAR_WAND
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.star import StarView
++from dungeon.render.assets.star_wand import StarWandView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "star": StarView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "star_wand": StarWandView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/star.py b/src/dungeon/render/assets/star.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/star.py
+@@ -0,0 +1,24 @@
++"""Magic star projectile: small glittering yellow star."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++STAR_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 60, 255),
++    "w": (255, 255, 220, 255),
++}
++
++STAR_ART: Grid = (
++    "..y..",
++    ".yyy.",
++    "yyyyy",
++    ".yyy.",
++    "..y..",
++)
++
++
++class StarView(ProjectileView):
++    SPRITES = {"star": SpriteSpec((STAR_ART,), STAR_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
+diff --git a/src/dungeon/render/assets/star_wand.py b/src/dungeon/render/assets/star_wand.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/star_wand.py
+@@ -0,0 +1,25 @@
++"""The star wand the hero holds: a short pink wand with a golden star tip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++STAR_WAND_PALETTE: dict[str, RGBA] = {
++    "p": (255, 120, 200, 255),
++    "g": (255, 215, 0, 255),
++}
++
++STAR_WAND_ART: Grid = (
++    ".......p......",
++    "......p.p.....",
++    ".....p...p....",
++    "....p.....p...",
++    "...p.......p..",
++    "..p...g...p...",
++)
++
++
++class StarWandView(WeaponView):
++    SPRITES = {"star_wand": SpriteSpec((STAR_WAND_ART,), STAR_WAND_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,6 +59,36 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
++    # Star wand fires 8 stars in a ring around the hero
++    if g.kind == "star_wand":
++        base = hero.pos
++        first_pid = None
++        for i in range(8):
++            angle = math.radians(i * 45.0)
++            dir_vec = Vec2(math.cos(angle), math.sin(angle))
++            pid = state.new_id()
++            if first_pid is None:
++                first_pid = pid
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind=g.projectile,
++                    team=Team.HERO,
++                    pos=base,
++                    vel=dir_vec * g.bullet_speed,
++                    radius=g.bullet_radius,
++                    damage=g.bullet_damage,
++                    lifetime=g.bullet_lifetime,
++                    origin=base,
++                    source_id=hero.id,
++                    source_kind="hero",
++                )
++            )
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        events.append(ShotFired(first_pid, base, Vec2(1.0, 0.0)))
++        return
++
+     direction = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+diff --git a/tests/test_collision.py b/tests/test_collision.py
+--- a/tests/test_collision.py
++++ b/tests/test_collision.py
+@@ -2,7 +2,7 @@
+ 
+ import pytest
+ 
+-from dungeon.config import BoxDef
++from dungeon.config import BoxDef, PISTOL
+ from dungeon.geometry import AABB, Vec2, aabb_overlap
+ from dungeon.input import InputState
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies, sweep_circle
+@@ -87,7 +87,9 @@
+ 
+ 
+ def test_bullet_destroyed_by_wall() -> None:
+-    world, state = empty_state(hero_pos=Vec2(240, 280))
++    # Use pistol explicitly so the test remains deterministic regardless of default weapon
++    cfg = replace(CFG, gun=PISTOL)
++    world, state = empty_state(cfg, hero_pos=Vec2(240, 280))
+     events = run(world, state, InputState(aim=Vec2(240, 400), fire=True), 1)
+     events += run(world, state, InputState(aim=Vec2(240, 400)), 10)
+     assert any(isinstance(e, ProjectileHitWall) for e in events)

@@ -1,0 +1,155 @@
+{
+  "id": "new_monsters-hobgoblin",
+  "sample_index": 3,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.900000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-hobgoblin",
+    "score": 0.9286,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'hobgoblin' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "hobgoblin",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "hobgoblin"
+        ],
+        "got": "hobgoblin"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "medium",
+        "got": 20.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 6,
+        "got": 6
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "medium",
+        "got": 140.00000000000057
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 140.00000000000057,
+          "retreat_near": -0.28128536610834726,
+          "moving_fraction": 0.5911458333333334,
+          "directness": 0.34363883908377146,
+          "backoff_near": 0.125
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "heavy",
+        "got": [
+          2
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          45,
+          90
+        ],
+        "got": 69.984375
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          1.85,
+          2.5
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 10.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 39,
+    "tool_calls": 38,
+    "completion_tokens": 22653,
+    "prompt_tokens": 1058959,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,181 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -133,6 +133,21 @@
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
++
++BAZOOKA = GunConfig(
++    kind="bazooka",
++    projectile="rocket",
++    fire_cooldown=0.2,
++    magazine=1,
++    reload_time=3.0,
++    bullet_speed=400.0,
++    bullet_damage=3,
++    bullet_lifetime=2.0,
++    bullet_radius=5.0,
++    spread_deg=0.0,
++    muzzle_offset=30.0,
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BAZOOKA
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bazooka.py b/src/dungeon/render/assets/bazooka.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bazooka.py
+@@ -0,0 +1,28 @@
++"""The bazooka the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BAZOOKA_PALETTE: dict[str, RGBA] = {
++    "g": (90, 110, 70, 255),
++    "d": (60, 80, 50, 255),
++    "s": (150, 150, 150, 255),
++    "r": (110, 90, 70, 255),
++}
++
++BAZOOKA_ART: Grid = (
++    "..............s...........",
++    ".............sgg..........",
++    "....rrrrrrrrrrrrrrrrrr....",
++    "....rggggggggggggggggg....",
++    "....rggggggggggggggggg....",
++    "....rggggggggggggggggg....",
++    "....rggggggggggggggggg....",
++    "....rrrrrrrrrrrrrrrrrr....",
++)
++
++class BazookaView(WeaponView):
++    SPRITES = {"bazooka": SpriteSpec((BAZOOKA_ART,), BAZOOKA_PALETTE, outline=True)}
++    GRIP = (5, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bazooka import BazookaView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.rocket import RocketView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "rocket": RocketView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "bazooka": BazookaView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/rocket.py b/src/dungeon/render/assets/rocket.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rocket.py
+@@ -0,0 +1,25 @@
++"""The hero's bazooka rocket: pixel art."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++ROCKET_PALETTE: dict[str, RGBA] = {
++    "b": (180, 60, 60, 255),
++    "f": (200, 200, 200, 255),
++    "y": (255, 220, 50, 255),
++}
++
++ROCKET_ART: Grid = (
++    "....y....",
++    "...byb...",
++    "..bfffb..",
++    "..bfffb..",
++    "...bbb...",
++)
++
++class RocketView(ProjectileView):
++    SPRITES = {"rocket": SpriteSpec((ROCKET_ART,), ROCKET_PALETTE, outline=False)}
++    PUFF_COLOR = (200, 100, 60)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -101,6 +101,7 @@
+     return True
+ 
+ 
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -111,11 +112,15 @@
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
++        if hit is not None:
+             contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++            if p.kind == "rocket":
++                _explode_rocket(state, cfg, events, contact, p)
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
++            if hit.target_id is None:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+@@ -129,6 +134,22 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++def _explode_rocket(state: GameState, cfg: GameConfig, events: list[Event], center: Vec2, projectile: Projectile) -> None:
++    radius = 48.0
++    damage = 3
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        dist = (m.pos - center).length()
++        if dist <= radius:
++            dir_vec = m.pos - center
++            if dir_vec.length() > 0:
++                dir_vec = dir_vec.normalized()
++            else:
++                dir_vec = Vec2(0.0, 0.0)
++            damage_monster(m, damage, dir_vec, cfg, events)
++
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:

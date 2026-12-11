@@ -1,0 +1,206 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,45 @@
+ )
+ 
+ 
++
++HOBGOBLIN_ATTACK = WolfAttackConfig(
++    trigger_range=60.0,
++    windup=0.5,
++    facing_lock=0.2,
++    lunge_time=0.1,
++    lunge_distance=20.0,
++    recover=0.4,
++    cooldown=2.25,
++    damage=3,
++    bite=BoxDef(16, 12),
++    bite_reach=24.0,
++    mouth_offset=(0.0, -10.0),
++)
++
++HOBGOBLIN = MonsterConfig(
++    kind="hobgoblin",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(24, 16, 0, -8),
++    hurt=BoxDef(28, 34, 0, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 60, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=HOBGOBLIN_ATTACK,
++)
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +352,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, HOBGOBLIN)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("hobgoblin", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/hobgoblin.py b/src/dungeon/render/assets/hobgoblin.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hobgoblin.py
+@@ -0,0 +1,111 @@
++"""Hobgoblin pixel art and view."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++HOBGOBLIN_PALETTE: dict[str, RGBA] = {
++    "s": (210, 80, 60, 255),   # orange-red skin
++    "d": (160, 60, 40, 255),   # darker skin
++    "a": (130, 130, 140, 255), # scale armour
++    "t": (40, 30, 30, 255),    # dark tunic
++    "p": (110, 80, 50, 255),   # spear shaft
++    "i": (180, 180, 190, 255), # iron tip
++    "n": (200, 180, 150, 255), # nose
++    "k": (240, 240, 230, 255), # tusk
++}
++
++_BASE_GRID: Grid = (
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "..........sssss.........",
++    "..........sssss.........",
++    "..........snsss...p.....",
++    "..........sskks...p.....",
++    "..........sssss...p.....",
++    "........sssssssss.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.pi....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......ttttttttttt......",
++    ".......ttttttttttt......",
++    "........................",
++    "........................",
++    "........................",
++)
++
++_THRUST_GRID: Grid = (
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "........................",
++    "..........sssss.........",
++    "..........sssss.........",
++    "..........snsss...p.....",
++    "..........sskks...p.....",
++    "..........sssss...p.....",
++    "........sssssssss.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.pii...",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    "........saaaaaaas.p.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......tttttttttttp.....",
++    ".......ttttttttttt......",
++    ".......ttttttttttt......",
++    "........................",
++    "........................",
++    "........................",
++)
++
++HOBGOBLIN_WALK: tuple[Grid, ...] = (_BASE_GRID, _BASE_GRID)
++HOBGOBLIN_WINDUP: Grid = _BASE_GRID
++HOBGOBLIN_THRUST: Grid = _THRUST_GRID
++
++
++class HobgoblinView(MonsterView):
++    SPRITES = {
++        "hobgoblin_walk": SpriteSpec(HOBGOBLIN_WALK, HOBGOBLIN_PALETTE, outline=True),
++        "hobgoblin_windup": SpriteSpec((HOBGOBLIN_WINDUP,), HOBGOBLIN_PALETTE, outline=True),
++        "hobgoblin_thrust": SpriteSpec((HOBGOBLIN_THRUST,), HOBGOBLIN_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 20)
++    POOF_COLOR = (200, 120, 100)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "hobgoblin_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "hobgoblin_thrust", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "hobgoblin_walk", int(ctx.anim_time * 8 + m.id) % len(HOBGOBLIN_WALK)
++        return "hobgoblin_walk", 1
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,7 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hobgoblin import HobgoblinView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "hobgoblin": HobgoblinView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -13,6 +13,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "hobgoblin": WolfBrain(),
+     }
+ )
+ 

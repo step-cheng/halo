@@ -1,0 +1,164 @@
+{
+  "id": "new_monsters-lynx",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.25,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-lynx",
+    "score": 0.8667,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'lynx' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "lynx",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "lynx"
+        ],
+        "got": "lynx"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "medium",
+        "got": 18.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "fast",
+        "got": 195.00000000000026
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 195.00000000000026,
+          "retreat_near": 0.46430004459140317,
+          "moving_fraction": 0.8439236111111111,
+          "directness": 0.05482153902897137,
+          "backoff_near": 0.7319444444444444
+        }
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 195.00000000000026,
+          "retreat_near": 0.46430004459140317,
+          "moving_fraction": 0.8439236111111111,
+          "directness": 0.05482153902897137,
+          "backoff_near": 0.7319444444444444
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "heavy",
+        "got": [
+          3
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.15,
+          0.15
+        ]
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          22.5,
+          60
+        ],
+        "got": 27.990234375
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 6.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 46,
+    "tool_calls": 45,
+    "completion_tokens": 19193,
+    "prompt_tokens": 1201544,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,170 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++GRENADE_LAUNCHER = GunConfig(
++    kind="grenade_launcher",
++    projectile="grenade",
++    fire_cooldown=0.5,
++    magazine=3,
++    reload_time=3.0,
++    bullet_speed=250.0,
++    bullet_damage=1,
++    bullet_lifetime=1.0,
++    bullet_radius=4.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = GRENADE_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/grenade.py b/src/dungeon/render/assets/grenade.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/grenade.py
+@@ -0,0 +1,24 @@
++"""Grenade projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GRENADE_PALETTE: dict[str, RGBA] = {
++    "g": (45, 85, 45, 255),   # dark green
++    "l": (70, 120, 70, 255),  # lighter highlight
++}
++
++GRENADE_ART: Grid = (
++    "..g..",
++    ".glg.",
++    "glggg",
++    ".glg.",
++    "..g..",
++)
++
++
++class GrenadeView(ProjectileView):
++    SPRITES = {"grenade": SpriteSpec((GRENADE_ART,), GRENADE_PALETTE, outline=False)}
++    PUFF_COLOR = (80, 130, 80)
+diff --git a/src/dungeon/render/assets/grenade_launcher.py b/src/dungeon/render/assets/grenade_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/grenade_launcher.py
+@@ -0,0 +1,26 @@
++"""The grenade launcher the hero holds: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GRENADE_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "o": (110, 130, 70, 255),   # olive green
++    "d": (70, 85, 45, 255),     # darker for drum
++}
++
++GRENADE_LAUNCHER_ART: Grid = (
++    "......................",
++    "....dddd..oooooooo....",
++    "....dddd..oooooooo....",
++    "....ddddoooooooooooo..",
++    "....dddd..oooooooo....",
++    "....dddd..oooooooo....",
++    "......................",
++)
++
++
++class GrenadeLauncherView(WeaponView):
++    SPRITES = {"grenade_launcher": SpriteSpec((GRENADE_LAUNCHER_ART,), GRENADE_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (4, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.grenade import GrenadeView
++from dungeon.render.assets.grenade_launcher import GrenadeLauncherView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "grenade": GrenadeView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "grenade_launcher": GrenadeLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -106,16 +106,42 @@
+     statics = state.room.statics
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
++    # grenade blast radius: about three heroes side by side (~45 px wide -> 22.5 radius)
++    GRENADE_BLAST_RADIUS = 22.5
++    GRENADE_BLAST_DAMAGE = 3
++
+     for p in state.projectiles:
+         start = p.origin if p.age == 0.0 else p.pos
+         end = p.pos + p.vel * dt
+         targets = _targets_for(p, state, cfg)
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
++        if hit is not None:
+             contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
++            if p.kind == "grenade":
++                # direct hit damage if a monster was hit
++                if hit.target_id is not None:
++                    p.hit_ids.append(hit.target_id)
++                    if p.team is Team.HERO:
++                        damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                    else:
++                        source = _source_monster(p, state, monsters_by_id)
++                        damage_hero(state, p.damage, source, cfg, events)
++                # wall hit event for visual puff
++                if hit.target_id is None:
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
++                # explosion
++                for m in state.monsters:
++                    if m.hp <= 0:
++                        continue
++                    if (m.pos - contact).length() <= GRENADE_BLAST_RADIUS:
++                        dir_vec = (m.pos - contact).normalized()
++                        damage_monster(m, GRENADE_BLAST_DAMAGE, dir_vec, cfg, events)
++                # grenade is consumed
++                continue
++            # non-grenade hits
++            if hit.target_id is None:
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                continue
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)

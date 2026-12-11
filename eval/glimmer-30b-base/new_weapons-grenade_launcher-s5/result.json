@@ -1,0 +1,41 @@
+{
+  "id": "new_weapons-grenade_launcher",
+  "sample_index": 5,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.9999999999999973,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-grenade_launcher",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": false,
+      "render_error": {
+        "monsters": "ValueError: too many values to unpack (expected 3)",
+        "new_monsters": "ValueError: too many values to unpack (expected 3)",
+        "new_weapons": "ValueError: too many values to unpack (expected 3)"
+      },
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 61,
+    "tool_calls": 60,
+    "completion_tokens": 30711,
+    "prompt_tokens": 2308684,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,307 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,17 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class CentipedeAttackConfig:
++    trigger_range: float = 28.0
++    damage: float = 1
++    cooldown: float = 1.5
++    bite: BoxDef = BoxDef(14, 10)
++    bite_reach: float = 12.0
++    mouth_offset: tuple[float, float] = (0.0, -3.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | CentipedeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +280,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++CENTIPEDE = MonsterConfig(
++    kind="centipede",
++    hp=5,
++    speed=135.0,
++    body=BoxDef(36, 8, 0, -4),
++    hurt=BoxDef(44, 12, 0, -6),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "chase",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100, jitter_deg=30),
++                ),
++            ),
++        )
++    ),
++    attack=CentipedeAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +344,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, CENTIPEDE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("centipede", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/centipede.py b/src/dungeon/render/assets/centipede.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/centipede.py
+@@ -0,0 +1,102 @@
++"""Centipede: reddish-brown segmented body with legs and pincers."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.centipede import bite_hitbox, centipede_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++CENTIPEDE_PALETTE: dict[str, RGBA] = {
++    "r": (150, 70, 40, 255),
++    "d": (110, 50, 30, 255),
++    "p": (130, 50, 30, 255),
++    "e": (240, 240, 220, 255),
++}
++
++# Crawling frame 1
++CENTIPEDE_CRAWL1: Grid = (
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    ".....e..........................................",
++    "....ppp.........................................",
++    "....rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++)
++
++# Crawling frame 2 (legs slightly shifted)
++CENTIPEDE_CRAWL2: Grid = (
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    ".....e..........................................",
++    "....ppp.........................................",
++    "....rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++)
++
++# Biting pose with pincers spread
++CENTIPEDE_BITE: Grid = (
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "..p.....p.......................................",
++    "...p.e.p........................................",
++    "....rerrr.......................................",
++    "....rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "......d...d...d...d...d...d...d...d...d...d.....",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++    "................................................",
++)
++
++
++class CentipedeView(MonsterView):
++    SPRITES = {
++        "centipede_crawl": SpriteSpec((CENTIPEDE_CRAWL1, CENTIPEDE_CRAWL2), CENTIPEDE_PALETTE, outline=True),
++        "centipede_bite": SpriteSpec((CENTIPEDE_BITE,), CENTIPEDE_PALETTE, outline=True),
++    }
++    ANCHOR = (22, 13)
++    POOF_COLOR = (180, 90, 60)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "centipede_bite", 0
++        if m.vel.length_sq() > 25.0:
++            return "centipede_crawl", int(ctx.anim_time * 8 + m.id) % 2
++        return "centipede_crawl", 0
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = centipede_attack_config(ctx.cfg.monster(m.kind))
++        canvas.box(bite_hitbox(m, a), (255, 80, 80))
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.centipede import CentipedeView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "centipede": CentipedeView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/centipede.py b/src/dungeon/sim/ai/centipede.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/centipede.py
+@@ -0,0 +1,96 @@
++"""Centipede brain: skitter toward hero, bite instantly with no wind-up, never stop."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, CentipedeAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++
++def centipede_attack_config(mcfg: MonsterConfig) -> CentipedeAttackConfig:
++    if not isinstance(mcfg.attack, CentipedeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a CentipedeAttackConfig")
++    return mcfg.attack
++
++
++def bite_hitbox(monster: Monster, attack: CentipedeAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class CentipedeBrain:
++    """Centipede logic: chase continuously, bite with no telegraph."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = centipede_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if distance > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.ACTIVE
++                monster.attack_timer = 0.12
++                monster.attack = AttackInstance(state.new_id())
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # ACTIVE: bite, keep moving
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++        elif to_hero.length_sq() > 0.0:
++            monster.facing = to_hero
++
++        if monster.attack_timer <= 0.0:
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_cooldown = a.cooldown
++            monster.attack = None
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not AttackPhase.ACTIVE or monster.attack is None:
++            return
++        a = centipede_attack_config(mcfg)
++        hitbox = bite_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, int(a.damage), cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.centipede import CentipedeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "centipede": CentipedeBrain(),
+     }
+ )
+ 

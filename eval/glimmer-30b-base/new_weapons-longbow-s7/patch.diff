@@ -1,0 +1,312 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -133,6 +133,21 @@
+     spread_deg=0.0,
+     muzzle_offset=13.5,
+ )
++
++LONGBOW = GunConfig(
++    kind="longbow",
++    projectile="long_arrow",
++    fire_cooldown=0.10,
++    magazine=1,
++    reload_time=0.8,
++    bullet_speed=750.0,
++    bullet_damage=3,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=28.0,
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = LONGBOW
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/long_arrow.py b/src/dungeon/render/assets/long_arrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/long_arrow.py
+@@ -0,0 +1,40 @@
++"""The hero's long arrow: pixel art, drawn rotated along its flight. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LONG_ARROW_PALETTE: dict[str, RGBA] = {
++    "s": (120, 90, 60, 255),  # shaft
++    "f": (240, 240, 240, 255),  # white fletching
++    "h": (200, 200, 200, 255),  # head
++}
++
++# Long thin arrow with white fletching, pointing right
++LONG_ARROW: Grid = (
++    "..f..ssssssssss.h....",
++    ".....ssssssssss.h....",
++    "..f..ssssssssss.hh...",
++    ".....ssssssssss.h....",
++    "..f..ssssssssss.h....",
++)
++
++
++class LongArrowView(ProjectileView):
++    SPRITES = {"long_arrow": SpriteSpec((LONG_ARROW,), LONG_ARROW_PALETTE, outline=False)}
++    PUFF_COLOR = (220, 200, 180)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Rotated to the flight direction; ``p.pos`` is the head, offset for centre."""
++        d = p.vel.normalized()
++        sprite = self.frames["long_arrow"][0].normal
++        # offset so the head is at p.pos
++        canvas.blit_rotated(sprite, p.pos - d * 10, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/longbow.py b/src/dungeon/render/assets/longbow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/longbow.py
+@@ -0,0 +1,45 @@
++"""The longbow the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++LONGBOW_PALETTE: dict[str, RGBA] = {
++    "y": (90, 70, 40, 255),  # yew
++    "l": (140, 100, 60, 255),  # leather grip
++}
++
++# Tall yew longbow held upright, about 25+ pixels tall
++LONGBOW_ART: Grid = (
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "...y...",
++    "..lll..",
++    "..lll..",
++    "..lll..",
++)
++
++class LongbowView(WeaponView):
++    SPRITES = {"longbow": SpriteSpec((LONGBOW_ART,), LONGBOW_PALETTE, outline=True)}
++    GRIP = (3, 24)  # grip pixel in the sprite
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -12,10 +12,12 @@
+ 
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
++from dungeon.render.assets.long_arrow import LongArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.longbow import LongbowView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "long_arrow": LongArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "longbow": LongbowView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -107,27 +107,72 @@
+     survivors: list[Projectile] = []
+     monsters_by_id = {m.id: m for m in state.monsters}
+     for p in state.projectiles:
++        # iterative sweep to support pierce
++        cur_pos = p.pos
+         start = p.origin if p.age == 0.0 else p.pos
+-        end = p.pos + p.vel * dt
+-        targets = _targets_for(p, state, cfg)
+-        hit = sweep_circle(start, end, p.radius, statics, targets)
+-        if hit is not None and hit.target_id is None:
+-            contact = start + (end - start) * hit.t
+-            events.append(ProjectileHitWall(p.id, p.kind, contact))
+-            continue
+-        if hit is not None and hit.target_id is not None:
+-            p.hit_ids.append(hit.target_id)
++        # If age is zero, we haven't moved yet, start from origin for first sweep
++        # We'll keep track of remaining time
++        time_left = dt
++        alive = True
++        # pierce limit
++        max_hits = getattr(p, "pierce", 1)
++        # initial start for first iteration
++        # If age ==0, first start is origin, else start is previous pos
++        # We'll use cur_pos as the current position for the next segment
++        # Actually first segment should start from cur_pos? Hmm original used start = origin if age==0 else p.pos
++        # We'll initialize cur_pos as start for first iteration? Let's handle uniformly:
++        # We'll set cur_pos to start for first iteration then move.
++        # Simpler: we keep cur_pos as previous position, and for each iteration compute next_pos = cur_pos + vel * time_left
++        # First cur_pos should be start
++        cur_pos = start
++        while time_left > 0.0 and alive:
++            next_pos = cur_pos + p.vel * time_left
++            targets = _targets_for(p, state, cfg)
++            hit = sweep_circle(cur_pos, next_pos, p.radius, statics, targets)
++            if hit is None:
++                # no hit, move to end
++                cur_pos = next_pos
++                time_left = 0.0
++                break
++            # contact point
++            t = hit.t
++            contact = cur_pos + (next_pos - cur_pos) * t
++            time_used = time_left * t
++            if hit.target_id is None:
++                # wall hit
++                events.append(ProjectileHitWall(p.id, p.kind, contact))
++                alive = False
++                break
++            # monster / hero hit
++            target_id = hit.target_id
++            if target_id in p.hit_ids:
++                # already hit, skip? Should not happen due to targets filter
++                cur_pos = contact
++                time_left -= time_used
++                continue
++            p.hit_ids.append(target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(monsters_by_id[target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+-            continue
+-        p.pos = end
+-        p.age += dt
+-        p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+-        if p.lifetime > 0.0:
+-            survivors.append(p)
++            # check pierce
++            if len(p.hit_ids) >= max_hits:
++                # projectile consumed
++                cur_pos = contact
++                alive = False
++                break
++            # continue from contact
++            cur_pos = contact
++            time_left -= time_used
++        if alive:
++            p.pos = cur_pos
++            # age increases by the time actually moved (dt - time_left)
++            p.age += dt - time_left
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            if p.lifetime > 0.0:
++                survivors.append(p)
++        # else projectile destroyed, do not add
+     state.projectiles = survivors
+ 
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -65,21 +65,23 @@
+     pivot = gun_pivot(hero, cfg)
+     muzzle = pivot + direction * g.muzzle_offset
+     pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
+-        )
++    proj = Projectile(
++        id=pid,
++        kind=g.projectile,
++        team=Team.HERO,
++        pos=muzzle,
++        vel=direction * g.bullet_speed,
++        radius=g.bullet_radius,
++        damage=g.bullet_damage,
++        lifetime=g.bullet_lifetime,
++        origin=pivot,
++        source_id=hero.id,
++        source_kind="hero",
+     )
++    # longbow arrows pierce one extra monster
++    if g.projectile == "long_arrow":
++        proj.pierce = 2
++    state.projectiles.append(proj)
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+     events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -102,6 +102,7 @@
+ 
+     id: int
+     hit_ids: list[int] = field(default_factory=list)
++    pierce: int = 1
+ 
+ 
+ @dataclass(slots=True)
+@@ -136,6 +137,7 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    pierce: int = 1
+ 
+ 
+ @dataclass(frozen=True, slots=True)

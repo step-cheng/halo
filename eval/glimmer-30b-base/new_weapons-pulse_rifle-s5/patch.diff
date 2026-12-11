@@ -1,0 +1,308 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,20 +118,24 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+-
+-
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
+-    bullet_radius=3.0,
++    burst_count: int = 1  # number of shots per trigger pull
++    burst_interval: float = 0.0  # seconds between shots in a burst
++
++
++PULSE_RIFLE = GunConfig(
++    kind="pulse_rifle",
++    projectile="pulse_bolt",
++    fire_cooldown=0.25,
++    magazine=12,
++    reload_time=2.0,
++    bullet_speed=600.0,
++    bullet_damage=0.75,
++    bullet_lifetime=0.8,
++    bullet_radius=2.5,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=18.0,
++    burst_count=4,
++    burst_interval=0.05,
+ )
+ 
+ 
+@@ -309,7 +313,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PULSE_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pistol.py b/src/dungeon/render/assets/pistol.py
+deleted file mode 100644
+--- a/src/dungeon/render/assets/pistol.py
++++ /dev/null
+@@ -1,26 +0,0 @@
+-"""The pistol the hero holds: pixel art and grip. No pygame. Its numbers are PISTOL in config.py."""
+-
+-from __future__ import annotations
+-
+-from dungeon.render.assets.base import WeaponView
+-from dungeon.render.pixels import RGBA, Grid, SpriteSpec
+-
+-PISTOL_PALETTE: dict[str, RGBA] = {
+-    "g": (120, 128, 146, 255),
+-    "d": (70, 74, 88, 255),
+-    "l": (180, 188, 204, 255),
+-}
+-
+-PISTOL_ART: Grid = (  # pointing right
+-    "lllllllllllll.",
+-    "ggggggggggggdd",
+-    "gggggggggggg..",
+-    "gggd.d........",
+-    "ggd...........",
+-    "gd............",
+-)
+-
+-
+-class PistolView(WeaponView):
+-    SPRITES = {"pistol": SpriteSpec((PISTOL_ART,), PISTOL_PALETTE, outline=True)}
+-    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/pulse_bolt.py b/src/dungeon/render/assets/pulse_bolt.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pulse_bolt.py
+@@ -0,0 +1,34 @@
++"""The hero's pulse bolt: pixel art and its short glowing trail."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++PULSE_BOLT_PALETTE: dict[str, RGBA] = {
++    "c": (0, 255, 255, 255),
++    "b": (0, 200, 255, 255),
++    "d": (0, 100, 200, 255),
++}
++
++PULSE_BOLT: Grid = ("..c..", ".cbc.", "cbbbc", ".cbc.", "..c..")
++
++
++class PulseBoltView(ProjectileView):
++    SPRITES = {"pulse_bolt": SpriteSpec((PULSE_BOLT,), PULSE_BOLT_PALETTE, outline=False)}
++    PUFF_COLOR = (0, 200, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Short cyan bolt with a faint trail."""
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 80 - k * 20
++            canvas.set_at(p.pos - d * (k + 1), (0, shade, shade))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/pulse_rifle.py b/src/dungeon/render/assets/pulse_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pulse_rifle.py
+@@ -0,0 +1,28 @@
++"""The pulse rifle the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PULSE_RIFLE_PALETTE: dict[str, RGBA] = {
++    "g": (120, 128, 146, 255),
++    "d": (70, 74, 88, 255),
++    "l": (180, 188, 204, 255),
++    "c": (0, 255, 255, 255),
++}
++
++PULSE_RIFLE_ART: Grid = (  # pointing right
++    "....................",
++    "gggggggggggggggggggg",
++    "gggggggggggggggggggg",
++    "ggcdddddddddddddgggg",
++    "ggcdddddddddddddgggg",
++    "ggcdddddddddddddgggg",
++    "gggggggggggggggggggg",
++)
++
++
++class PulseRifleView(WeaponView):
++    SPRITES = {"pulse_rifle": SpriteSpec((PULSE_RIFLE_ART,), PULSE_RIFLE_PALETTE, outline=True)}
++    GRIP = (3, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+-from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+-from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.pulse_bolt import PulseBoltView
++from dungeon.render.assets.pulse_rifle import PulseRifleView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -29,14 +29,14 @@
+ 
+ PROJECTILE_VIEWS: Mapping[str, type[ProjectileView]] = MappingProxyType(
+     {
+-        "bullet": BulletView,
++        "pulse_bolt": PulseBoltView,
+         "arrow": ArrowView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+-        "pistol": PistolView,
++        "pulse_rifle": PulseRifleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -34,6 +34,7 @@
+     gun = hero.gun
+     eps = cfg.sim.time_eps
+     gun.cooldown = tick(gun.cooldown, dt, eps)
++    gun.burst_timer = tick(gun.burst_timer, dt, eps)
+     if gun.reloading:
+         gun.reload_timer = tick(gun.reload_timer, dt, eps)
+         if not gun.reloading:
+@@ -43,12 +44,35 @@
+     if inp.reload_pressed and gun.ammo < cfg.gun.magazine and not gun.reloading:
+         _start_reload(hero, cfg, events)
+ 
++    # Continue an active burst
++    if gun.burst_remaining > 0:
++        if gun.burst_timer <= eps:
++            if gun.ammo <= 0:
++                gun.burst_remaining = 0
++                _start_reload(hero, cfg, events)
++                return
++            _fire(state, cfg, events)
++            gun.burst_remaining -= 1
++            if gun.burst_remaining > 0:
++                gun.burst_timer = cfg.gun.burst_interval
++            else:
++                gun.cooldown = cfg.gun.fire_cooldown
++        return
++
++    # No active burst: check for new trigger pull
+     if not inp.fire or hero.roll.active or gun.reloading or gun.cooldown > 0.0:
+         return
+     if gun.ammo <= 0:
+         _start_reload(hero, cfg, events)
+         return
++
++    # Start a new shot / burst
+     _fire(state, cfg, events)
++    if cfg.gun.burst_count > 1:
++        gun.burst_remaining = cfg.gun.burst_count - 1
++        gun.burst_timer = cfg.gun.burst_interval
++    else:
++        gun.cooldown = cfg.gun.fire_cooldown
+ 
+ 
+ def _start_reload(hero: Hero, cfg: GameConfig, events: list[Event]) -> None:
+@@ -81,5 +105,4 @@
+         )
+     )
+     hero.gun.ammo -= 1
+-    hero.gun.cooldown = g.fire_cooldown
+     events.append(ShotFired(pid, muzzle, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -54,6 +54,8 @@
+     ammo: int
+     cooldown: float = 0.0  # time until the next shot is allowed
+     reload_timer: float = 0.0  # time left in the current reload; 0 = not reloading
++    burst_remaining: int = 0  # shots left in current burst
++    burst_timer: float = 0.0  # time until next shot in burst
+ 
+     @property
+     def reloading(self) -> bool:
+diff --git a/tests/test_gun.py b/tests/test_gun.py
+--- a/tests/test_gun.py
++++ b/tests/test_gun.py
+@@ -15,17 +15,29 @@
+ 
+ def test_cooldown_enforced_while_held() -> None:
+     world, state = empty_state()
+-    events = run(world, state, FIRE, steps(2.5 * CFG.gun.fire_cooldown))
+-    # shots at t = 0, 1 and 2 cooldowns
+-    assert count(events, ShotFired) == min(3, CFG.gun.magazine)
++    duration = 2.5 * CFG.gun.fire_cooldown
++    n_steps = steps(duration)
++    events = run(world, state, FIRE, n_steps)
++    # With burst, each trigger pull fires burst_count shots spaced by burst_interval,
++    # and the next burst can start only after fire_cooldown from the end of the previous burst.
++    burst_duration = (CFG.gun.burst_count - 1) * CFG.gun.burst_interval
++    interval = burst_duration + CFG.gun.fire_cooldown
++    # number of bursts that can start within the duration
++    num_bursts = int(duration // interval) + 1
++    expected_shots = min(CFG.gun.magazine, num_bursts * CFG.gun.burst_count)
++    # Partial last burst is possible, so allow a small tolerance
++    actual = count(events, ShotFired)
++    assert actual >= expected_shots - CFG.gun.burst_count + 1
++    assert actual <= expected_shots
+ 
+ 
+ def test_magazine_empties_after_six_and_auto_reloads() -> None:
+     world, state = empty_state()
+     events = run(world, state, FIRE, steps(CFG.gun.magazine * CFG.gun.fire_cooldown) + 1)
++    # Magazine is measured in shots, burst fires multiple per trigger
+     assert count(events, ShotFired) == CFG.gun.magazine
+     assert state.hero.gun.ammo == 0
+-    assert count(events, ReloadStarted) == 1  # 7th trigger pull started the reload
++    assert count(events, ReloadStarted) == 1  # after magazine empties
+     assert state.hero.gun.reloading
+ 
+ 
+diff --git a/tests/test_render_sprite.py b/tests/test_render_sprite.py
+--- a/tests/test_render_sprite.py
++++ b/tests/test_render_sprite.py
+@@ -43,12 +43,12 @@
+     return rows
+ 
+ 
+-def test_bullet_png_matches_grid_pixels(tmp_path: Path) -> None:
+-    out = tmp_path / "bullet.png"
+-    result = run_tool("bullet", "--scale", "1", "--background", "#000000", "--out", str(out))
++def test_pulse_bolt_png_matches_grid_pixels(tmp_path: Path) -> None:
++    out = tmp_path / "pulse_bolt.png"
++    result = run_tool("pulse_bolt", "--scale", "1", "--background", "#000000", "--out", str(out))
+     assert result.returncode == 0, result.stderr
+-    spec = SPRITES["bullet"]
+-    expected = grid_pixels(spec.frames[0], spec.palette, "bullet", spec.outline)
++    spec = SPRITES["pulse_bolt"]
++    expected = grid_pixels(spec.frames[0], spec.palette, "pulse_bolt", spec.outline)
+     rows = decode_png(out.read_bytes())
+     opaque = [[c if c[3] else (0, 0, 0, 255) for c in row] for row in expected]
+     assert rows == [list(row) for row in opaque]

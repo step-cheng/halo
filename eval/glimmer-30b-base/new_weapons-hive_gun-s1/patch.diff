@@ -1,0 +1,151 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -131,6 +131,20 @@
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
+     spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++HIVE_GUN = GunConfig(
++    kind="hive_gun",
++    projectile="bee",
++    fire_cooldown=0.20,
++    magazine=30,
++    reload_time=1.5,
++    bullet_speed=180.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.33,
++    bullet_radius=3.0,
++    spread_deg=12.0,
+     muzzle_offset=13.5,
+ )
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HIVE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bee.py b/src/dungeon/render/assets/bee.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bee.py
+@@ -0,0 +1,25 @@
++"""Bee projectile: small buzzing yellow and black bee."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BEE_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 80, 255),
++    "k": (30, 20, 10, 255),
++    "w": (255, 255, 240, 255),
++}
++
++BEE_ART: Grid = (
++    "..y..",
++    ".yky.",
++    "kywyk",
++    ".yky.",
++    "..y..",
++)
++
++
++class BeeView(ProjectileView):
++    SPRITES = {"bee": SpriteSpec((BEE_ART,), BEE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
+diff --git a/src/dungeon/render/assets/hive_gun.py b/src/dungeon/render/assets/hive_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hive_gun.py
+@@ -0,0 +1,27 @@
++"""The hive gun the hero holds: yellow and brown striped with honeycomb chamber."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HIVE_GUN_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 80, 255),   # yellow stripes
++    "b": (139, 90, 43, 255),    # brown stripes
++    "d": (90, 60, 30, 255),     # dark brown
++    "h": (255, 245, 180, 255),  # honeycomb
++}
++
++HIVE_GUN_ART: Grid = (
++    "...............",
++    "yyyyyyyyyyyyyyy",
++    "yyhhhhhyyyyyyyy",
++    "yyhhhhhyyyyyyyy",
++    "yyyyyyyyyyyyyyy",
++    "bbbbbbbbbbbbbbb",
++)
++
++
++class HiveGunView(WeaponView):
++    SPRITES = {"hive_gun": SpriteSpec((HIVE_GUN_ART,), HIVE_GUN_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,8 +13,10 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bee import BeeView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hive_gun import HiveGunView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bee": BeeView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "hive_gun": HiveGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -118,7 +118,11 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                if p.kind == "bee":
++                    # bee sting: 0.25 damage per second for 3 seconds
++                    monster.sting_timer = max(monster.sting_timer, 3.0)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,7 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    sting_timer: float = 0.0  # remaining time for bee sting DOT
+ 
+ 
+ @dataclass(slots=True)

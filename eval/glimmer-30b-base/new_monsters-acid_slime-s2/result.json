@@ -1,0 +1,218 @@
+{
+  "id": "new_monsters-acid_slime",
+  "sample_index": 2,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.35,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-acid_slime",
+    "score": 0.9474,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'acid_slime' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "acid_slime",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "acid_slime"
+        ],
+        "got": "acid_slime"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "acid_glob"
+        ],
+        "got": [
+          "acid_glob"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": 45.00000000000067
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 6,
+        "got": 6
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 45.00000000000067,
+          "retreat_near": 0.06725001394809911,
+          "moving_fraction": 0.9946180555555556,
+          "directness": 0.03300040293214103,
+          "backoff_near": 0.44583333333333336
+        }
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 8,
+        "got": [
+          8,
+          8
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "ring",
+        "got": {
+          "kind": "ring",
+          "gaps": [
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0,
+            45.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": [
+          80.0
+        ]
+      },
+      {
+        "name": "projectile_duration",
+        "ok": true,
+        "expected": 4,
+        "got": [
+          4.0
+        ]
+      },
+      {
+        "name": "moves_between_attacks",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 45.0,
+          "WINDUP": 45.0
+        }
+      },
+      {
+        "name": "moves_while_winding_up",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 45.0,
+          "WINDUP": 45.0
+        }
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "MOVE": 45.0,
+          "WINDUP": 45.0
+        }
+      },
+      {
+        "name": "distinct_poses",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "body": [
+            [
+              "acid_slime",
+              0
+            ]
+          ],
+          "windup": [
+            [
+              "acid_slime",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": true,
+        "expected": "<= 1",
+        "got": 1.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 49,
+    "tool_calls": 50,
+    "completion_tokens": 22455,
+    "prompt_tokens": 1478270,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

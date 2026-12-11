@@ -1,0 +1,424 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,44 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++ZOMBIE_ATTACK = WolfAttackConfig(
++    trigger_range=36.0,
++    windup=1.2,
++    facing_lock=0.2,
++    lunge_time=0.2,
++    lunge_distance=0.0,
++    recover=0.5,
++    cooldown=6.0,
++    damage=1,
++    bite=BoxDef(20, 14),
++    bite_reach=18.0,
++    mouth_offset=(0.0, -10.0),
++)
++
++ZOMBIE = MonsterConfig(
++    kind="zombie",
++    hp=6,
++    speed=45.0,
++    body=BoxDef(22, 16, 0, -8),
++    hurt=BoxDef(26, 30, 0, -15),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "shamble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.STRAFE, 10),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.5, 1.0)),
++                ),
++            ),
++        )
++    ),
++    attack=ZOMBIE_ATTACK,
++)
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +351,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ZOMBIE)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("zombie", 3),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.zombie import ZombieView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "zombie": ZombieView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/zombie.py b/src/dungeon/render/assets/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/zombie.py
+@@ -0,0 +1,108 @@
++"""Zombie: front-facing, grey-green skin, torn blue shirt, ragged trousers."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "s": (130, 150, 120, 255),
++    "d": (90, 110, 90, 255),
++    "b": (90, 110, 190, 255),
++    "t": (100, 80, 70, 255),
++    "e": (245, 245, 240, 255),
++}
++
++_ZOMBIE_BASE: Grid = (
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    ".........ssssssss.........",
++    ".........sesssses.........",
++    ".........ssssssss.........",
++    ".........ssssssss.........",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    "..........t....t..........",
++    "..........t....t..........",
++    "..........t....t..........",
++    "..........t....t..........",
++    "..........................",
++    "..........................",
++)
++
++_ZOMBIE_LEGS_ALT: Grid = (
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    "..........................",
++    ".........ssssssss.........",
++    ".........sesssses.........",
++    ".........ssssssss.........",
++    ".........ssssssss.........",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".......sbbbbbbbbbbs.......",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    ".........tttttttt.........",
++    "..........tt...tt.........",
++    "..........tt...tt.........",
++    "..........tt...tt.........",
++    "..........tt...tt.........",
++    "..........................",
++    "..........................",
++)
++
++ZOMBIE_WALK: tuple[Grid, ...] = (_ZOMBIE_BASE, _ZOMBIE_LEGS_ALT)
++ZOMBIE_WINDUP: Grid = _ZOMBIE_BASE
++ZOMBIE_CLAW: Grid = _ZOMBIE_BASE
++
++
++class ZombieView(MonsterView):
++    SPRITES = {
++        "zombie_walk": SpriteSpec(ZOMBIE_WALK, ZOMBIE_PALETTE, outline=True),
++        "zombie_windup": SpriteSpec((ZOMBIE_WINDUP,), ZOMBIE_PALETTE, outline=True),
++        "zombie_claw": SpriteSpec((ZOMBIE_CLAW,), ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (13, 28)
++    POOF_COLOR = (150, 170, 140)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "zombie_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "zombie_claw", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "zombie_walk", int(ctx.anim_time * 8 + m.id) % len(ZOMBIE_WALK)
++        return "zombie_walk", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.zombie import ZombieBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "zombie": ZombieBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/zombie.py b/src/dungeon/sim/ai/zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/zombie.py
+@@ -0,0 +1,107 @@
++"""Zombie brain: shamble toward hero, long wind-up, claw, long cooldown."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WolfAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++LUNGE = AttackPhase.ACTIVE
++
++
++def zombie_attack_config(mcfg: MonsterConfig) -> WolfAttackConfig:
++    if not isinstance(mcfg.attack, WolfAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WolfAttackConfig")
++    return mcfg.attack
++
++
++def claw_hitbox(monster: Monster, attack: WolfAttackConfig) -> AABB:
++    mx, my = attack.mouth_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.bite_reach
++    return AABB.from_center(c.x, c.y, attack.bite.w, attack.bite.h)
++
++
++class ZombieBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = zombie_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = LUNGE
++                monster.attack_timer = 0.2
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.lunge_distance / 0.2 if a.lunge_distance else 0)
++        elif phase is LUNGE:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.lunge_distance / 0.2 if a.lunge_distance else 0)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not LUNGE or monster.attack is None:
++            return
++        a = zombie_attack_config(mcfg)
++        hitbox = claw_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            # Could emit a specific event, but melee_hit already handles damage
++            pass
+diff --git a/zombie_walk.png b/zombie_walk.png
+new file mode 100644
+--- /dev/null
++++ b/zombie_walk.png
+@@ -0,0 +1,53 @@
++�PNG
++
++   
++IHDR  �      ���C  	IDATx���1n�@�Q/ �bM���SSSgH�
+\ No newline at end of file
+++�bh\��$ ����=���<���
+\ No newline at end of file
++�d���������s�[���sn�8�s�9�<�@�@8眯�
++�s�9�(�9���9��)>�9��@q�97P�sι{P�sΝ��q�97P�sι��s�
+\ No newline at end of file
++�s��s�9�(�9��A��8�;��9�(�9��s�9w�sιS|�sι��sn�|@�s�݃�sΝ��sn�8�s�9��=(�9��)>�9��@q�97P�sι{P�sΝ��s�
++�s��s�
+\ No newline at end of file
++�s��s�9�(�9��Aq�9�N�q�97P> �9��s�9w�sιS|�sι��sn�8�s��8�;���sn�8�s�9��=(�9��)>�9��s�97P�sι{P�sΝ��s�
++�s�9眻�9��)>�s�9�(�9��Aq�9�N�q�97P�sι��s�
+\ No newline at end of file
++��7�|lS?�\_�r�O@��җ�����e�$ ���/������~p}��)>	��K_�J@��җ���8ח�܃Z�%������K_N�	H@\_�җ������e�$ �/}��=��_�
++�K^�/}9�' q}�K_J@��җ�������/����w�/�>�(��y����/��$ �/}��@	H@\_�2Pח���
+\ No newline at end of file
++��_�f�2ח��������e�$ q}��@	H@\_�җ{P���?f���/��$ ?�J_�2Pח�
+\ No newline at end of file
++��$ �/}��Y�c�\_�r�O@ח�
+\ No newline at end of file
++�����/}(	��K_�A�{I+�����uB_�r�O@��җ������/% q}�K_�A	�m@~���/}9�' q}��@	H@��җ�������s���1����)x�1L�U_�r�O@��җ��G@\_�2P��ЗG_=ރP�
+\ No newline at end of file
++��<��������/% ��
+\ No newline at end of file
++���e�$ �/}%(/qE�%.ח�����
+\ No newline at end of file
++��<�2Pח�
+\ No newline at end of file
++��d�
+\ No newline at end of file
++����
+\ No newline at end of file
++���^�r}��)>yd���/% }y�e�$ �/}��%��
+\ No newline at end of file
++�ЗG_N�	H@\_�2P��@�K_J@��җ{P^�z����җS|��ЗG_J@��җ���
+\ No newline at end of file
++��҈�܃���\_�r�O@
+\ No newline at end of file
++(}��@	H@\_�2P���K_�Ay�+ �$��їS|ח�
+\ No newline at end of file
++��d�
+\ No newline at end of file
++���e�$ �/}��%��K\�$��/��$ �/��
+\ No newline at end of file
++�����/% (}y��
+\ No newline at end of file
++������җS|��2P�җ������e����җ�܃��K\��/���������e�$ �/��
+\ No newline at end of file
++�����/�����x�됄��������/% �����e�$ �/����U������L��~~~���/}�=�' q}��@	H@��җ�������|����P݀���K_�J{�O@��җ������/% q}�+�@y�+����`s}��)>	��K_J@ח�
+\ No newline at end of file
++�����/}e�U��W@Ap}��)>	��K_�2Pח�
+\ No newline at end of file
++�����/}��%���\_�r�O@����/% q}��@	H@��җ{P^�z����/}9�' q}��@	H@~����e�$ �/}��%������җS|ח�
+\ No newline at end of file
++��$ �/}(	��K_�r�K\/q���������K_J@��җ������/�������K_�r�O@��җ�������/% q}��=(/q�������/��$ �/}(	H@\_�2Pח���
+\ No newline at end of file
++���^�r}��)>	��K_�2Pח�
+\ No newline at end of file
++��$ �/}��%���\_�r�O@ח�
+\ No newline at end of file
++�����/}(	��K_�Ay������%-�|��u_�s��@(n�
+\ No newline at end of file
++��������@(e���
+\ No newline at end of file
++�{P����7�@�~�ȇ(��S|2P��@(e�87P�3P�@qe�܃���KP�$�C���I8�g�
+\ No newline at end of file
++ח�ҟ�2P��@((�
++��܃�zH���k>$�����
+\ No newline at end of file
++��7P�@(��e��g�
+\ No newline at end of file
++�@��2P�A9$��I��)>e���2PJ@�se�
+\ No newline at end of file
++��2P\_�=(A9$�%-wH�!	��
+\ No newline at end of file
++����2P�3PJ �@(% Ź�ҟ{PI8$�
+\ No newline at end of file
++�pH�)>(�n�
+\ No newline at end of file
++��2P���@((�pe�܃rH�!	�
+\ No newline at end of file
++�ПS|J �@(% Ź�2P�@(n�
+\ No newline at end of file
++�{P�����}������~������
+\ No newline at end of file
++��@(e���
+\ No newline at end of file
++���(���@(���}����y��o�����}N�	�@qn�
+\ No newline at end of file
++��2P���@(�����
++��r�s�9w��sι��s�
++�s��8�s��8�(�s�9���Wd�.�^�    IEND�B`�
+\ No newline at end of file

@@ -1,0 +1,166 @@
+{
+  "id": "new_monsters-dullahan",
+  "sample_index": 1,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.199999999999997,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-dullahan",
+    "score": 0.7333,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'dullahan' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "dullahan",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "dullahan"
+        ],
+        "got": "dullahan"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "very_large",
+        "got": 27.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": 18,
+        "got": 18
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_fast",
+        "got": 240.00000000000028
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.00000000000028,
+          "retreat_near": -0.08768623144773004,
+          "moving_fraction": 0.5996527777777778,
+          "directness": 0.1893843333911604,
+          "backoff_near": 0.20277777777777778
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "lethal",
+        "got": [
+          6
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": false,
+        "expected": "slow",
+        "got": [
+          6.0,
+          6.0
+        ]
+      },
+      {
+        "name": "trigger_range",
+        "ok": true,
+        "expected": [
+          45,
+          90
+        ],
+        "got": 60.0
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "MOVE": 13.639677206201952,
+          "WINDUP": 0.0,
+          "ACTIVE": 0.0,
+          "RECOVER": 0.0
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 42.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 64,
+    "tool_calls": 67,
+    "completion_tokens": 19897,
+    "prompt_tokens": 2113492,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

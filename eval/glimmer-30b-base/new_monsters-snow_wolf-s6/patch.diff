@@ -1,0 +1,279 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -272,6 +272,43 @@
+     attack=TrollAttackConfig(),
+ )
+ 
++SNOW_WOLF = MonsterConfig(
++    kind="snow_wolf",
++    hp=6,
++    speed=195,
++    body=BoxDef(24, 12, 0, -6),
++    hurt=BoxDef(30, 18, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "hunt",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 55, jitter_deg=40),
++                    IntentOption(IntentKind.STRAFE, 20),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(
++        trigger_range=60.0,
++        windup=0.5,
++        facing_lock=0.15,
++        lunge_time=0.10,
++        lunge_distance=36.0,
++        recover=0.5,
++        cooldown=2.0,
++        damage=2,
++        bite=BoxDef(18, 14),
++        bite_reach=18.0,
++        mouth_offset=(0.0, -8.0),
++    ),
++)
++
++
+ 
+ @dataclass(frozen=True)
+ class FeelConfig:
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, SNOW_WOLF)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("snow_wolf", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+@@ -332,4 +369,4 @@
+         raise KeyError(f"unknown monster kind: {kind!r}")
+ 
+ 
+-DEFAULT_CONFIG = GameConfig()
++DEFAULT_CONFIG = GameConfig()
+\ No newline at end of file
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -18,12 +18,14 @@
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
++from dungeon.render.assets.snow_wolf import SnowWolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+ MONSTER_VIEWS: Mapping[str, type[MonsterView]] = MappingProxyType(
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "snow_wolf": SnowWolfView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/snow_wolf.py b/src/dungeon/render/assets/snow_wolf.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/snow_wolf.py
+@@ -0,0 +1,160 @@
++"""The snow wolf: pixel art, which frame to show, its bite arc and debug hitbox. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.wolf import bite_hitbox, wolf_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SNOW_WOLF_PALETTE: dict[str, RGBA] = {
++    "g": (240, 240, 245, 255),  # fur white
++    "d": (180, 200, 220, 255),  # pale blue-grey shading
++    "l": (250, 250, 255, 255),  # light fur
++    "e": (150, 200, 255, 255),  # icy blue eye
++    "t": (255, 255, 255, 255),  # teeth
++    "n": (50, 50, 60, 255),  # nose
++}
++
++_SNOW_WOLF_TOP: Grid = (
++    "..............................",
++    "..............................",
++    ".....................d..d.....",
++    "....................dd.dd.....",
++    "..l.................gggggg....",
++    "..dd...............ggggegg....",
++    "...dg..............gggggggg...",
++    "....gllllllllllllllgggggggggn.",
++    "....ggggggggggggggggggggllll..",
++    "....ggggggggggggggggggglll....",
++    "....gddgggggggggggglllgg......",
++    "....gddggggggggggllgggg.......",
++    "....dgggggggggggggggggd.......",
++    ".....ddddddddddddddddd........",
++)
++
++_SNOW_WOLF_LEGS_STRETCHED: Grid = (
++    ".....ddd.........ddd..........",
++    "....ddd...........ddd.........",
++    "...ddd.............ddd........",
++    "..ddd...............ddd.......",
++    "..............................",
++    "..............................",
++    "..............................",
++)
++
++_SNOW_WOLF_LEGS_GATHERED: Grid = (
++    ".......ddd......ddd...........",
++    ".......ddd......ddd...........",
++    ".......ddd......ddd...........",
++    "......dddd.....dddd...........",
++    "..............................",
++    "..............................",
++    "..............................",
++)
++
++SNOW_WOLF_RUN: tuple[Grid, ...] = ((*_SNOW_WOLF_TOP, *_SNOW_WOLF_LEGS_STRETCHED), (*_SNOW_WOLF_TOP, *_SNOW_WOLF_LEGS_GATHERED))
++
++SNOW_WOLF_CROUCH: Grid = (
++    *("." * 30,) * 5,
++    *_SNOW_WOLF_TOP[2:],
++    "....dddd.........dddd.........",
++    *("." * 30,) * 3,
++)
++
++SNOW_WOLF_BITE: Grid = (
++    *_SNOW_WOLF_TOP[:5],
++    "..dd...............ggggeggg...",
++    "...dg..............ggggggggg..",
++    "....gllllllllllllllggggggnt.t.",
++    "....ggggggggggggggggggg.......",
++    "....gggggggggggggggggllllll...",
++    "....gggggggggggggggggggt.t....",
++    *_SNOW_WOLF_TOP[11:],
++    *_SNOW_WOLF_LEGS_STRETCHED,
++)
++
++SNOW_WOLF_BITE_ARC_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),  # arc
++    "p": (200, 214, 230, 255),  # fading tips
++}
++
++SNOW_WOLF_BITE_ARC: Grid = (
++        "pp........",
++        "ppp.......",
++        ".ppp......",
++        "..ppp.....",
++        "..www.....",
++        "...www....",
++        "...www....",
++        "....www...",
++        "....www...",
++        "....www...",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        "......www.",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        ".....www..",
++        "....www...",
++        "....www...",
++        "....www...",
++        "...www....",
++        "...www....",
++        "..www.....",
++        "..ppp.....",
++        ".ppp......",
++        "ppp.......",
++        "pp........",
++)
++
++
++class SnowWolfView(MonsterView):
++    SPRITES = {
++        "snow_wolf_run": SpriteSpec(SNOW_WOLF_RUN, SNOW_WOLF_PALETTE, outline=True),
++        "snow_wolf_crouch": SpriteSpec((SNOW_WOLF_CROUCH,), SNOW_WOLF_PALETTE, outline=True),
++        "snow_wolf_bite": SpriteSpec((SNOW_WOLF_BITE,), SNOW_WOLF_PALETTE, outline=True),
++        "snow_wolf_bite_arc": SpriteSpec((SNOW_WOLF_BITE_ARC,), SNOW_WOLF_BITE_ARC_PALETTE, outline=False),
++    }
++    ANCHOR = (15, 18)
++    POOF_COLOR = (200, 220, 240)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "snow_wolf_crouch", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "snow_wolf_bite", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "snow_wolf_run", int(ctx.anim_time * 9 + m.id) % len(SNOW_WOLF_RUN)
++        return "snow_wolf_run", 1
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = wolf_attack_config(ctx.cfg.monster(m.kind))
++        mx, my = a.mouth_offset
++        center = Vec2(m.pos.x + mx, m.pos.y + my) + m.facing * (a.bite_reach + 13.5)
++        arc = self.frames["snow_wolf_bite_arc"][0].normal
++        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bite_hitbox(m, wolf_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.snow_wolf import SnowWolfBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "snow_wolf": SnowWolfBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/snow_wolf.py b/src/dungeon/sim/ai/snow_wolf.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/snow_wolf.py
+@@ -0,0 +1,9 @@
++"""Snow wolf brain: reuses wolf logic with its own config."""
++
++from __future__ import annotations
++
++from dungeon.sim.ai.wolf import WolfBrain
++
++class SnowWolfBrain(WolfBrain):
++    """Snow wolf uses the same melee lunge logic as the wolf."""
++    pass

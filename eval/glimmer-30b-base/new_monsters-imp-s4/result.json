@@ -1,0 +1,201 @@
+{
+  "id": "new_monsters-imp",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.100000000000001,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-imp",
+    "score": 0.8889,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'imp' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "imp",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "imp"
+        ],
+        "got": "imp"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "imp_fireball"
+        ],
+        "got": [
+          "imp_fireball"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "small",
+        "got": 13.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_fast",
+        "got": 240.0
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 240.0,
+          "retreat_near": 0.23571535701497173,
+          "moving_fraction": 0.9348958333333334,
+          "directness": 0.08714554607967713,
+          "backoff_near": 0.6208333333333333
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          375.0
+        ]
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          0.75,
+          3.75
+        ],
+        "got": [
+          3.0
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          0.4167,
+          1.0
+        ]
+      },
+      {
+        "name": "moves_between_attacks",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "MOVE": 174.73248188894027,
+          "WINDUP": 184.7639886950708
+        }
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": false,
+        "expected": true,
+        "got": {
+          "MOVE": 174.73248188894027,
+          "WINDUP": 184.7639886950708
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 2.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 43,
+    "tool_calls": 45,
+    "completion_tokens": 17281,
+    "prompt_tokens": 1196711,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

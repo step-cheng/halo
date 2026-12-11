@@ -1,0 +1,90 @@
+{
+  "id": "new_weapons-gauss_rifle",
+  "sample_index": 0,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.9499999999999975,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-gauss_rifle",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "the hero holds a new weapon",
+        "ok": false,
+        "expected": "not the pistol",
+        "got": {
+          "kind": "pistol",
+          "weapon": {
+            "errors": {},
+            "burst": {
+              "count": 1,
+              "gap": null
+            },
+            "time_between_shots": 1.0,
+            "ammo": 3,
+            "reload_time": 3.0,
+            "projectiles_per_shot": 1,
+            "volley_offsets_deg": [
+              0.0
+            ],
+            "projectile_speed": [
+              700.0
+            ],
+            "projectile_kinds": [
+              "bullet"
+            ],
+            "radius_by_kind": {
+              "bullet": 3.0
+            },
+            "kept_kind": "bullet",
+            "scatter": 0.0,
+            "aim_centre": 0.0,
+            "range": 1058.3333333333326,
+            "hit_radius": 3.008,
+            "projectile_art": {
+              "bullet": {
+                "width": 5.0,
+                "height": 5.0
+              }
+            },
+            "size": 22.0,
+            "pierce": 4,
+            "knockback": 9.375,
+            "ricochet": 0,
+            "area_on_monster": null,
+            "area_on_wall": null,
+            "range_slack": 11.666666666666666,
+            "damage": 3.0,
+            "damage_over_time": null,
+            "hero_hp_lost": 0.0
+          }
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 60,
+    "tool_calls": 59,
+    "completion_tokens": 26238,
+    "prompt_tokens": 1909736,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

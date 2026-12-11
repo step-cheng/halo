@@ -1,0 +1,144 @@
+{
+  "id": "new_monsters-gelatinous_cube",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 1.6500000000000008,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-gelatinous_cube",
+    "score": 0.6429,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'gelatinous_cube' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "gelatinous_cube",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "gelatinous_cube"
+        ],
+        "got": "gelatinous_cube"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "size",
+        "ok": false,
+        "expected": "large",
+        "got": 41.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "very_slow",
+        "got": 45.0
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 45.0,
+          "retreat_near": -0.2572019595865758,
+          "moving_fraction": 0.9949652777777778,
+          "directness": 0.7342553187432819,
+          "backoff_near": 0.08194444444444444
+        }
+      },
+      {
+        "name": "damage",
+        "ok": null,
+        "expected": "heavy",
+        "got": null
+      },
+      {
+        "name": "telegraph",
+        "ok": true,
+        "expected": false,
+        "got": false
+      },
+      {
+        "name": "moves_while_attacking",
+        "ok": null,
+        "expected": true,
+        "got": null
+      },
+      {
+        "name": "cooldown",
+        "ok": null,
+        "expected": 2,
+        "got": null
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 9.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 34,
+    "tool_calls": 33,
+    "completion_tokens": 16740,
+    "prompt_tokens": 810834,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

@@ -1,0 +1,206 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++BLOWGUN = GunConfig(
++    kind="blowgun",
++    projectile="dart",
++    fire_cooldown=0.25,
++    magazine=3,
++    reload_time=1.0,
++    bullet_speed=750.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.0,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BLOWGUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/blowgun.py b/src/dungeon/render/assets/blowgun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/blowgun.py
+@@ -0,0 +1,24 @@
++"""The blowgun the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BLOWGUN_PALETTE: dict[str, RGBA] = {
++    "b": (210, 190, 130, 255),  # bamboo
++    "l": (160, 120, 80, 255),   # leather wraps
++}
++
++BLOWGUN_ART: Grid = (
++    "......................",
++    "..bbbbbbbbbbbbbbbbbb..",
++    "..llllbbbbbbbbbbbbbb..",
++    "..bbbbbbbbbbbbbbbbbb..",
++    "......................",
++)
++
++
++class BlowgunView(WeaponView):
++    SPRITES = {"blowgun": SpriteSpec((BLOWGUN_ART,), BLOWGUN_PALETTE, outline=True)}
++    GRIP = (2, 2)
+diff --git a/src/dungeon/render/assets/dart.py b/src/dungeon/render/assets/dart.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/dart.py
+@@ -0,0 +1,24 @@
++"""The hero's poison dart: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++DART_PALETTE: dict[str, RGBA] = {
++    "g": (80, 200, 120, 255),  # green feather
++    "b": (120, 80, 40, 255),   # bamboo shaft
++}
++
++DART_ART: Grid = (
++    "..g..",
++    ".ggg.",
++    ".g.g.",
++    ".b.b.",
++    "..b..",
++)
++
++
++class DartView(ProjectileView):
++    SPRITES = {"dart": SpriteSpec((DART_ART,), DART_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 220, 140)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,7 +13,9 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.blowgun import BlowgunView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.dart import DartView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "dart": DartView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "blowgun": BlowgunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,15 +55,18 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event], knockback: bool = True
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+-    d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    if knockback:
++        d = direction.normalized()
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    else:
++        d = Vec2(0.0, 0.0)
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -118,7 +121,13 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                knockback = p.kind != "dart"
++                damage_monster(monster, p.damage, p.vel, cfg, events, knockback=knockback)
++                if p.kind == "dart":
++                    # apply poison
++                    monster.poison_timer = 4.0
++                    monster.poison_tick = 0.5
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    poison_timer: float = 0.0  # seconds of poison remaining
++    poison_tick: float = 0.0  # seconds until next poison damage tick
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -10,7 +10,7 @@
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+ from dungeon.sim.combat import knockback_velocity, update_projectiles
+-from dungeon.sim.events import Event, GameOver, Victory
++from dungeon.sim.events import Event, GameOver, MonsterDied, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+ from dungeon.sim.state import GameState, GunState, Hero, Monster, Phase, box_at
+@@ -75,6 +75,21 @@
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
+         update_projectiles(state, cfg, dt, events)
++
++        # poison damage over time
++        for m in state.monsters:
++            if m.poison_timer > 0 and m.hp > 0:
++                m.poison_timer = max(0.0, m.poison_timer - dt)
++                m.poison_tick = max(0.0, m.poison_tick - dt)
++                while m.poison_tick <= 0 and m.poison_timer > 0 and m.hp > 0:
++                    old_hp = m.hp
++                    m.hp = max(0.0, m.hp - 0.5)
++                    if m.hp <= 0 and old_hp > 0:
++                        events.append(MonsterDied(m.id, m.kind, m.pos))
++                    m.poison_tick += 0.5
++                if m.poison_timer <= 0:
++                    m.poison_tick = 0.0
++
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+         state.time += dt

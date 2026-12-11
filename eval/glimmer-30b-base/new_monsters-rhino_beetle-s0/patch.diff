@@ -1,0 +1,375 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class RhinoAttackConfig:
++    trigger_range: float = 50.0
++    windup: float = 0.25
++    facing_lock: float = 0.10
++    ram_time: float = 0.20
++    ram_distance: float = 30.0
++    recover: float = 0.20
++    cooldown: tuple[float, float] = (2.0, 3.0)
++    damage: float = 2
++    horn: BoxDef = BoxDef(12, 10)
++    horn_reach: float = 18.0
++    horn_offset: tuple[float, float] = (0.0, -8.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | RhinoAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++RHINO = MonsterConfig(
++    kind="rhino_beetle",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(22, 12, 0, -6),
++    hurt=BoxDef(24, 18, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 60),
++                    IntentOption(IntentKind.CHASE, 30, jitter_deg=25),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.3, 0.8)),
++                ),
++            ),
++        )
++    ),
++    attack=RhinoAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, RHINO)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("rhino_beetle", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.rhino_beetle import RhinoBeetleView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "rhino_beetle": RhinoBeetleView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/rhino_beetle.py b/src/dungeon/render/assets/rhino_beetle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/rhino_beetle.py
+@@ -0,0 +1,149 @@
++"""Rhino beetle: pixel art, frame selection. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.rhino_beetle import rhino_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++RHINO_PALETTE: dict[str, RGBA] = {
++    "b": (60, 40, 30, 255),   # dark brown shell
++    "g": (90, 70, 50, 255),   # glossy shell
++    "h": (40, 30, 20, 255),   # horn
++    "l": (70, 50, 40, 255),   # legs
++    "e": (200, 180, 80, 255), # eye
++}
++
++W = 24
++def empty():
++    return "." * W
++
++BASE = [
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    "..................h.....",   # 18
++    ".................hhh....",   # 19
++    "................hgggh...",   # 20
++    "..............hggggggh..",   # 22
++    ".............hggggggggh.",   # 23
++    "............gggggggggggg",   # 24
++    "...........gggggggggggg.",   # 24
++    "..........ggggggggggggg.",   # 23? let's pad
++    "..........bbbbbbbbbbbbbb",   # 24
++    "..........bbbbbbbbbbbbbb",   # 24
++    ".....lll........lll.....",   # 22? need pad
++    empty(),
++    empty(),
++]
++
++# Ensure all rows length W
++def pad_row(r):
++    if len(r) < W:
++        return r + "." * (W - len(r))
++    if len(r) > W:
++        return r[:W]
++    return r
++
++BASE = [pad_row(r) for r in BASE]
++
++# Walk frames with slight leg offset
++def make_walk(offset: int):
++    rows = BASE.copy()
++    # move leg row
++    leg_row_idx = 16
++    leg = rows[leg_row_idx]
++    rows[leg_row_idx] = empty()
++    new_idx = leg_row_idx + offset
++    if 0 <= new_idx < len(rows):
++        # replace with leg
++        # keep existing content? simple overwrite
++        rows[new_idx] = leg
++    return tuple(rows)
++
++RHINO_WALK_A = make_walk(0)
++RHINO_WALK_B = make_walk(1)
++
++# Windup
++WINDUP_ROWS = [
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    "..................h.....",
++    ".................hhh....",
++    "................hgggh...",
++    "..............hggggggh..",
++    ".............hggggggggh.",
++    "............gggggggggggg",
++    "...........gggggggggggg.",
++    "..........ggggggggggggg.",
++    "..........bbbbbbbbbbbbbb",
++    "..........bbbbbbbbbbbbbb",
++    ".....lll........lll.....",
++    empty(),
++    empty(),
++]
++WINDUP_ROWS = [pad_row(r) for r in WINDUP_ROWS]
++RHINO_WINDUP = tuple(WINDUP_ROWS)
++
++# Ram
++RAM_ROWS = [
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    empty(),
++    "..................hh....",
++    ".................hhhh...",
++    "................hggggh..",
++    "..............hggggggh..",
++    ".............hggggggggh.",
++    "............gggggggggggg",
++    "...........gggggggggggg.",
++    "..........ggggggggggggg.",
++    "..........bbbbbbbbbbbbbb",
++    "..........bbbbbbbbbbbbbb",
++    "......lll......lll......",
++    empty(),
++    empty(),
++]
++RAM_ROWS = [pad_row(r) for r in RAM_ROWS]
++RHINO_RAM = tuple(RAM_ROWS)
++
++
++class RhinoBeetleView(MonsterView):
++    SPRITES = {
++        "rhino_beetle_walk": SpriteSpec((RHINO_WALK_A, RHINO_WALK_B), RHINO_PALETTE, outline=True),
++        "rhino_beetle_windup": SpriteSpec((RHINO_WINDUP,), RHINO_PALETTE, outline=True),
++        "rhino_beetle_ram": SpriteSpec((RHINO_RAM,), RHINO_PALETTE, outline=True),
++    }
++    ANCHOR = (12, 16)
++    POOF_COLOR = (120, 90, 70)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "rhino_beetle_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "rhino_beetle_ram", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "rhino_beetle_walk", int(ctx.anim_time * 8 + m.id) % 2
++        return "rhino_beetle_walk", 0
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        return
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        return
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.rhino_beetle import RhinoBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "rhino_beetle": RhinoBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/rhino_beetle.py b/src/dungeon/sim/ai/rhino_beetle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/rhino_beetle.py
+@@ -0,0 +1,110 @@
++"""Rhino beetle brain: wander randomly, then WINDUP -> RAM -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, RhinoAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++RAM = AttackPhase.ACTIVE
++
++
++def rhino_attack_config(mcfg: MonsterConfig) -> RhinoAttackConfig:
++    if not isinstance(mcfg.attack, RhinoAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a RhinoAttackConfig")
++    return mcfg.attack
++
++
++def horn_hitbox(monster: Monster, attack: RhinoAttackConfig) -> AABB:
++    mx, my = attack.horn_offset
++    c = Vec2(monster.pos.x + mx, monster.pos.y + my) + monster.facing * attack.horn_reach
++    return AABB.from_center(c.x, c.y, attack.horn.w, attack.horn.h)
++
++
++class RhinoBrain:
++    """Stateless rhino beetle logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = rhino_attack_config(mcfg)
++        lo, hi = a.cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = rhino_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0 else ZERO
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = RAM
++                monster.attack_timer = a.ram_time
++                monster.attack = AttackInstance(state.new_id())
++                monster.vel = monster.facing * (a.ram_distance / a.ram_time)
++        elif phase is RAM:
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++            else:
++                monster.vel = monster.facing * (a.ram_distance / a.ram_time)
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                lo, hi = a.cooldown
++                monster.attack_cooldown = state.rng.uniform(lo, hi)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not RAM or monster.attack is None:
++            return
++        a = rhino_attack_config(mcfg)
++        hitbox = horn_hitbox(monster, a)
++        melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events)

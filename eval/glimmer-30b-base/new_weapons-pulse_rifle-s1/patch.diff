@@ -1,0 +1,124 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++PULSE_RIFLE = GunConfig(
++    kind="pulse_rifle",
++    projectile="pulse_bolt",
++    fire_cooldown=0.05,
++    magazine=30,
++    reload_time=2.0,
++    bullet_speed=800.0,
++    bullet_damage=0.75,
++    bullet_lifetime=0.6,
++    bullet_radius=3.0,
++    spread_deg=0.0,
++    muzzle_offset=22.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PULSE_RIFLE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pulse_bolt.py b/src/dungeon/render/assets/pulse_bolt.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pulse_bolt.py
+@@ -0,0 +1,24 @@
++"""The pulse rifle's pulse bolt: pixel art and puff colour."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PULSE_BOLT_PALETTE: dict[str, RGBA] = {
++    "c": (0, 220, 255, 255),
++    "l": (120, 255, 255, 255),
++}
++
++PULSE_BOLT_ART: Grid = (
++    "..c..",
++    ".ccc.",
++    "ccccc",
++    ".ccc.",
++    "..c..",
++)
++
++
++class PulseBoltView(ProjectileView):
++    SPRITES = {"pulse_bolt": SpriteSpec((PULSE_BOLT_ART,), PULSE_BOLT_PALETTE, outline=False)}
++    PUFF_COLOR = (0, 220, 255)
+diff --git a/src/dungeon/render/assets/pulse_rifle.py b/src/dungeon/render/assets/pulse_rifle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pulse_rifle.py
+@@ -0,0 +1,30 @@
++"""The pulse rifle the hero holds: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PULSE_RIFLE_PALETTE: dict[str, RGBA] = {
++    "g": (130, 140, 150, 255),
++    "d": (80, 90, 100, 255),
++    "l": (180, 190, 200, 255),
++    "c": (0, 220, 255, 255),
++}
++
++PULSE_RIFLE_ART: Grid = (
++    ".........................",
++    "........gggggggggg.......",
++    ".......gggggggggggg......",
++    "......ggcccccccggccgg....",
++    "......ggcccccccggccgg....",
++    "......ggcccccccggccgg....",
++    ".......gggggggggggg......",
++    "........gggggggggg.......",
++    ".........................",
++)
++
++
++class PulseRifleView(WeaponView):
++    SPRITES = {"pulse_rifle": SpriteSpec((PULSE_RIFLE_ART,), PULSE_RIFLE_PALETTE, outline=True)}
++    GRIP = (9, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,8 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.pulse_bolt import PulseBoltView
++from dungeon.render.assets.pulse_rifle import PulseRifleView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "pulse_bolt": PulseBoltView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pulse_rifle": PulseRifleView,
+     }
+ )
+ 

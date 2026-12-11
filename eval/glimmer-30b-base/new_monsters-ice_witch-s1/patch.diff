@@ -1,0 +1,371 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class IceWitchAttackConfig:
++    max_range: float = 300.0
++    windup: float = 0.9
++    aim_lock: float = 0.15
++    spear_speed: float = 500.0
++    spear_damage: float = 3.0
++    spear_lifetime: float = 3.0
++    spear_radius: float = 3.0
++    cooldown: tuple[float, float] = (2.5, 3.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    staff_offset: tuple[float, float] = (0.0, -18.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | IceWitchAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,49 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++ICE_WITCH = MonsterConfig(
++    kind="ice_witch",
++    hp=12,
++    speed=135.0,
++    body=BoxDef(20, 14, 0, -7),
++    hurt=BoxDef(24, 34, 0, -17),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "close",
++                0.0,
++                180.0,
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=35),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++            DistanceBand(
++                "preferred",
++                180.0,
++                300.0,
++                (
++                    IntentOption(IntentKind.WANDER, 30),
++                    IntentOption(IntentKind.STRAFE, 30),
++                    IntentOption(IntentKind.STOP, 40),
++                ),
++            ),
++            DistanceBand(
++                "far",
++                300.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 50),
++                    IntentOption(IntentKind.STOP, 30),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 20),
++                ),
++            ),
++        )
++    ),
++    attack=IceWitchAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +370,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ICE_WITCH)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("ice_witch", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ice_spear.py b/src/dungeon/render/assets/ice_spear.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_spear.py
+@@ -0,0 +1,37 @@
++"""The ice witch's ice spear projectile: pixel art, drawn rotated."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ICE_SPEAR_PALETTE: dict[str, RGBA] = {
++    "i": (180, 220, 255, 255),
++    "p": (220, 240, 255, 255),
++}
++ICE_SPEAR: Grid = (
++    ".......",
++    "...p...",
++    "..ip...",
++    ".iii...",
++    "..ip...",
++    "...p...",
++    ".......",
++)
++
++
++class IceSpearView(ProjectileView):
++    SPRITES = {"ice_spear": SpriteSpec((ICE_SPEAR,), ICE_SPEAR_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 220, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["ice_spear"][0].normal
++        canvas.blit_rotated(sprite, p.pos - d * 3.0, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/render/assets/ice_witch.py b/src/dungeon/render/assets/ice_witch.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_witch.py
+@@ -0,0 +1,52 @@
++"""The ice witch: pixel art and view. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ICE_WITCH_PALETTE: dict[str, RGBA] = {
++    "b": (170, 210, 255, 255),  # gown
++    "l": (220, 240, 255, 255),  # light gown
++    "f": (250, 250, 250, 255),  # fur / hair
++    "h": (255, 255, 255, 255),  # hair
++    "c": (200, 230, 255, 255),  # crown
++    "s": (210, 235, 255, 255),  # staff
++    "k": (180, 220, 255, 255),  # crystal
++}
++
++_ICE_WITCH_BODY: Grid = (
++    "....................",
++    "........hhhh........",
++    "......hhbbbbhh......",
++    ".....hbbbbbbbbh.....",
++    "....hbbffffffbbh....",
++    "....hbbffffffbbh....",
++    ".....hbbbbbbbbh.....",
++    "......hhbbbbhh......",
++    "........hhhh........",
++    "....................",
++)
++
++_ICE_WITCH_IDLE = _ICE_WITCH_BODY
++_ICE_WITCH_WINDUP = _ICE_WITCH_BODY
++
++
++class IceWitchView(MonsterView):
++    SPRITES = {
++        "ice_witch_idle": SpriteSpec((_ICE_WITCH_IDLE,), ICE_WITCH_PALETTE, outline=True),
++        "ice_witch_windup": SpriteSpec((_ICE_WITCH_WINDUP,), ICE_WITCH_PALETTE, outline=True),
++    }
++    ANCHOR = (10, 10)
++    POOF_COLOR = (180, 220, 255)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "ice_witch_windup", 0
++        return "ice_witch_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_spear import IceSpearView
++from dungeon.render.assets.ice_witch import IceWitchView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "ice_witch": IceWitchView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_spear": IceSpearView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/ice_witch.py b/src/dungeon/sim/ai/ice_witch.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/ice_witch.py
+@@ -0,0 +1,115 @@
++"""Ice witch brain: keep distance, retreat when close, wind up and throw ice spears."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, IceWitchAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, IceSpearFired, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def ice_witch_attack_config(mcfg: MonsterConfig) -> IceWitchAttackConfig:
++    if not isinstance(mcfg.attack, IceWitchAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs an IceWitchAttackConfig")
++    return mcfg.attack
++
++
++def staff_position(monster: Monster, attack: IceWitchAttackConfig) -> Vec2:
++    sx, sy = attack.staff_offset
++    return Vec2(monster.pos.x + sx, monster.pos.y + sy)
++
++
++class IceWitchBrain:
++    """Stateless ice witch logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = ice_witch_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = ice_witch_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        staff = staff_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - staff)
++        if aim.length_sq() > 0.0:
++            aim = aim.normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            dist = staff.distance_to(target)
++            if (
++                monster.attack_cooldown <= 0.0
++                and dist <= a.max_range
++                and segment_clear(staff, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._fire_spear(state, monster, a, staff, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(self, state: GameState, monster: Monster, mcfg: MonsterConfig, cfg: GameConfig, events: list[Event]) -> None:
++        pass
++
++    def _fire_spear(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: IceWitchAttackConfig,
++        staff: Vec2,
++        events: list[Event],
++    ) -> None:
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="ice_spear",
++                team=Team.MONSTER,
++                pos=staff,
++                vel=monster.facing * a.spear_speed,
++                radius=a.spear_radius,
++                damage=int(a.spear_damage),
++                lifetime=a.spear_lifetime,
++                origin=staff,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        events.append(IceSpearFired(monster.id, pid, staff, monster.facing))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.ice_witch import IceWitchBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "ice_witch": IceWitchBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class IceSpearFired(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

@@ -1,0 +1,172 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++PUMP_SHOTGUN = GunConfig(
++    kind="pump_shotgun",
++    projectile="birdshot",
++    fire_cooldown=0.7,
++    magazine=5,
++    reload_time=3.0,
++    bullet_speed=400.0,
++    bullet_damage=0.75,
++    bullet_lifetime=0.3,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PUMP_SHOTGUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/birdshot.py b/src/dungeon/render/assets/birdshot.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/birdshot.py
+@@ -0,0 +1,25 @@
++"""The hero's birdshot pellets: tiny grey pellets."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if __name__ == "__main__":
++    pass
++
++BIRDshot_PALETTE: dict[str, RGBA] = {
++    "g": (160, 160, 170, 255),
++}
++
++BIRDshot_ART: Grid = (
++    ".g.",
++    "ggg",
++    ".g.",
++)
++
++
++class BirdshotView(ProjectileView):
++    SPRITES = {"birdshot": SpriteSpec((BIRDshot_ART,), BIRDshot_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 180, 190)
+diff --git a/src/dungeon/render/assets/pump_shotgun.py b/src/dungeon/render/assets/pump_shotgun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pump_shotgun.py
+@@ -0,0 +1,27 @@
++"""The hero's pump shotgun: pixel art and grip."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PUMP_SHOTGUN_PALETTE: dict[str, RGBA] = {
++    "b": (10, 10, 10, 255),
++    "w": (139, 90, 43, 255),
++}
++
++PUMP_SHOTGUN_ART: Grid = (
++    "......................",
++    "......................",
++    "......................",
++    "bbbbbbbbbbbbbbbbbbbbbb",
++    "bbbbbbbbbbbbbbbbbbbbbb",
++    "wwwww...bbbbbbbbbbbbbb",
++    "wwwww.................",
++    "......................",
++)
++
++
++class PumpShotgunView(WeaponView):
++    SPRITES = {"pump_shotgun": SpriteSpec((PUMP_SHOTGUN_ART,), PUMP_SHOTGUN_PALETTE, outline=True)}
++    GRIP = (2, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.birdshot import BirdshotView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.pump_shotgun import PumpShotgunView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "birdshot": BirdshotView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pump_shotgun": PumpShotgunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -60,10 +60,42 @@
+     hero = state.hero
+     g = cfg.gun
+     direction = aim_direction(hero, cfg)
+-    if g.spread_deg > 0.0:
++    if g.spread_deg > 0.0 and g.kind != "pump_shotgun":
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+     muzzle = pivot + direction * g.muzzle_offset
++
++    if g.kind == "pump_shotgun":
++        # 5 pellets in a 10° fan, 0.75 damage each, short range
++        pellets = 5
++        angle_step = math.radians(10)
++        first_pid = None
++        for i in range(pellets):
++            offset = (i - pellets // 2) * angle_step
++            dir_i = direction.rotated(offset)
++            pid = state.new_id()
++            if first_pid is None:
++                first_pid = pid
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind=g.projectile,
++                    team=Team.HERO,
++                    pos=muzzle,
++                    vel=dir_i * g.bullet_speed,
++                    radius=g.bullet_radius,
++                    damage=g.bullet_damage,
++                    lifetime=g.bullet_lifetime,
++                    origin=pivot,
++                    source_id=hero.id,
++                    source_kind="hero",
++                )
++            )
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        events.append(ShotFired(first_pid, muzzle, direction))
++        return
++
+     pid = state.new_id()
+     state.projectiles.append(
+         Projectile(

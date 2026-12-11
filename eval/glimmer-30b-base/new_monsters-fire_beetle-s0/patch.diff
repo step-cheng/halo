@@ -1,0 +1,295 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class FireBeetleAttackConfig:
++    trigger_range: float = 63.0  # about three hero heights
++    windup: float = 0.30
++    aim_lock: float = 0.15
++    projectile_speed: float = 180.0
++    projectile_damage: float = 1
++    projectile_lifetime: float = 0.5
++    projectile_radius: float = 6.0
++    cooldown: tuple[float, float] = (1.5, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    spit_offset: tuple[float, float] = (0.0, -4.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | FireBeetleAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++FIRE_BEETLE = MonsterConfig(
++    kind="fire_beetle",
++    hp=3,
++    speed=130.0,
++    body=BoxDef(14, 9, 0, -4.5),
++    hurt=BoxDef(14, 9, 0, -4.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 70),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.3, 0.8)),
++                    IntentOption(IntentKind.STRAFE, 10),
++                ),
++            ),
++        )
++    ),
++    attack=FireBeetleAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +350,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, FIRE_BEETLE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("fire_beetle", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/fire_beetle.py b/src/dungeon/render/assets/fire_beetle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fire_beetle.py
+@@ -0,0 +1,38 @@
++"""The fire beetle: pixel art, which frame to show. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++BEETLE_PALETTE: dict[str, RGBA] = {
++    "r": (210, 80, 40, 255),
++    "y": (255, 230, 100, 255),
++    "b": (30, 30, 30, 255),
++}
++
++BEETLE_GRID: Grid = (
++    "...........",
++    "...rrr.....",
++    "..rrrrr....",
++    ".rrrrrrr...",
++    ".rrr.y.rrr.",
++    ".rrrrrrr...",
++    "..rrrrr....",
++    "...rrr.....",
++    "...........",
++    "....b.b....",
++    "......b....",
++)
++
++class FireBeetleView(MonsterView):
++    SPRITES = {
++        "beetle": SpriteSpec((BEETLE_GRID,), BEETLE_PALETTE, outline=True),
++    }
++    ANCHOR = (5, 8)
++    POOF_COLOR = (210, 100, 60)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Simple static sprite; could animate with velocity.
++        return "beetle", 0
+diff --git a/src/dungeon/render/assets/flame_spit.py b/src/dungeon/render/assets/flame_spit.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/flame_spit.py
+@@ -0,0 +1,25 @@
++"""The fire beetle's flame spit: puff of fire. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FLAME_PALETTE: dict[str, RGBA] = {
++    "f": (240, 100, 30, 255),
++    "y": (255, 220, 80, 255),
++}
++
++FLAME_GRID: Grid = (
++    "....f....",
++    "...f.f...",
++    "..f.y.f..",
++    ".f.yyy.f.",
++    "..f.y.f..",
++    "...f.f...",
++    "....f....",
++)
++
++class FlameSpitView(ProjectileView):
++    SPRITES = {"flame_spit": SpriteSpec((FLAME_GRID,), FLAME_PALETTE, outline=False)}
++    PUFF_COLOR = (240, 120, 60)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fire_beetle import FireBeetleView
++from dungeon.render.assets.flame_spit import FlameSpitView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "fire_beetle": FireBeetleView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "flame_spit": FlameSpitView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/fire_beetle.py b/src/dungeon/sim/ai/fire_beetle.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/fire_beetle.py
+@@ -0,0 +1,103 @@
++"""Fire beetle brain: random wander, then MOVE -> WINDUP -> spit flame."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, FireBeetleAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def fire_beetle_attack_config(mcfg: MonsterConfig) -> FireBeetleAttackConfig:
++    """The fire beetle attack config, checked."""
++    if not isinstance(mcfg.attack, FireBeetleAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a FireBeetleAttackConfig")
++    return mcfg.attack
++
++
++class FireBeetleBrain:
++    """Stateless fire beetle logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = fire_beetle_attack_config(mcfg)
++        lo, hi = a.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = fire_beetle_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized() if offset.length_sq() > 0.0 else ZERO
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if monster.vel.length_sq() > 0.0:
++                monster.facing = monster.vel.normalized()
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and to_hero.length_sq() > 0.0:
++            monster.facing = to_hero
++        if monster.attack_timer <= 0.0:
++            _fire_flame(state, monster, a)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Fire beetles have no melee hitbox."""
++
++
++def _fire_flame(state: GameState, monster: Monster, a: FireBeetleAttackConfig) -> None:
++    sx, sy = a.spit_offset
++    origin = Vec2(monster.pos.x + sx, monster.pos.y + sy)
++    pid = state.new_id()
++    state.projectiles.append(
++        Projectile(
++            id=pid,
++            kind="flame_spit",
++            team=Team.MONSTER,
++            pos=origin,
++            vel=monster.facing * a.projectile_speed,
++            radius=a.projectile_radius,
++            damage=a.projectile_damage,
++            lifetime=a.projectile_lifetime,
++            origin=origin,
++            source_id=monster.id,
++            source_kind=monster.kind,
++        )
++    )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.fire_beetle import FireBeetleBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "fire_beetle": FireBeetleBrain(),
+     }
+ )
+ 

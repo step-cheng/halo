@@ -1,0 +1,39 @@
+{
+  "id": "new_weapons-bazooka",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 3.699999999999995,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-bazooka",
+    "score": 0.0,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": false,
+      "tests_failed": [
+        "tests.test_render_sprite::test_bullet_png_matches_grid_pixels"
+      ],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 75,
+    "tool_calls": 74,
+    "completion_tokens": 29358,
+    "prompt_tokens": 2373877,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

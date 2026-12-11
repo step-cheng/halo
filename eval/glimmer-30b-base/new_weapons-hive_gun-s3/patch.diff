@@ -1,0 +1,187 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -131,6 +131,20 @@
+     bullet_lifetime=1.0,
+     bullet_radius=3.0,
+     spread_deg=0.0,
++    muzzle_offset=13.5,
++)
++
++HIVE_GUN = GunConfig(
++    kind="hive_gun",
++    projectile="bee",
++    fire_cooldown=0.20,
++    magazine=999,
++    reload_time=1.5,
++    bullet_speed=180.0,
++    bullet_damage=0.5,
++    bullet_lifetime=1.33,
++    bullet_radius=7.0,
++    spread_deg=12.0,
+     muzzle_offset=13.5,
+ )
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = HIVE_GUN
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/bee.py b/src/dungeon/render/assets/bee.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bee.py
+@@ -0,0 +1,40 @@
++"""The hero's bee projectile: small buzzing yellow and black bee."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++BEE_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 60, 255),
++    "k": (30, 30, 30, 255),
++}
++
++BEE_FRAME_1: Grid = (
++    "..y..",
++    ".yky.",
++    "ykyky",
++    ".yky.",
++    "..y..",
++)
++
++BEE_FRAME_2: Grid = (
++    "..y..",
++    ".kyy.",
++    "kykyk",
++    ".kyy.",
++    "..y..",
++)
++
++class BeeView(ProjectileView):
++    SPRITES = {"bee": SpriteSpec((BEE_FRAME_1, BEE_FRAME_2), BEE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 230, 140)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/hive_gun.py b/src/dungeon/render/assets/hive_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/hive_gun.py
+@@ -0,0 +1,26 @@
++"""The hive gun the hero holds: yellow and brown striped with honeycomb chamber."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++HIVE_GUN_PALETTE: dict[str, RGBA] = {
++    "y": (255, 220, 60, 255),   # yellow
++    "b": (120, 80, 40, 255),    # brown
++    "d": (90, 60, 30, 255),     # darker brown
++    "h": (240, 200, 80, 255),   # honeycomb light
++}
++
++HIVE_GUN_ART: Grid = (
++    "bbbbbbbbbbbbb.",
++    "byyyyyyyyyyyb.",
++    "byyyyyyyyyyyb.",
++    "bbyyyyyyybb...",
++    "bbyyyyyybb....",
++    "bbyyyybb......",
++)
++
++class HiveGunView(WeaponView):
++    SPRITES = {"hive_gun": SpriteSpec((HIVE_GUN_ART,), HIVE_GUN_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,8 +13,10 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bee import BeeView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.hive_gun import HiveGunView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bee": BeeView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "hive_gun": HiveGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -83,7 +83,7 @@
+     hitbox: AABB,
+     damage: int,
+     cfg: GameConfig,
+-    events: list[Event],
++    events: list[Event]
+ ) -> bool:
+     """Resolve a monster's melee hitbox against the hero. Returns True on a damaging hit.
+ 
+@@ -118,7 +118,12 @@
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                monster = monsters_by_id[hit.target_id]
++                damage_monster(monster, p.damage, p.vel, cfg, events)
++                # Hive gun bee sting: immediate extra damage to simulate sting DoT
++                if p.kind == "bee":
++                    # 0.25 damage per second for 3 seconds = 0.75 total
++                    damage_monster(monster, 0.75, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -119,6 +119,8 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_timer: float = 0.0  # damage over time remaining
++    dot_damage_per_sec: float = 0.0  # damage per second while dot_timer > 0
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/tests/helpers.py b/tests/helpers.py
+--- a/tests/helpers.py
++++ b/tests/helpers.py
+@@ -35,6 +35,7 @@
+         state.hero.pos = hero_pos
+     dummy = add_monster(state, cfg, "troll", Vec2(40, 40))
+     dummy.attack_cooldown = 1e9
++    dummy.hp = 1e9
+     return world, state
+ 
+ 

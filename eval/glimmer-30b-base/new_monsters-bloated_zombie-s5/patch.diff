@@ -1,0 +1,417 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,20 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class BloatedZombieAttackConfig:
++    max_range: float = 360.0
++    windup: float = 1.4
++    aim_lock: float = 0.25
++    projectile_speed: float = 90.0
++    projectile_damage: float = 3.0
++    projectile_lifetime: float = 5.0
++    projectile_radius: float = 12.0
++    cooldown: float = 9.0
++    vomit_offset: tuple[float, float] = (0.0, -14.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | BloatedZombieAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +283,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++BLOAT_ZOMBIE = MonsterConfig(
++    kind="bloated_zombie",
++    hp=12,
++    speed=45.0,
++    body=BoxDef(44, 36, 0, -18),
++    hurt=BoxDef(46, 38, 0, -19),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "shamble",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 20),
++                    IntentOption(IntentKind.STOP, 10),
++                ),
++            ),
++        )
++    ),
++    attack=BloatedZombieAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +349,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, BLOAT_ZOMBIE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("bloated_zombie", 1))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/bile_glob.py b/src/dungeon/render/assets/bile_glob.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bile_glob.py
+@@ -0,0 +1,33 @@
++"""Bile glob projectile: sickly yellow-green blob."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++    from dungeon.sim.state import Projectile
++
++BILE_PALETTE: dict[str, RGBA] = {
++    "y": (200, 220, 80, 255),
++    "g": (120, 200, 120, 255),
++    "d": (90, 150, 90, 255),
++}
++
++BILE: Grid = (
++    ".....yyy.....",
++    "...yyyyyyy...",
++    "..yyyyyyyyy..",
++    ".yyyyyyyyyyy.",
++    ".yyyyyyyyyyy.",
++    "..yyyyyyyyy..",
++    "...yyyyyyy...",
++    ".....yyy.....",
++)
++
++class BileGlobView(ProjectileView):
++    SPRITES = {"bile_glob": SpriteSpec((BILE,), BILE_PALETTE, outline=False)}
++    PUFF_COLOR = (180, 220, 100)
+diff --git a/src/dungeon/render/assets/bloated_zombie.py b/src/dungeon/render/assets/bloated_zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/bloated_zombie.py
+@@ -0,0 +1,120 @@
++"""Bloated zombie view: large swollen zombie with a tiny head."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++# Simple palette for a blotchy purple-green swollen zombie
++ZOMBIE_PALETTE: dict[str, RGBA] = {
++    "p": (120, 100, 140, 255),  # purple-green skin
++    "d": (80, 70, 100, 255),    # darker patches
++    "l": (160, 140, 180, 255),  # lighter stretch
++    "s": (200, 200, 200, 255),  # stitches
++    "e": (240, 220, 180, 255),  # tiny eye
++    "b": (60, 40, 40, 255),     # stubby arms / head
++}
++
++# Very simplified shape: wide round body with tiny head
++_ZOMBIE_BODY: Grid = (
++    "........................................",
++    "........................................",
++    "....................pppppppppppp........",
++    "...............pppppppppppppppppppppp...",
++    "............pppppppppppppppppppppppppp..",
++    "..........pppppppppppppppppppppppppppp..",
++    ".........pppppppppppppppppppppppppppppp.",
++    "........ppppppppppppppppppppppppppppppp.",
++    ".......pppppppppppppppppppppppppppppppp.",
++    ".......pppppppppppppppppppppppppppppppp.",
++    ".......pppppppppppppppppppppppppppppppp.",
++    "........ppppppppppppppppppppppppppppppp.",
++    ".........pppppppppppppppppppppppppppppp.",
++    "..........pppppppppppppppppppppppppppp..",
++    "............pppppppppppppppppppppppppp..",
++    "...............pppppppppppppppppppppp...",
++    "....................pppppppppppp........",
++    "..............................ssss......",
++    "..............................ssss......",
++    "........................................",
++)
++
++# Add stitches across belly
++_STITCHES: Grid = (
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "...........sssssssssssssssssssssssss....",
++    "...........sssssssssssssssssssssssss....",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++)
++
++# Tiny head on top
++_HEAD: Grid = (
++    "........................................",
++    "........................................",
++    "....................bbb.................",
++    "...................bbbbb................",
++    "..................bbbbbbb...............",
++    "...................bbbbb................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++    "........................................",
++)
++
++# Combine for final sprite
++from dungeon.render.pixels import overlay
++
++BASE_GRID = overlay(_ZOMBIE_BODY, _STITCHES, 0, 0)
++ZOMBIE_GRID = overlay(BASE_GRID, _HEAD, 0, 0)
++
++# Wind-up pose: slightly hunched (same sprite for simplicity)
++ZOMBIE_WINDUP_GRID = ZOMBIE_GRID
++
++# Vomit pose: same
++ZOMBIE_VOMIT_GRID = ZOMBIE_GRID
++
++
++class BloatedZombieView(MonsterView):
++    SPRITES = {
++        "bloated_zombie_idle": SpriteSpec((ZOMBIE_GRID,), ZOMBIE_PALETTE, outline=True),
++        "bloated_zombie_windup": SpriteSpec((ZOMBIE_WINDUP_GRID,), ZOMBIE_PALETTE, outline=True),
++    }
++    ANCHOR = (22, 30)
++    POOF_COLOR = (140, 120, 160)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "bloated_zombie_windup", 0
++        # simple idle animation
++        if m.vel.length_sq() > 25.0:
++            # slight bob
++            idx = int(ctx.anim_time * 3 + m.id) % 1
++            return "bloated_zombie_idle", idx
++        return "bloated_zombie_idle", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,6 +13,8 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.bile_glob import BileGlobView
++from dungeon.render.assets.bloated_zombie import BloatedZombieView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "bloated_zombie": BloatedZombieView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "bile_glob": BileGlobView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/bloated_zombie.py b/src/dungeon/sim/ai/bloated_zombie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/bloated_zombie.py
+@@ -0,0 +1,118 @@
++"""Bloated zombie brain: shamble toward hero, long wind-up, vomit bile glob slowly."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import BloatedZombieAttackConfig, GameConfig, MonsterConfig
++from dungeon.geometry import Vec2, ZERO
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, BileVomited, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def bloated_attack_config(mcfg: MonsterConfig) -> BloatedZombieAttackConfig:
++    if not isinstance(mcfg.attack, BloatedZombieAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a BloatedZombieAttackConfig")
++    return mcfg.attack
++
++
++def vomit_position(monster: Monster, attack: BloatedZombieAttackConfig) -> Vec2:
++    ox, oy = attack.vomit_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class BloatedZombieBrain:
++    """Stateless bloated zombie logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = bloated_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            # distance from vomit origin to hero hurtbox centre
++            vomit = vomit_position(monster, a)
++            target = hero_hurtbox(state.hero, cfg).center
++            dist = vomit.distance_to(target)
++            # need line of sight
++            los = segment_clear(vomit, target, state.room.statics)
++            if monster.attack_cooldown <= 0.0 and dist <= a.max_range and los:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if (target - vomit).length_sq() > 0.0:
++                    monster.facing = (target - vomit).normalized()
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            # face movement direction
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        # aim locks for the final part of the wind-up
++        if monster.attack_timer > a.aim_lock + eps:
++            vomit = vomit_position(monster, a)
++            target = hero_hurtbox(state.hero, cfg).center
++            if (target - vomit).length_sq() > 0.0:
++                monster.facing = (target - vomit).normalized()
++        if monster.attack_timer <= 0.0:
++            _vomit_bile(state, monster, a, events)
++            monster.attack_cooldown = a.cooldown
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """No melee hitbox."""
++
++
++def _vomit_bile(
++    state: GameState, monster: Monster, a: BloatedZombieAttackConfig, events: list[Event]
++) -> None:
++    vomit = vomit_position(monster, a)
++    pid = state.new_id()
++    proj = Projectile(
++        id=pid,
++        kind="bile_glob",
++        team=Team.MONSTER,
++        pos=vomit,
++        vel=monster.facing * a.projectile_speed,
++        radius=a.projectile_radius,
++        damage=a.projectile_damage,
++        lifetime=a.projectile_lifetime,
++        origin=vomit,
++        source_id=monster.id,
++        source_kind=monster.kind,
++    )
++    state.projectiles.append(proj)
++    events.append(BileVomited(monster.id, pid, vomit, monster.facing))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.bloated_zombie import BloatedZombieBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "bloated_zombie": BloatedZombieBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -76,6 +76,14 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class BileVomited(Event):
++    monster_id: int
++    projectile_id: int
++    pos: Vec2
++    direction: Vec2
++
++
++@dataclass(frozen=True, slots=True)
+ class BiteLanded(Event):
+     monster_id: int
+     pos: Vec2

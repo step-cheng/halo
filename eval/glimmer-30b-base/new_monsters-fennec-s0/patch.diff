@@ -1,0 +1,219 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -273,6 +273,30 @@
+ )
+ 
+ 
++FENNEC = MonsterConfig(
++    kind="fennec",
++    hp=1,
++    speed=270.0,
++    body=BoxDef(14, 9, 0, -4.5),
++    hurt=BoxDef(14, 11, 0, -5.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "flee",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.RETREAT, 70, jitter_deg=30),
++                    IntentOption(IntentKind.WANDER, 15),
++                    IntentOption(IntentKind.STOP, 15, duration=(0.2, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=WolfAttackConfig(),
++)
++
++
+ @dataclass(frozen=True)
+ class FeelConfig:
+     """Render-only game feel; never affects the simulation."""
+@@ -313,8 +337,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, FENNEC)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("fennec", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/fennec.py b/src/dungeon/render/assets/fennec.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fennec.py
+@@ -0,0 +1,59 @@
++"""Fennec fox: tiny sand-coloured sprite, huge ears, black nose, fluffy black-tipped tail."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++FENNEC_PALETTE: dict[str, RGBA] = {
++    "s": (210, 185, 135, 255),  # sand body
++    "d": (165, 145, 105, 255),  # dark sand
++    "l": (235, 215, 175, 255),  # light sand highlight
++    "n": (40, 40, 40, 255),     # black nose
++    "t": (30, 30, 30, 255),     # black tail tip
++    "p": (230, 180, 180, 255),  # inner ear pink
++}
++
++# A small side view, 20 wide x 15 high
++_FENNEC: Grid = (
++    "....................",
++    "........pp..........",
++    ".......pppp.........",
++    "......pppppp........",
++    ".....s.p..p.s.......",
++    "....sdppp..pppds....",
++    "....sddds..sddds....",
++    "....sddddsnsdddds...",
++    "....sdddddsdddds....",
++    "...sdddddddsdddss...",
++    "...sdddddddsdddss..t",
++    "...sddddds..sddd..tt",
++    "...sddds...sdd...t..",
++    "....s...s.s.......t.",
++    "....................",
++)
++
++# For simplicity, use the same sprite for all phases; it never attacks
++FENNEC_IDLE = SpriteSpec((_FENNEC,), FENNEC_PALETTE, outline=True)
++
++
++class FennecView(MonsterView):
++    SPRITES = {
++        "fennec": FENNEC_IDLE,
++    }
++    ANCHOR = (10, 12)
++    POOF_COLOR = (210, 185, 135)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        # Fennec never changes pose; always show the same sprite
++        return "fennec", 0
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        # No attack extras
++        return
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,7 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fennec import FennecView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "fennec": FennecView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/fennec.py b/src/dungeon/sim/ai/fennec.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/fennec.py
+@@ -0,0 +1,67 @@
++"""Fennec brain: never attacks, bolts away very fast whenever the hero comes near."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import ZERO
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, RIGHT
++
++
++class FennecBrain:
++    """Stateless fennec logic; always stays in MOVE phase and flees."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        # Fennec never attacks
++        monster.attack_phase = AttackPhase.MOVE
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        eps = cfg.sim.time_eps
++        # Ensure we never enter an attack phase
++        if monster.attack_phase is not AttackPhase.MOVE:
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_timer = 0.0
++            monster.attack = None
++
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        # Update intent based on distance to hero
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++
++        # Face movement direction if moving, otherwise face the hero
++        moving = monster.vel.normalized()
++        if moving.length_sq() > 0.0:
++            monster.facing = moving
++        elif offset.length_sq() > 0.0:
++            monster.facing = offset.normalized()
++        else:
++            monster.facing = RIGHT
++
++        # Guard against zero facing due to numerical edge cases
++        if monster.facing.length_sq() < 1e-12:
++            monster.facing = RIGHT
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        # No melee hitbox; fennec never attacks
++        pass
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.fennec import FennecBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "fennec": FennecBrain(),
+     }
+ )
+ 

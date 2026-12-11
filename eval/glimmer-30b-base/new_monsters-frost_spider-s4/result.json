@@ -1,0 +1,192 @@
+{
+  "id": "new_monsters-frost_spider",
+  "sample_index": 4,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.8999999999999977,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-frost_spider",
+    "score": 0.875,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'frost_spider' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "frost_spider",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "frost_spider"
+        ],
+        "got": "frost_spider"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "frost_web"
+        ],
+        "got": [
+          "frost_web"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "low",
+        "got": 3
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "fast",
+        "got": 195.0
+      },
+      {
+        "name": "retreats_when_hero_near",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 195.0,
+          "retreat_near": 0.485938745373734,
+          "moving_fraction": 0.6335069444444444,
+          "directness": 0.1321354273912037,
+          "backoff_near": 0.7583333333333333
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "slow",
+        "got": [
+          200.0
+        ]
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "aimed",
+        "got": {
+          "kind": "aimed",
+          "gaps": []
+        }
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2.0,
+          2.0
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 13.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": false,
+        "expected": "radius within the sprite",
+        "got": {
+          "frost_web": [
+            4.0,
+            {
+              "width": 3.0,
+              "height": 3.0
+            }
+          ]
+        }
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 54,
+    "tool_calls": 58,
+    "completion_tokens": 16859,
+    "prompt_tokens": 1591409,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

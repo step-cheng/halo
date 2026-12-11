@@ -1,0 +1,494 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++
++@dataclass(frozen=True)
++class WingedSnakeAttackConfig:
++    max_range: float = 400.0
++    windup: float = 0.6
++    aim_lock: float = 0.15
++    fireball_speed: float = 375.0
++    fireball_damage: float = 1
++    fireball_lifetime: float = 2.5
++    fireball_radius: float = 4.0
++    cooldown: float = 2.5
++    projectile_count: int = 3
++    spread_deg: float = 20.0
++    mouth_offset: tuple[float, float] = (0.0, -8.0)
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | WingedSnakeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -271,6 +286,30 @@
+     ),
+     attack=TrollAttackConfig(),
+ )
++
++WINGED_SNAKE = MonsterConfig(
++    kind="winged_snake",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(22, 10, 0, -5),
++    hurt=BoxDef(22, 18, 0, -9),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 60),
++                    IntentOption(IntentKind.STOP, 30, duration=(0.3, 0.8)),
++                    IntentOption(IntentKind.DRIFT_TOWARD, 10),
++                ),
++            ),
++        )
++    ),
++    attack=WingedSnakeAttackConfig(),
++)
++
+ 
+ 
+ @dataclass(frozen=True)
+@@ -313,8 +352,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, WINGED_SNAKE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("winged_snake", 2))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/fireball.py b/src/dungeon/render/assets/fireball.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/fireball.py
+@@ -0,0 +1,33 @@
++"""Fireball projectile: small orange ball of flame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if True:
++    from typing import TYPE_CHECKING
++    if TYPE_CHECKING:
++        from dungeon.render.canvas import Canvas
++
++FIREBALL_PALETTE: dict[str, RGBA] = {
++    "o": (255, 140, 0, 255),
++    "y": (255, 210, 80, 255),
++    "r": (220, 60, 0, 255),
++}
++
++FIREBALL_GRID: Grid = (
++    "...o...",
++    "..oyo..",
++    ".oyoyo.",
++    ".ororo.",
++    ".oyoyo.",
++    "..oyo..",
++    "...o...",
++)
++
++
++class FireballView(ProjectileView):
++    SPRITES = {"fireball": SpriteSpec((FIREBALL_GRID,), FIREBALL_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 160, 60)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,9 +14,11 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.fireball import FireballView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.winged_snake import WingedSnakeView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "winged_snake": WingedSnakeView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "fireball": FireballView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/winged_snake.py b/src/dungeon/render/assets/winged_snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/winged_snake.py
+@@ -0,0 +1,94 @@
++"""Winged snake: red snake with white feathered wings, yellow eyes, forked tongue."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++WINGED_SNAKE_PALETTE: dict[str, RGBA] = {
++    "r": (200, 40, 40, 255),   # red body
++    "p": (230, 100, 100, 255), # pale belly
++    "w": (245, 245, 245, 255), # white feathers
++    "y": (250, 230, 80, 255),  # yellow eyes
++    "o": (255, 120, 20, 255),  # orange tongue
++}
++
++# A simple coiled snake with wings above it
++_WINGED_SNAKE_GRID: Grid = (
++    ".....................",
++    ".....................",
++    ".....................",
++    ".....................",
++    "...w.......w.....w...",
++    "....w.....w.....w....",
++    ".....w...w.....w.....",
++    "......w.w.....w......",
++    ".......w..r..w.......",
++    "......w.yrrry........",
++    "........rrrrr........",
++    ".......rrrrrrr.......",
++    "......rrrppprrr......",
++    ".......rrrrrrr.......",
++    "........rrrrr........",
++    ".........rrr.........",
++    "..........r..........",
++    "..........o..........",
++    "..........o..........",
++    ".....................",
++    ".....................",
++)
++
++# Two-frame idle/walk animation (subtle wing flap)
++_WINGED_SNAKE_GRID_FLAP: Grid = (
++    ".....................",
++    ".....................",
++    ".....................",
++    ".....................",
++    "...w.......w.....w...",
++    "....w.....w.....w....",
++    ".....w...w.....w.....",
++    "......w.w.....w......",
++    ".......w..r..w.......",
++    "......w.yrrry........",
++    "........rrrrr........",
++    ".......rrrrrrr.......",
++    "......rrrppprrr......",
++    ".......rrrrrrr.......",
++    "........rrrrr........",
++    ".........rrr.........",
++    "..........r..........",
++    "..........o..........",
++    "..........o..........",
++    ".....................",
++    ".....................",
++)
++
++class WingedSnakeView(MonsterView):
++    SPRITES = {
++        "winged_snake_move": SpriteSpec(
++            (_WINGED_SNAKE_GRID, _WINGED_SNAKE_GRID_FLAP),
++            WINGED_SNAKE_PALETTE,
++            outline=True,
++        ),
++        "winged_snake_breathe": SpriteSpec(
++            (_WINGED_SNAKE_GRID,),
++            WINGED_SNAKE_PALETTE,
++            outline=True,
++        ),
++    }
++    ANCHOR = (10, 18)
++    POOF_COLOR = (210, 90, 90)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "winged_snake_breathe", 0
++        # subtle animation while moving
++        if m.vel.length_sq() > 25.0:
++            return "winged_snake_move", int(ctx.anim_time * 8 + m.id) % 2
++        return "winged_snake_move", 0
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -8,11 +8,13 @@
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
++from dungeon.sim.ai.winged_snake import WingedSnakeBrain
+ 
+ BRAINS: Mapping[str, Brain] = MappingProxyType(
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "winged_snake": WingedSnakeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/winged_snake.py b/src/dungeon/sim/ai/winged_snake.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/winged_snake.py
+@@ -0,0 +1,138 @@
++"""Winged snake brain: wander aimlessly, then WINDUP -> fire 3 fireballs in a fan."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, WingedSnakeAttackConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team, RIGHT
++from dungeon.sim.timers import tick
++
++
++def winged_snake_attack_config(mcfg: MonsterConfig) -> WingedSnakeAttackConfig:
++    if not isinstance(mcfg.attack, WingedSnakeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a WingedSnakeAttackConfig")
++    return mcfg.attack
++
++
++def mouth_position(monster: Monster, attack: WingedSnakeAttackConfig) -> Vec2:
++    mx, my = attack.mouth_offset
++    return Vec2(monster.pos.x + mx, monster.pos.y + my)
++
++
++def _ensure_facing(monster: Monster) -> None:
++    if monster.facing.length_sq() < 1e-12:
++        monster.facing = RIGHT
++
++
++class WingedSnakeBrain:
++    """Stateless logic for the winged snake."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        a = winged_snake_attack_config(mcfg)
++        monster.attack_cooldown = rng.uniform(0.0, a.cooldown)
++        _ensure_facing(monster)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        _ensure_facing(monster)
++        a = winged_snake_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        mouth = mouth_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        to_target = target - mouth
++        aim = to_target.normalized() if to_target.length_sq() > 1e-12 else monster.facing
++        distance = mouth.distance_to(target)
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and distance <= a.max_range
++                and segment_clear(mouth, target, state.room.statics)
++            ):
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                _ensure_facing(monster)
++                return
++
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if monster.vel.length_sq() > 1e-12:
++                monster.facing = monster.vel.normalized()
++            _ensure_facing(monster)
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps:
++            if aim.length_sq() > 1e-12:
++                monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            self._breathe(state, monster, a, mouth, aim, events)
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_cooldown = a.cooldown
++        _ensure_facing(monster)
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """Winged snake has no melee hitbox."""
++
++    def _breathe(
++        self,
++        state: GameState,
++        monster: Monster,
++        a: WingedSnakeAttackConfig,
++        mouth: Vec2,
++        aim: Vec2,
++        events: list[Event],
++    ) -> None:
++        count = a.projectile_count
++        spread = math.radians(a.spread_deg)
++        base_angle = math.atan2(aim.y, aim.x) if aim.length_sq() > 1e-12 else 0.0
++        for i in range(count):
++            offset = (i - (count - 1) / 2) * spread
++            angle = base_angle + offset
++            direction = Vec2(math.cos(angle), math.sin(angle))
++            pid = state.new_id()
++            state.projectiles.append(
++                Projectile(
++                    id=pid,
++                    kind="fireball",
++                    team=Team.MONSTER,
++                    pos=mouth,
++                    vel=direction * a.fireball_speed,
++                    radius=a.fireball_radius,
++                    damage=int(a.fireball_damage),
++                    lifetime=a.fireball_lifetime,
++                    origin=mouth,
++                    source_id=monster.id,
++                    source_kind=monster.kind,
++                )
++            )
+diff --git a/winged_snake_move.png b/winged_snake_move.png
+new file mode 100644
+--- /dev/null
++++ b/winged_snake_move.png
+@@ -0,0 +1,58 @@
++�PNG
++
++   
++IHDR  X   �   ����  �IDATx��ݱm�@@Q`8r*�E��
+\ No newline at end of file
++�u�ĉlgv�H�wg��>�����f�������Y����q
+\ No newline at end of file
++?�/^����8�
+\ No newline at end of file
++,��8�X/�q<�
+\ No newline at end of file
++,����8�
+\ No newline at end of file
++,��8�
+\ No newline at end of file
++X/�q�����8����8n�q���8.�8����8n�q
+\ No newline at end of file
++�E��8.�8����8�ۃ�q
+\ No newline at end of file
++�E��8.�8����8��؃}~zi~�����w��߁�JP���난��9?������?E`��w��_rg?��s~��E@P��?�X������+������)�%�m�O�/�G?��s~��=����9?������_`	JP������=��f�}��?��o��
+\ No newline at end of file
++,Aݟ��W`	�������u���~֗����W}~�����=���`�X�/�.��
+\ No newline at end of file
++����#�
+\ No newline at end of file
++�/�=�!��������{~�u�+��_`]��X����cv�/�
++�
+\ No newline at end of file
++b񗿩�JP������_�
++,AV`��"��
+\ No newline at end of file
++�
+\ No newline at end of file
++b񗿩�JP������_�
++,AV`��"������/�
++�
+\ No newline at end of file
++����_�%�@�KP�X�
++,A	��#����<ZPC C0����T ��_�%��
++,������
+\ No newline at end of file
++{���D���_���ٿ����y�W`	��KP�X�
++,A	���`{��]PA�/m���_�%(Aq��W`	*���=؞C���k�'���޿o�e��_[%(�_�
++,Aq��W`	JP��=��C��
++�k���X�
++,A	��KP�X�ڃ�9D8�h��c�5����JP���X��������_{���
+\ No newline at end of file
++*X��-�����8�+�X��=؞C��4D0���U�����_�%���KP�
++,k���`vA����E@P�
++,�����_�%����`G
+\ No newline at end of file
++�o�Џ!�!��+�H��W`	*��_�%(Aq��7�
+\ No newline at end of file
++,A
++
+\ No newline at end of file
++����_�%�@�KP�X�
++,A	��~֏e���_�"��
++,�����_�%���~֏eb��ׯi��8�+�8��W`	*��_�k�`�󗿥�*P�����8�����_{�
+\ No newline at end of file
++
+\ No newline at end of file
++�
+\ No newline at end of file
++��k������_�%(�_�
++,A	*���k�`��n�/����+�%(�_�ڃM0D0���k������_�%(�_�
++,A	���
+\ No newline at end of file
++�!�q�
++p��"����KP
+\ No newline at end of file
++����8��z!qCC ���� �������+�%(�_{�^��!���1$��k��
+\ No newline at end of file
++"(�_�
++,Aq��KP�����
+\ No newline at end of file
++�����k������_�%(��W`	JP���`
++	
+\ No newline at end of file
++	p���Aq��KP���X��/���8m��8�
+\ No newline at end of file
++"(�_�
++,Aq���`�"x8mxA���_�%(��W`	JP���`���!������DP���X��8����k�
+\ No newline at end of file
++�q
+\ No newline at end of file
++�E��8.�8����8�ۃ�q
+\ No newline at end of file
++�E��8�
+\ No newline at end of file
++,����8�'�~⁼\�    IEND�B`�
+\ No newline at end of file

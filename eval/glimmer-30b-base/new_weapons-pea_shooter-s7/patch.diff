@@ -1,0 +1,121 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,21 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++
++
++PEA_SHOOTER = GunConfig(
++    kind="pea_shooter",
++    projectile="pea",
++    fire_cooldown=0.11666666666666667,
++    magazine=12,
++    reload_time=1.0,
++    bullet_speed=375.0,
++    bullet_damage=0.25,
++    bullet_lifetime=1.5,
++    bullet_radius=2.0,
++    spread_deg=0.0,
++    muzzle_offset=12.0,
++)
+ 
+ 
+ PISTOL = GunConfig(
+@@ -309,7 +324,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PEA_SHOOTER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pea.py b/src/dungeon/render/assets/pea.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pea.py
+@@ -0,0 +1,24 @@
++"""The hero's pea projectile: pixel art. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PEA_PALETTE: dict[str, RGBA] = {
++    "g": (100, 180, 100, 255),
++    "d": (60, 120, 60, 255),
++}
++
++PEA: Grid = (
++    ".ggg.",
++    "ggdgg",
++    "gdggg",
++    "ggdgg",
++    ".ggg.",
++)
++
++
++class PeaView(ProjectileView):
++    SPRITES = {"pea": SpriteSpec((PEA,), PEA_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 200, 120)
+diff --git a/src/dungeon/render/assets/pea_shooter.py b/src/dungeon/render/assets/pea_shooter.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pea_shooter.py
+@@ -0,0 +1,26 @@
++"""The pea shooter the hero holds: pixel art and grip. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PEA_SHOOTER_PALETTE: dict[str, RGBA] = {
++    "g": (90, 170, 90, 255),
++    "d": (60, 120, 60, 255),
++    "l": (140, 210, 140, 255),
++}
++
++PEA_SHOOTER_ART: Grid = (  # pointing right
++    "lllllllllllll.",
++    "ggggggggggggdd",
++    "gggggggggggg..",
++    "gggd.d........",
++    "ggd...........",
++    "gd............",
++)
++
++
++class PeaShooterView(WeaponView):
++    SPRITES = {"pea_shooter": SpriteSpec((PEA_SHOOTER_ART,), PEA_SHOOTER_PALETTE, outline=True)}
++    GRIP = (1, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.pea import PeaView
++from dungeon.render.assets.pea_shooter import PeaShooterView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "pea": PeaView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pea_shooter": PeaShooterView,
+     }
+ )
+ 

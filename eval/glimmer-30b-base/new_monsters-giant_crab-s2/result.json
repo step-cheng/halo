@@ -1,0 +1,168 @@
+{
+  "id": "new_monsters-giant_crab",
+  "sample_index": 2,
+  "base_commit": "b176c1920bcadc846762eb7a6b06d62ebbc0b720",
+  "reward": 2.3499999999999996,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_monsters-giant_crab",
+    "score": 0.8667,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'giant_crab' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "giant_crab",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "giant_crab"
+        ],
+        "got": "giant_crab"
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 2,
+        "got": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "large",
+        "got": 35.0
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 12
+      },
+      {
+        "name": "speed",
+        "ok": false,
+        "expected": "slow",
+        "got": 50.00000000000057
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 50.00000000000057,
+          "retreat_near": 0.05416822788484807,
+          "moving_fraction": 0.7378472222222222,
+          "directness": 0.10992846955680567,
+          "backoff_near": 0.19722222222222222
+        }
+      },
+      {
+        "name": "chases_hero",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "speed": 50.00000000000057,
+          "retreat_near": 0.05416822788484807,
+          "moving_fraction": 0.7378472222222222,
+          "directness": 0.10992846955680567,
+          "backoff_near": 0.19722222222222222
+        }
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "heavy",
+        "got": [
+          3
+        ]
+      },
+      {
+        "name": "windup",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "name": "cooldown",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          2.0833,
+          2.9333
+        ]
+      },
+      {
+        "name": "moves_while_winding_up",
+        "ok": true,
+        "expected": false,
+        "got": {
+          "MOVE": 49.99999999999961,
+          "WINDUP": 0.0,
+          "ACTIVE": 0.0
+        }
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": false,
+        "expected": "<= 1",
+        "got": 21.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 48,
+    "tool_calls": 47,
+    "completion_tokens": 14576,
+    "prompt_tokens": 1130276,
+    "cached_prompt_tokens": 0,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

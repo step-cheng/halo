@@ -1,0 +1,232 @@
+{
+  "id": "new_weapons-blender",
+  "sample_index": 0,
+  "base_commit": "22f177c1419fb948587eb223767d4406fcb634ae",
+  "reward": 4.799999999999995,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "task_id": "new_weapons-blender",
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'blender' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "blender"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "smoothie_splash"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "blender",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "blender",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "smoothie_splash",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "smoothie_splash"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "blender",
+          "brain",
+          "bullet",
+          "canvas",
+          "collision",
+          "combat",
+          "config",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "smoothie_splash",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "blender"
+        ],
+        "got": "blender"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "smoothie_splash"
+        ],
+        "got": [
+          "smoothie_splash"
+        ]
+      },
+      {
+        "name": "projectiles_per_shot",
+        "ok": true,
+        "expected": 10,
+        "got": 10
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "ring",
+        "got": {
+          "shape": "ring",
+          "gaps": [
+            36.0,
+            36.0,
+            36.0,
+            36.0,
+            36.0,
+            36.0,
+            36.0,
+            36.0,
+            36.0
+          ]
+        }
+      },
+      {
+        "name": "range",
+        "ok": true,
+        "expected": [
+          90,
+          165
+        ],
+        "got": 120.5
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 0.5,
+        "got": 0.5
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": "high",
+        "got": 20
+      },
+      {
+        "name": "knockback",
+        "ok": true,
+        "expected": "small",
+        "got": 5.167
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 120.5
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 42,
+    "tool_calls": 76,
+    "completion_tokens": 41809,
+    "prompt_tokens": 2698421,
+    "cached_prompt_tokens": 2608128,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

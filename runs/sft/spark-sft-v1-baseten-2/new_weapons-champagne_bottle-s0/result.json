@@ -1,0 +1,230 @@
+{
+  "id": "new_weapons-champagne_bottle",
+  "sample_index": 0,
+  "base_commit": "22f177c1419fb948587eb223767d4406fcb634ae",
+  "reward": 4.099999999999994,
+  "success": false,
+  "grade": {
+    "status": "failed",
+    "task_id": "new_weapons-champagne_bottle",
+    "score": 0.9412,
+    "solved": false,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new weapon 'champagne_bottle' has a view",
+        "ok": true,
+        "expected": true,
+        "got": "champagne_bottle"
+      },
+      {
+        "name": "its projectiles have views",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "cork"
+        ]
+      },
+      {
+        "name": "a source file is named after the weapon",
+        "ok": true,
+        "expected": "champagne_bottle",
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "champagne_bottle",
+          "collision",
+          "combat",
+          "config",
+          "cork",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "a source file is named after its projectile",
+        "ok": true,
+        "expected": [
+          "cork"
+        ],
+        "got": [
+          "__init__",
+          "__main__",
+          "app",
+          "arrow",
+          "base",
+          "basic_bot",
+          "behaviours",
+          "brain",
+          "bullet",
+          "canvas",
+          "champagne_bottle",
+          "collision",
+          "combat",
+          "config",
+          "cork",
+          "effects",
+          "env",
+          "evaluation",
+          "events",
+          "geometry",
+          "gun",
+          "hero",
+          "hud",
+          "input",
+          "pistol",
+          "pixels",
+          "props",
+          "random_bot",
+          "registry",
+          "renderer",
+          "room",
+          "skilled_bot",
+          "state",
+          "surfaces",
+          "timers",
+          "troll",
+          "wolf",
+          "world"
+        ]
+      },
+      {
+        "name": "weapon name",
+        "ok": true,
+        "expected": [
+          "champagne_bottle"
+        ],
+        "got": "champagne_bottle"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "cork"
+        ],
+        "got": [
+          "cork"
+        ]
+      },
+      {
+        "name": "size",
+        "ok": true,
+        "expected": "medium",
+        "got": 16.0
+      },
+      {
+        "name": "ammo",
+        "ok": true,
+        "expected": 1,
+        "got": 1
+      },
+      {
+        "name": "reload_time",
+        "ok": true,
+        "expected": "medium",
+        "got": 2.0
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "fast",
+        "got": [
+          650.0
+        ]
+      },
+      {
+        "name": "ricochet",
+        "ok": true,
+        "expected": 3,
+        "got": 3
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": 3,
+        "got": 3.0
+      },
+      {
+        "name": "knockback",
+        "ok": false,
+        "expected": "large",
+        "got": 8.333
+      },
+      {
+        "name": "projectiles have a limited range",
+        "ok": true,
+        "expected": "< inf",
+        "got": 899.1666666666679
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      },
+      {
+        "name": "never hurts the hero",
+        "ok": true,
+        "expected": 0,
+        "got": 0.0
+      },
+      {
+        "name": "shots are centred on the aim",
+        "ok": true,
+        "expected": 0.0,
+        "got": 0.0
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 48,
+    "tool_calls": 82,
+    "completion_tokens": 44197,
+    "prompt_tokens": 3816162,
+    "cached_prompt_tokens": 3724800,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

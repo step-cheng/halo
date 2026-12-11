@@ -1,0 +1,448 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class TaxCollectorAttackConfig:
++    trigger_range: float = 36.0  # centre-to-centre distance that starts the swing
++    windup: float = 0.9  # slow wind-up winding the briefcase
++    facing_lock: float = 0.15  # facing locks for the final part of wind-up
++    swing_time: float = 0.15  # briefcase is active and can hit
++    recover: float = 0.4  # short pause after the swing
++    cooldown: float = 5.0  # paperwork before next swing can start
++    damage: float = 2
++    swing: BoxDef = BoxDef(18, 10)  # size of the briefcase hitbox
++    swing_reach: float = 14.0  # swing centre distance in front of briefcase origin
++    briefcase_offset: tuple[float, float] = (0.0, -8.0)  # swing origin relative to position
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | TaxCollectorAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,27 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++TAX_COLLECTOR = MonsterConfig(
++    kind="tax_collector",
++    hp=6,
++    speed=135.0,
++    body=BoxDef(12, 10, 0, -5),
++    hurt=BoxDef(12, 23, 0, -11.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "follow",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 100),
++                ),
++            ),
++        )
++    ),
++    attack=TaxCollectorAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +348,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TAX_COLLECTOR)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("tax_collector", 1),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.tax_collector import TaxCollectorView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "tax_collector": TaxCollectorView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/tax_collector.py b/src/dungeon/render/assets/tax_collector.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tax_collector.py
+@@ -0,0 +1,224 @@
++"""The tax collector: pixel art, frames, briefcase swing and debug. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.tax_collector import swing_hitbox, tax_collector_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TAX_COLLECTOR_PALETTE: dict[str, RGBA] = {
++    "g": (118, 122, 136, 255),  # grey suit
++    "d": (78, 80, 92, 255),  # dark suit shadow
++    "l": (168, 174, 188, 255),  # light highlight
++    "s": (235, 222, 200, 255),  # skin
++    "k": (35, 35, 45, 255),  # glasses rim / eye
++    "w": (250, 250, 255, 255),  # lens highlight
++    "b": (124, 86, 44, 255),  # briefcase brown
++    "c": (185, 135, 65, 255),  # briefcase buckle / highlight
++    "t": (178, 42, 42, 255),  # tie red
++}
++
++_TAX_WALK_1: Grid = (
++    "..........................",
++    "..........................",
++    "..........gggggg..........",
++    ".........gggggggg.........",
++    ".........gssssssg.........",
++    ".........gskksksg.........",
++    ".........gssssssg.........",
++    ".........gggggggg.........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    ".......gggggggggggg.......",
++    ".......ggbbbbbbbbgg.......",
++    ".......gbbbbbbbbbbg.......",
++    ".......gbbbbcbbbbbg.......",
++    ".......ggbbbbbbbbgg.......",
++    "........gg....gg..........",
++    "........gg....gg..........",
++    ".......ggg....ggg.........",
++    ".......ggg....ggg.........",
++    "..........................",
++)
++
++_TAX_WALK_2: Grid = (
++    "..........................",
++    "..........................",
++    "..........gggggg..........",
++    ".........gggggggg.........",
++    ".........gssssssg.........",
++    ".........gskksksg.........",
++    ".........gssssssg.........",
++    ".........gggggggg.........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    ".......gggggggggggg.......",
++    ".......ggbbbbbbbbgg.......",
++    ".......gbbbbbbbbbbg.......",
++    ".......gbbbbcbbbbbg.......",
++    ".......ggbbbbbbbbgg.......",
++    "........gg..gg............",
++    "........gg..gg............",
++    ".......ggg..ggg...........",
++    ".......ggg..ggg...........",
++    "..........................",
++)
++
++TAX_WALK: tuple[Grid, ...] = (_TAX_WALK_1, _TAX_WALK_2)
++
++_TAX_WINDUP: Grid = (
++    "..........................",
++    "..........................",
++    "..........gggggg.....bbbbb",
++    ".........gggggggg....bbcbb",
++    ".........gssssssg....bbbbb",
++    ".........gskksksg....bbbbb",
++    ".........gssssssg....bbbbb",
++    ".........gggggggg.........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggtgggggg........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    "........gg....gg..........",
++    "........gg....gg..........",
++    ".......ggg....ggg.........",
++    ".......ggg....ggg.........",
++    "..........................",
++)
++
++_TAX_SWING: Grid = (
++    "..........................",
++    "..........................",
++    "..........gggggg..........",
++    ".........gggggggg.........",
++    ".........gssssssg.........",
++    ".........gskksksg.........",
++    ".........gssssssg.........",
++    ".........gggggggg.........",
++    "........gggggggggg........",
++    "........gggggggggg........",
++    "........gggggggggg...bbbbb",
++    "........gggtgggggg...bbcbb",
++    "........gggtgggggg...bbbbb",
++    "........gggtgggggg...bbbbb",
++    "........gggggggggg...bbbbb",
++    "........gggggggggg........",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    ".......gggggggggggg.......",
++    "........gg....gg..........",
++    "........gg....gg..........",
++    ".......ggg....ggg.........",
++    ".......ggg....ggg.........",
++    "..........................",
++)
++
++# Optional arc for debug visuals could be added, but keep simple
++_TAX_SWING_ARC_PALETTE: dict[str, RGBA] = {
++    "w": (255, 255, 255, 255),
++    "p": (200, 214, 230, 255),
++}
++
++_TAX_SWING_ARC: Grid = (  # pointing right, similar to wolf
++    "pp........",
++    "ppp.......",
++    ".ppp......",
++    "..ppp.....",
++    "..www.....",
++    "...www....",
++    "...www....",
++    "....www...",
++    "....www...",
++    "....www...",
++    ".....www..",
++    ".....www..",
++    ".....www..",
++    ".....www..",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    "......www.",
++    ".....www..",
++    ".....www..",
++    ".....www..",
++    ".....www..",
++    "....www...",
++    "....www...",
++    "....www...",
++    "...www....",
++    "...www....",
++    "..www.....",
++    "..ppp.....",
++    ".ppp......",
++    "ppp.......",
++    "pp........",
++)
++
++
++class TaxCollectorView(MonsterView):
++    SPRITES = {
++        "tax_collector_walk": SpriteSpec(TAX_WALK, TAX_COLLECTOR_PALETTE, outline=True),
++        "tax_collector_windup": SpriteSpec((_TAX_WINDUP,), TAX_COLLECTOR_PALETTE, outline=True),
++        "tax_collector_swing": SpriteSpec((_TAX_SWING,), TAX_COLLECTOR_PALETTE, outline=True),
++        "tax_collector_swing_arc": SpriteSpec((_TAX_SWING_ARC,), _TAX_SWING_ARC_PALETTE, outline=False),
++    }
++    ANCHOR = (13, 25)
++    POOF_COLOR = (150, 150, 160)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "tax_collector_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "tax_collector_swing", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 25.0:
++            return "tax_collector_walk", int(ctx.anim_time * 6 + m.id) % len(TAX_WALK)
++        return "tax_collector_walk", 0
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        a = tax_collector_attack_config(ctx.cfg.monster(m.kind))
++        bx, by = a.briefcase_offset
++        center = Vec2(m.pos.x + bx, m.pos.y + by) + m.facing * (a.swing_reach + 13.5)
++        arc = self.frames["tax_collector_swing_arc"][0].normal
++        canvas.blit_rotated(arc, center, math.atan2(m.facing.y, m.facing.x), buckets=32)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(swing_hitbox(m, tax_collector_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.tax_collector import TaxCollectorBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "tax_collector": TaxCollectorBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/tax_collector.py b/src/dungeon/sim/ai/tax_collector.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/tax_collector.py
+@@ -0,0 +1,107 @@
++"""Tax collector brain: follows hero at medium speed, slow wind-up briefcase swing."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TaxCollectorAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++SWING = AttackPhase.ACTIVE  # tax collector's name for active phase
++
++
++def tax_collector_attack_config(mcfg: MonsterConfig) -> TaxCollectorAttackConfig:
++    if not isinstance(mcfg.attack, TaxCollectorAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TaxCollectorAttackConfig")
++    return mcfg.attack
++
++
++def swing_hitbox(monster: Monster, attack: TaxCollectorAttackConfig) -> AABB:
++    """The briefcase swing AABB in front of the briefcase origin along locked facing."""
++    bx, by = attack.briefcase_offset
++    c = Vec2(monster.pos.x + bx, monster.pos.y + by) + monster.facing * attack.swing_reach
++    return AABB.from_center(c.x, c.y, attack.swing.w, attack.swing.h)
++
++
++class TaxCollectorBrain:
++    """Stateless tax collector logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = tax_collector_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = SWING
++                monster.attack_timer = a.swing_time
++                monster.attack = AttackInstance(state.new_id())
++        elif phase is SWING:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++                monster.vel = ZERO
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not SWING or monster.attack is None:
++            return
++        a = tax_collector_attack_config(mcfg)
++        hitbox = swing_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))

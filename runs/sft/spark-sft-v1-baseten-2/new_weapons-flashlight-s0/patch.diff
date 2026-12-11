@@ -1,0 +1,259 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,7 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    pierce: int = 1  # how many monsters one projectile can hit
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +133,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++    pierce=1,
++)
++
++FLASHLIGHT = GunConfig(
++    kind="flashlight",
++    projectile="light_beam",
++    fire_cooldown=0.10,
++    magazine=25,
++    reload_time=3.0,
++    bullet_speed=950.0,
++    bullet_damage=0.5,
++    bullet_lifetime=0.35,
++    bullet_radius=2.5,
++    spread_deg=0.0,
++    muzzle_offset=10.0,
++    pierce=10,
+ )
+ 
+ 
+diff --git a/src/dungeon/render/assets/flashlight.py b/src/dungeon/render/assets/flashlight.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/flashlight.py
+@@ -0,0 +1,25 @@
++"""The flashlight the hero holds: small, black. No pygame. Its numbers are FLASHLIGHT in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++FLASHLIGHT_PALETTE: dict[str, RGBA] = {
++    "k": (0, 0, 0, 255),
++    "d": (30, 30, 35, 255),
++    "g": (70, 70, 78, 255),
++    "w": (230, 230, 210, 255),
++}
++
++FLASHLIGHT_ART: Grid = (  # pointing right, small black body with lens
++    "kkkkkkkkkk..",
++    "kkkkkkkkkkww",
++    "kkkkkkkkkkww",
++    "kkkkkkkkkk..",
++)
++
++
++class FlashlightView(WeaponView):
++    SPRITES = {"flashlight": SpriteSpec((FLASHLIGHT_ART,), FLASHLIGHT_PALETTE, outline=True)}
++    GRIP = (3, 2)
+diff --git a/src/dungeon/render/assets/light_beam.py b/src/dungeon/render/assets/light_beam.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/light_beam.py
+@@ -0,0 +1,41 @@
++"""The flashlight's light beam: a short bright beam. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LIGHT_BEAM_PALETTE: dict[str, RGBA] = {
++    "y": (255, 255, 160, 255),
++    "w": (255, 255, 255, 255),
++    "o": (255, 240, 100, 255),
++}
++
++# Short beam, 7x3, pointing right. Outer yellow, inner white core.
++LIGHT_BEAM: Grid = (
++    "yyyyyyy",
++    "ywwwwwy",
++    "yyyyyyy",
++)
++
++
++class LightBeamView(ProjectileView):
++    SPRITES = {"light_beam": SpriteSpec((LIGHT_BEAM,), LIGHT_BEAM_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 255, 180)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Rotated to flight direction; centre on p.pos with slight glow."""
++        d = p.vel.normalized()
++        # subtle glow behind beam
++        for k in range(1, 3):
++            shade = 220 - k * 30
++            canvas.set_at(p.pos - d * k, (shade, shade, 100))
++        sprite = self.frames["light_beam"][0].normal
++        canvas.blit_rotated(sprite, p.pos, math.atan2(d.y, d.x), buckets=64)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,7 +14,9 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.flashlight import FlashlightView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.light_beam import LightBeamView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "light_beam": LightBeamView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "flashlight": FlashlightView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -42,7 +42,7 @@
+ 
+ 
+ def damage_hero(
+-    state: GameState, amount: int, source: Monster, cfg: GameConfig, events: list[Event]
++    state: GameState, amount: float, source: Monster, cfg: GameConfig, events: list[Event]
+ ) -> bool:
+     """Apply damage to the hero unless invincible. Returns True if damage was dealt."""
+     hero = state.hero
+@@ -55,7 +55,7 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event]
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+@@ -81,7 +81,7 @@
+     attacker: Monster,
+     attack: AttackInstance,
+     hitbox: AABB,
+-    damage: int,
++    damage: float,
+     cfg: GameConfig,
+     events: list[Event],
+ ) -> bool:
+@@ -122,6 +122,17 @@
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
++            # Pierce: keep projectile if it can still hit more targets
++            if len(p.hit_ids) >= p.pierce:
++                continue
++            # Move to contact point and keep flying; advance slightly beyond hit
++            # so next sweep starts beyond the current hitbox (hit_ids already filters)
++            contact = start + (end - start) * hit.t
++            p.pos = contact
++            p.age += dt
++            p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
++            if p.lifetime > 0.0:
++                survivors.append(p)
+             continue
+         p.pos = end
+         p.age += dt
+diff --git a/src/dungeon/sim/events.py b/src/dungeon/sim/events.py
+--- a/src/dungeon/sim/events.py
++++ b/src/dungeon/sim/events.py
+@@ -36,8 +36,8 @@
+ 
+ @dataclass(frozen=True, slots=True)
+ class HeroHurt(Event):
+-    damage: int
+-    hp: int  # hp after the hit
++    damage: float
++    hp: float  # hp after the hit
+     source_id: int
+     source_kind: str  # monster kind that dealt the damage
+     pos: Vec2
+@@ -47,8 +47,8 @@
+ class MonsterHurt(Event):
+     monster_id: int
+     kind: str
+-    damage: int
+-    hp: int  # hp after the hit
++    damage: float
++    hp: float  # hp after the hit
+     pos: Vec2
+     direction: Vec2  # direction of the hit (knockback direction)
+ 
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,7 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            pierce=g.pierce,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -76,7 +76,7 @@
+ class Hero:
+     id: int
+     pos: Vec2
+-    hp: int
++    hp: float
+     gun: GunState
+     vel: Vec2 = ZERO
+     aim: Vec2 = ZERO  # world-space aim point
+@@ -109,7 +109,7 @@
+     id: int
+     kind: str
+     pos: Vec2
+-    hp: int
++    hp: float
+     vel: Vec2 = ZERO
+     facing: Vec2 = RIGHT  # unit vector; wolf bite direction / troll aim
+     intent: Intent = field(default_factory=Intent)
+@@ -129,13 +129,14 @@
+     pos: Vec2  # hitbox centre (an arrow's head)
+     vel: Vec2
+     radius: float
+-    damage: int
++    damage: float
+     lifetime: float  # time left
+     origin: Vec2  # where the first sweep starts (gun pivot / bow)
+     source_id: int
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    pierce: int = 1  # how many distinct monsters it can hit before expiring
+ 
+ 
+ @dataclass(frozen=True, slots=True)

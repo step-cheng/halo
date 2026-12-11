@@ -1,0 +1,139 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -132,6 +132,20 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++TV_REMOTE = GunConfig(
++    kind="tv_remote",
++    projectile="static_zap",
++    fire_cooldown=0.25,
++    magazine=5,
++    reload_time=1.0,
++    bullet_speed=750.0,
++    bullet_damage=1,
++    bullet_lifetime=1.0,
++    bullet_radius=3.0,
++    spread_deg=3.0,
++    muzzle_offset=11.0,
+ )
+ 
+ 
+@@ -309,7 +323,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = TV_REMOTE
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,7 +16,9 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.static_zap import StaticZapView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.tv_remote import TvRemoteView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "static_zap": StaticZapView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "tv_remote": TvRemoteView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/static_zap.py b/src/dungeon/render/assets/static_zap.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/static_zap.py
+@@ -0,0 +1,41 @@
++"""The tv remote's static zap: pixel art and its short trail. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++STATIC_ZAP_PALETTE: dict[str, RGBA] = {
++    "c": (180, 210, 255, 255),
++    "w": (255, 255, 255, 255),
++    "b": (90, 110, 200, 255),
++}
++
++STATIC_ZAP: Grid = (
++    "..c..",
++    ".cwc.",
++    "cwwwc",
++    ".cwc.",
++    "..c..",
++)
++
++
++class StaticZapView(ProjectileView):
++    SPRITES = {"static_zap": SpriteSpec((STATIC_ZAP,), STATIC_ZAP_PALETTE, outline=False)}
++    PUFF_COLOR = (160, 190, 255)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 4 fading trail pixels behind the zap, then the zap."""
++        d = p.vel.normalized()
++        trail_len = min(4.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 180 - k * 30
++            # bluish fading trail
++            canvas.set_at(p.pos - d * (k + 2), (shade // 2, shade // 2, shade))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/tv_remote.py b/src/dungeon/render/assets/tv_remote.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/tv_remote.py
+@@ -0,0 +1,27 @@
++"""The tv remote the hero holds: pixel art and grip. No pygame. Its numbers are TV_REMOTE in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++TV_REMOTE_PALETTE: dict[str, RGBA] = {
++    "k": (32, 32, 38, 255),
++    "g": (120, 128, 146, 255),
++    "d": (70, 74, 88, 255),
++    "r": (210, 50, 50, 255),
++    "b": (50, 120, 210, 255),
++}
++
++TV_REMOTE_ART: Grid = (  # pointing right, 12x5 small
++    "kkkkkkkkkkkk",
++    "krrrkkbbbrrk",
++    "kggggggggggk",
++    "kggggggggggk",
++    "kkkkkkkkkkkk",
++)
++
++
++class TvRemoteView(WeaponView):
++    SPRITES = {"tv_remote": SpriteSpec((TV_REMOTE_ART,), TV_REMOTE_PALETTE, outline=True)}
++    GRIP = (2, 3)

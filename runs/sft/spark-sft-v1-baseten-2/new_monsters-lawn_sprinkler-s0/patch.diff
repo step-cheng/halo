@@ -1,0 +1,324 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,19 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class LawnSprinklerAttackConfig:
++    cooldown: float = 0.8  # time between ring sprays
++    initial_cooldown: tuple[float, float] = (0.3, 0.8)  # random at spawn to desync
++    projectile_speed: float = 180.0  # slow: 150-300 band
++    projectile_damage: float = 1
++    projectile_radius: float = 3.0
++    projectile_lifetime: float = 2.0  # range 360 px
++    projectile_count: int = 4  # jets in a ring
++    origin_offset: tuple[float, float] = (0.0, -11.0)  # head height above feet
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | LawnSprinklerAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +282,25 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++LAWN_SPRINKLER = MonsterConfig(
++    kind="lawn_sprinkler",
++    hp=4,
++    speed=0.0,
++    body=BoxDef(7, 15, 0, -7.5),
++    hurt=BoxDef(7, 15, 0, -7.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (IntentOption(IntentKind.STOP, 100),),
++            ),
++        )
++    ),
++    attack=LawnSprinklerAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +344,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, LAWN_SPRINKLER)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("lawn_sprinkler", 2),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/lawn_sprinkler.py b/src/dungeon/render/assets/lawn_sprinkler.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/lawn_sprinkler.py
+@@ -0,0 +1,51 @@
++"""The lawn sprinkler: a small metal sprinkler on a spike. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++LAWN_SPRINKLER_PALETTE: dict[str, RGBA] = {
++    "s": (118, 112, 108, 255),  # spike dark metal
++    "m": (176, 180, 186, 255),  # sprinkler metal light
++    "d": (122, 124, 132, 255),  # metal dark/shadow
++    "c": (90, 94, 100, 255),  # centre screw (unused spare)
++}
++
++# 15x18 sprite: small sprinkler head on a spike
++LAWN_SPRINKLER: Grid = (
++    "...............",
++    "...............",
++    ".....mmmmm.....",
++    "....mmmmmmm....",
++    "....mddmddm....",
++    "....mmmmmmm....",
++    ".....mmsmm.....",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    "......sss......",
++    ".....sssss.....",
++    "......sss......",
++    "...............",
++)
++
++
++class LawnSprinklerView(MonsterView):
++    SPRITES = {
++        "lawn_sprinkler": SpriteSpec((LAWN_SPRINKLER,), LAWN_SPRINKLER_PALETTE, outline=True),
++    }
++    ANCHOR = (7, 17)
++    POOF_COLOR = (160, 170, 180)
++
++    def frame(self, m, ctx: DrawContext) -> tuple[str, int]:
++        return "lawn_sprinkler", 0
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,8 +15,10 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.lawn_sprinkler import LawnSprinklerView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
++from dungeon.render.assets.water_jet import WaterJetView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+ 
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "lawn_sprinkler": LawnSprinklerView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "water_jet": WaterJetView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/water_jet.py b/src/dungeon/render/assets/water_jet.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/water_jet.py
+@@ -0,0 +1,43 @@
++"""The lawn sprinkler's water jet projectile. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++WATER_JET_PALETTE: dict[str, RGBA] = {
++    "b": (90, 180, 255, 255),  # water blue
++    "l": (150, 220, 255, 255),  # light highlight
++    "w": (255, 255, 255, 255),  # centre white
++}
++
++WATER_JET: Grid = (
++    "..b..",
++    ".bwb.",
++    "bwwwb",
++    ".bwb.",
++    "..b..",
++)
++
++
++class WaterJetView(ProjectileView):
++    SPRITES = {"water_jet": SpriteSpec((WATER_JET,), WATER_JET_PALETTE, outline=False)}
++    PUFF_COLOR = (120, 180, 230)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        # Simple: centred on p.pos, with optional trail
++        d = p.vel.normalized()
++        # trail of fading dots behind
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 90 + k * 20
++            # lighter blue trail
++            canvas.set_at(p.pos - d * (k + 2), (shade, 180, 255))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/sim/ai/lawn_sprinkler.py b/src/dungeon/sim/ai/lawn_sprinkler.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/lawn_sprinkler.py
+@@ -0,0 +1,101 @@
++"""Lawn sprinkler brain: stationary, fires 4 water jets in a ring every 0.8 s."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, LawnSprinklerAttackConfig, MonsterConfig
++from dungeon.geometry import Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.events import Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++
++def lawn_sprinkler_attack_config(mcfg: MonsterConfig) -> LawnSprinklerAttackConfig:
++    """The lawn sprinkler attack config, checked."""
++    if not isinstance(mcfg.attack, LawnSprinklerAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a LawnSprinklerAttackConfig")
++    return mcfg.attack
++
++
++def sprinkler_origin(monster: Monster, attack: LawnSprinklerAttackConfig) -> Vec2:
++    ox, oy = attack.origin_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++class LawnSprinklerBrain:
++    """Stateless sprinkler logic: never moves, ring shots on cooldown."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        attack = lawn_sprinkler_attack_config(mcfg)
++        lo, hi = attack.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        attack = lawn_sprinkler_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++
++        # Update intent (only STOP) and keep velocity zero
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        update_intent(monster, mcfg, distance, state.rng, dt, eps)
++        direction, factor = intent_velocity_dir(
++            monster, offset.normalized() if distance > 0 else Vec2(1, 0), cfg
++        )
++        steer(state, monster, mcfg, cfg, direction, factor, dt)
++        monster.vel = Vec2(0.0, 0.0)
++        # Suppress knockback: truly immobile
++        monster.knockback = Vec2(0.0, 0.0)
++        monster.knockback_timer = 0.0
++
++        monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++        if monster.attack_cooldown <= 0.0:
++            _fire_ring(state, monster, attack)
++            monster.attack_cooldown = attack.cooldown
++            monster.attack_phase = AttackPhase.MOVE
++            monster.attack_timer = 0.0
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        return
++
++
++def _fire_ring(state: GameState, monster: Monster, attack: LawnSprinklerAttackConfig) -> None:
++    origin = sprinkler_origin(monster, attack)
++    base = state.rng.uniform(0.0, 2.0 * math.pi)
++    count = attack.projectile_count
++    for i in range(count):
++        angle = base + (2.0 * math.pi * i / count)
++        direction = Vec2.from_angle(angle)
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="water_jet",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=direction * attack.projectile_speed,
++                radius=attack.projectile_radius,
++                damage=int(attack.projectile_damage),
++                lifetime=attack.projectile_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.lawn_sprinkler import LawnSprinklerBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "lawn_sprinkler": LawnSprinklerBrain(),
+     }
+ )
+ 

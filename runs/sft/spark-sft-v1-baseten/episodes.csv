@@ -1,0 +1,5 @@
+id,sample,area,success,score,status,generation_error,turns,tool_calls,completion_tokens,prompt_tokens,prompt_tokens_estimated,cached_prompt_tokens,reasoning_chars,reasoning_turns,length_capped,empty_turns,cost_usd
+new_monsters-mallet_clown,0,new_monsters,False,0.9286,failed,False,37,74,40014,2325304,False,2251776,52042,25,False,0,3.0766895
+new_weapons-pizza_flinger,0,new_weapons,False,0.0,failed,False,41,69,29788,2212947,False,2149120,67120,24,False,0,2.89278275
+new_weapons-paparazzi_camera,0,new_weapons,True,1.0,passed,False,42,83,36722,2852910,False,2763264,72536,22,False,0,3.722206
+new_monsters-ninja,0,new_monsters,False,0.9333,failed,True,36,72,41758,2263561,False,2184064,80731,25,False,0,3.00692275

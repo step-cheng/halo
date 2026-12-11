@@ -1,0 +1,121 @@
+{
+ "model": "meta-models/muse-spark-open",
+ "episodes": 4,
+ "by_area": {
+  "overall": {
+   "n": 4,
+   "generation_errors": 1,
+   "success": 0.3333,
+   "mean_score": 0.6429,
+   "score_ge_0.9": 2
+  },
+  "new_monsters": {
+   "n": 2,
+   "generation_errors": 1,
+   "success": 0.0,
+   "mean_score": 0.9286,
+   "score_ge_0.9": 1
+  },
+  "new_weapons": {
+   "n": 2,
+   "generation_errors": 0,
+   "success": 0.5,
+   "mean_score": 0.5,
+   "score_ge_0.9": 1
+  }
+ },
+ "success_at_k": {
+  "k": 1,
+  "solved_tasks": 1,
+  "tasks": 4,
+  "ids": [
+   "new_weapons-paparazzi_camera"
+  ]
+ },
+ "grade_status": {
+  "failed": 3,
+  "passed": 1
+ },
+ "score_histogram": {
+  "0.0": 1,
+  "0.9": 2,
+  "1.0": 1
+ },
+ "turns": {
+  "median": 41,
+  "mean": 39.0,
+  "p10": 36,
+  "p90": 42,
+  "max": 42
+ },
+ "tool_calls": {
+  "median": 74,
+  "mean": 74.5,
+  "p10": 69,
+  "p90": 83,
+  "max": 83
+ },
+ "completion_tokens": {
+  "median": 40014,
+  "mean": 37070.5,
+  "p10": 29788,
+  "p90": 41758,
+  "max": 41758
+ },
+ "prompt_tokens": {
+  "median": 2325304,
+  "mean": 2413680.5,
+  "p10": 2212947,
+  "p90": 2852910,
+  "max": 2852910
+ },
+ "reasoning_chars": {
+  "median": 72536,
+  "mean": 68107.2,
+  "p10": 52042,
+  "p90": 80731,
+  "max": 80731
+ },
+ "reasoning_turns": {
+  "median": 25,
+  "mean": 24.0,
+  "p10": 22,
+  "p90": 25,
+  "max": 25
+ },
+ "reasoning_chars_per_turn": {
+  "median": 80,
+  "mean": 1746.3,
+  "p10": 0,
+  "p90": 5231,
+  "max": 15703
+ },
+ "tool_mix": {
+  "read_file": 198,
+  "write_file": 34,
+  "run_code": 31,
+  "run_bash_command": 25,
+  "list_files": 10
+ },
+ "solved": {
+  "turns": 42,
+  "tool_calls": 83,
+  "completion_tokens": 36722
+ },
+ "unsolved": {
+  "turns": 37,
+  "tool_calls": 72,
+  "completion_tokens": 40014
+ },
+ "length_capped": 0,
+ "empty_turns": 0,
+ "tokens": {
+  "prompt": 9654722,
+  "completion": 148282,
+  "cached": 9348224
+ },
+ "cost_usd": {
+  "total": 12.7,
+  "per_episode": 3.175
+ }
+}

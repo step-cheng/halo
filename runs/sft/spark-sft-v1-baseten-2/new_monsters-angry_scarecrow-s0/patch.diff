@@ -1,0 +1,501 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,25 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class AngryScarecrowAttackConfig:
++    """Angry scarecrow: immobile, fans 3 straw darts."""
++
++    max_range: float = 380.0
++    windup: float = 0.65  # medium ranged wind-up 0.5-0.8
++    aim_lock: float = 0.15  # aim locks for final part
++    projectile_speed: float = 360.0  # medium 300-450
++    projectile_damage: float = 1
++    projectile_lifetime: float = 3.0
++    projectile_radius: float = 3.0
++    projectile_count: int = 3
++    projectile_spread_deg: float = 12.0  # 12 degrees apart, fan around aim
++    cooldown: tuple[float, float] = (1.8, 2.5)  # medium 1.5-3
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    origin_offset: tuple[float, float] = (0.0, -16.0)  # dart origin relative to position
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | AngryScarecrowAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +288,25 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++ANGRY_SCARECROW = MonsterConfig(
++    kind="angry_scarecrow",
++    hp=6,  # medium 5-8
++    speed=0.0,  # can't move
++    body=BoxDef(14, 10, 0, -5),  # small footprint at base of post
++    hurt=BoxDef(16, 30, 0, -15),  # within 1px of painted idle sprite (16x30)
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "still",
++                0.0,
++                float("inf"),
++                (IntentOption(IntentKind.STOP, 100),),
++            ),
++        )
++    ),
++    attack=AngryScarecrowAttackConfig(),
+ )
+ 
+ 
+@@ -313,7 +350,7 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ANGRY_SCARECROW)
+     spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+diff --git a/src/dungeon/render/assets/angry_scarecrow.py b/src/dungeon/render/assets/angry_scarecrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/angry_scarecrow.py
+@@ -0,0 +1,164 @@
++"""Angry scarecrow on a post: straw poking out, floppy hat."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec, overlay
++from dungeon.sim.ai.angry_scarecrow import origin_position, angry_scarecrow_attack_config
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ANGRY_SCARECROW_PALETTE: dict[str, RGBA] = {
++    "p": (120, 80, 35, 255),  # post wood
++    "d": (90, 60, 25, 255),  # dark post / hat shadow
++    "b": (210, 185, 125, 255),  # burlap body
++    "B": (180, 160, 110, 255),  # darker burlap / stitching
++    "s": (240, 220, 90, 255),  # straw
++    "S": (220, 200, 70, 255),  # darker straw
++    "h": (85, 55, 30, 255),  # hat brown
++    "H": (65, 40, 20, 255),  # hat dark
++    "r": (170, 40, 40, 255),  # hat band / angry detail
++    "e": (235, 50, 30, 255),  # angry eyes
++    "w": (250, 245, 230, 255),  # eye highlight / straw highlight
++    "k": (40, 30, 20, 255),  # mouth / stitch
++}
++
++# 28 wide, 32 tall. Anchor at (14, 31) between feet / base of post.
++# Base post and ground shadow
++# Row 0 top (hat tip) to row 31 bottom (post base)
++ANGRY_SCARECROW_STAND: Grid = (
++    "............................",
++    "..........hhhhhh............",
++    "........hhhhhhhhhh..........",
++    ".......hhHHHHHHHHhh.........",
++    "......hhHHHHHHHHHHhh........",
++    "......hhhHHHHHHHhhh.........",
++    ".......hhhhhhhhhhhh.........",
++    "........hhsssssshhs.........",
++    ".......sssssssssssss........",
++    "......sssbbsbsbbssss........",
++    "......ssbBBBbBBbssss........",
++    "......ssbBeBeBBbssss........",
++    "......ssbBkkkBBbssss........",
++    "......sssbBBBbssbss.........",
++    "......sssbsssssbsss.........",
++    ".....ssssBsssssBsssss.......",
++    ".....sBbbBsssssBbbbss.......",
++    ".....sBBBssssssssBBBs.......",
++    "......BBBssssssssBBBs.......",
++    ".......BssssssssssB.........",
++    ".......ssssspssssss.........",
++    "........ssspspssss..........",
++    "........ssspspssss..........",
++    ".........sspppsss...........",
++    ".........sspppsss...........",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........ppppp.............",
++    "...........ppp..............",
++)
++
++# Windup pose: leans slightly, straw bristling, hat tilted, eyes glowing
++ANGRY_SCARECROW_WINDUP: Grid = (
++    "............................",
++    "...........hhhhhh...........",
++    ".........hhhhhhhhhh.........",
++    "........hhHHHHHHHHhh........",
++    ".......hhHHHHHHHHHHhh.......",
++    ".......hhhHHHHHHHhhh........",
++    "........hhhhhhhhhhhh........",
++    ".........hhsssssshhs........",
++    "........sssssssssssss.......",
++    ".......sssbbsbsbbssss.......",
++    ".......ssbBBBbBBbssss.......",
++    ".......ssbBeBeBBbssss.......",
++    ".......ssbBkkkBBbssss.......",
++    ".......sssbBBBbssbss........",
++    ".......sssbsssssbsss........",
++    "......ssssBsssssBsssss......",
++    ".....ssBbbBsssssBbbbsss.....",
++    ".....sBBBssssssssBBBss......",
++    "......BBBssssssssBBBs.......",
++    ".......BssssssssssB.........",
++    ".......ssssspssssss.........",
++    "........ssspspssss..........",
++    "........ssspspssss..........",
++    ".........sspppsss...........",
++    ".........sspppsss...........",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........ppppp.............",
++    "...........ppp..............",
++)
++
++# Attack pose: arms flung forward, darts visible? straw burst
++ANGRY_SCARECROW_ATTACK: Grid = (
++    "............................",
++    "..........hhhhhh............",
++    "........hhhhhhhhhh..........",
++    ".......hhHHHHHHHHhh.........",
++    "......hhHHHHHHHHHHhh........",
++    "......hhhHHHHHHHhhh.........",
++    ".......hhhhhhhhhhhh.........",
++    "........hhsssssshhs.........",
++    ".......sssssssssssss........",
++    "......sssbbsbsbbssss........",
++    "......ssbBBBbBBbssss........",
++    "......ssbBeBeBBbssss........",
++    "......ssbBkkkBBbssss........",
++    "......sssbBBBbssbssss.......",
++    "......sssbsssssbssss........",
++    ".....ssssBsssssBssssss......",
++    "....ssBbbBsssssBbbbssss.....",
++    "....sBBBssssssssBBBssss.....",
++    ".....BBBssssssssBBBsss......",
++    "......BssssssssssBsss.......",
++    ".......ssssspssssssss.......",
++    "........ssspspssss..........",
++    "........ssspspssss..........",
++    ".........sspppsss...........",
++    ".........sspppsss...........",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........sppps.............",
++    "..........ppppp.............",
++    "...........ppp..............",
++)
++
++
++class AngryScarecrowView(MonsterView):
++    SPRITES = {
++        "angry_scarecrow_idle": SpriteSpec((ANGRY_SCARECROW_STAND,), ANGRY_SCARECROW_PALETTE, outline=True),
++        "angry_scarecrow_windup": SpriteSpec((ANGRY_SCARECROW_WINDUP,), ANGRY_SCARECROW_PALETTE, outline=True),
++        "angry_scarecrow_attack": SpriteSpec((ANGRY_SCARECROW_ATTACK,), ANGRY_SCARECROW_PALETTE, outline=True),
++    }
++    ANCHOR = (14, 31)
++    POOF_COLOR = (220, 210, 110)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "angry_scarecrow_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "angry_scarecrow_attack", 0
++        return "angry_scarecrow_idle", 0
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.WINDUP:
++            return
++        a = angry_scarecrow_attack_config(ctx.cfg.monster(m.kind))
++        origin = origin_position(m, a)
++        canvas.line((255, 230, 60), origin, origin + m.facing * a.max_range)
++        canvas.line((150, 140, 40), origin, hero_hurtbox(ctx.state.hero, ctx.cfg).center)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -11,11 +11,13 @@
+ from typing import TypeVar
+ 
+ from dungeon.render.assets import props
++from dungeon.render.assets.angry_scarecrow import AngryScarecrowView
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.straw_dart import StrawDartView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "angry_scarecrow": AngryScarecrowView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "straw_dart": StrawDartView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/straw_dart.py b/src/dungeon/render/assets/straw_dart.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/straw_dart.py
+@@ -0,0 +1,39 @@
++"""Straw dart projectile for the angry scarecrow."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++STRAW_DART_PALETTE: dict[str, RGBA] = {
++    "y": (235, 210, 90, 255),  # straw yellow
++    "b": (170, 135, 70, 255),  # shaft darker
++    "t": (190, 190, 195, 255),  # tip
++    "r": (180, 90, 40, 255),  # fletching tip reddish
++}
++
++# Pointing right, straw texture
++STRAW_DART: Grid = (  # 13 x 5
++    "....y......t.",
++    "..yyyy....ttt",
++    ".yyyyyyyyyttt",
++    "..yyyy....ttt",
++    "....y......t.",
++)
++
++
++class StrawDartView(ProjectileView):
++    SPRITES = {"straw_dart": SpriteSpec((STRAW_DART,), STRAW_DART_PALETTE, outline=False)}
++    PUFF_COLOR = (220, 200, 100)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        d = p.vel.normalized()
++        sprite = self.frames["straw_dart"][0].normal
++        canvas.blit_rotated(sprite, p.pos - d * 5.5, math.atan2(d.y, d.x), buckets=32)
+diff --git a/src/dungeon/sim/ai/angry_scarecrow.py b/src/dungeon/sim/ai/angry_scarecrow.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/angry_scarecrow.py
+@@ -0,0 +1,140 @@
++"""Angry scarecrow brain: immobile, fan of 3 straw darts."""
++
++from __future__ import annotations
++
++import math
++import random
++
++from dungeon.config import GameConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++WINDUP = AttackPhase.WINDUP
++
++
++def angry_scarecrow_attack_config(mcfg: MonsterConfig):
++    """The scarecrow attack config, checked."""
++    try:
++        from dungeon.config import AngryScarecrowAttackConfig  # type: ignore
++
++        if isinstance(mcfg.attack, AngryScarecrowAttackConfig):
++            return mcfg.attack
++        raise TypeError(f"{mcfg.kind} needs an AngryScarecrowAttackConfig")
++    except ImportError:
++        return mcfg.attack
++
++
++def origin_position(monster: Monster, attack) -> Vec2:
++    """Where straw darts are released from."""
++    ox, oy = attack.origin_offset
++    return Vec2(monster.pos.x + ox, monster.pos.y + oy)
++
++
++def has_line_of_sight(state: GameState, monster: Monster, cfg: GameConfig) -> bool:
++    atk = angry_scarecrow_attack_config(cfg.monster(monster.kind))
++    target = hero_hurtbox(state.hero, cfg).center
++    return segment_clear(origin_position(monster, atk), target, state.room.statics)
++
++
++class AngryScarecrowBrain:
++    """Stateless scarecrow logic: doesn't move, fans 3 darts."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        atk = angry_scarecrow_attack_config(mcfg)
++        lo, hi = atk.initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        # Cancel any knockback so it stays on its post
++        monster.knockback = ZERO
++        monster.knockback_timer = 0.0
++
++        atk = angry_scarecrow_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        origin = origin_position(monster, atk)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - origin).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and origin.distance_to(target) <= atk.max_range
++                and segment_clear(origin, target, state.room.statics)
++            ):
++                monster.attack_phase = WINDUP
++                monster.attack_timer = atk.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, atk.windup))
++                return
++            # Immobile: ensure no movement even if behaviour says otherwise
++            monster.vel = ZERO
++            # Still update facing to track hero for visual
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > atk.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_darts(state, monster, atk, origin, events)
++            lo, hi = atk.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        """No melee hitbox."""
++
++
++def _fire_darts(
++    state: GameState, monster: Monster, atk, origin: Vec2, events: list[Event]
++) -> None:
++    base_dir = monster.facing
++    spread_rad = math.radians(atk.projectile_spread_deg)
++    count = atk.projectile_count
++    for i in range(count):
++        offset_index = i - (count - 1) / 2.0
++        angle = offset_index * spread_rad
++        dir_vec = base_dir.rotated(angle)
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="straw_dart",
++                team=Team.MONSTER,
++                pos=origin,
++                vel=dir_vec * atk.projectile_speed,
++                radius=atk.projectile_radius,
++                damage=atk.projectile_damage,
++                lifetime=atk.projectile_lifetime,
++                origin=origin,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        events.append(ArrowFired(monster.id, pid, origin, dir_vec))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -5,6 +5,7 @@
+ from collections.abc import Mapping
+ from types import MappingProxyType
+ 
++from dungeon.sim.ai.angry_scarecrow import AngryScarecrowBrain
+ from dungeon.sim.ai.brain import Brain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "angry_scarecrow": AngryScarecrowBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -94,12 +94,21 @@
+         hero.pos = move_and_slide(hero.pos, hero.vel * dt, cfg.hero.body, statics)
+         for m in state.monsters:
+             mcfg = cfg.monster(m.kind)
++            # Angry scarecrow is nailed to its post and never moves, not even from knockback
++            if m.kind == "angry_scarecrow":
++                continue
+             velocity = m.vel + knockback_velocity(m, cfg)
+             m.pos = move_and_slide(m.pos, velocity * dt, mcfg.body, statics)
+ 
+         bodies = [Body(hero.id, hero.pos, cfg.hero.body, pushable=False)]
+         bodies += [
+-            Body(m.id, m.pos, cfg.monster(m.kind).body, pushable=True) for m in state.monsters
++            Body(
++                m.id,
++                m.pos,
++                cfg.monster(m.kind).body,
++                pushable=m.kind != "angry_scarecrow",
++            )
++            for m in state.monsters
+         ]
+         relax_bodies(bodies, state.room, cfg.sim.relax_passes)
+         for m, body in zip(state.monsters, bodies[1:], strict=True):

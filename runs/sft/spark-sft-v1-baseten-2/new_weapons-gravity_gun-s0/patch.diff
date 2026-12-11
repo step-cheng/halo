@@ -1,0 +1,302 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,9 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    bullet_knockback: float = 3.75  # knockback distance/push; 0 = none
++    explosion_radius: float = 0.0  # AoE radius on hit/expiry; 0 = none
++    explosion_damage: float = 0.0  # AoE damage
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +135,26 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++    bullet_knockback=3.75,
++    explosion_radius=0.0,
++    explosion_damage=0.0,
++)
++
++GRAVITY_GUN = GunConfig(
++    kind="gravity_gun",
++    projectile="gravity_well",
++    fire_cooldown=0.35,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=110.0,
++    bullet_damage=1,
++    bullet_lifetime=3.5,
++    bullet_radius=5.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
++    bullet_knockback=0.0,
++    explosion_radius=45.0,
++    explosion_damage=1,
+ )
+ 
+ 
+@@ -140,7 +163,7 @@
+     duration: float = 0.25
+     speed_mult: float = 1.7  # roll speed = hero speed * speed_mult
+     iframes: float = 0.2  # invincible for this long from the roll start
+-    cooldown: float = 1.  # counted from the end of the roll
++    cooldown: float = 1.0  # counted from the end of the roll
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/src/dungeon/render/assets/gravity_gun.py b/src/dungeon/render/assets/gravity_gun.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gravity_gun.py
+@@ -0,0 +1,33 @@
++"""The gravity gun: a large dark device about the hero's height. No pygame. Its numbers are GRAVITY_GUN in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++GRAVITY_GUN_PALETTE: dict[str, RGBA] = {
++    "d": (32, 36, 46, 255),  # darkest body
++    "g": (52, 58, 72, 255),  # mid grey
++    "l": (74, 80, 96, 255),  # highlight
++    "p": (120, 80, 210, 255),  # purple core glow
++    "b": (88, 60, 170, 255),  # darker purple
++    "k": (20, 22, 30, 255),  # near black
++}
++
++# Large dark device about hero's height (21px). Longer side 21 wide, 9 tall.
++GRAVITY_GUN_ART: Grid = (
++    ".....................",
++    ".ggggggggggggggggggg.",
++    "ggggggggggggppppggggg",
++    "gggggggggggppppppgggg",
++    "gggggkkkgggppppppgggg",
++    "gggggkkkgggppppgggggg",
++    "gggggggggggppppgggggg",
++    ".ggggggggggggggggggg.",
++    ".....................",
++)
++
++
++class GravityGunView(WeaponView):
++    SPRITES = {"gravity_gun": SpriteSpec((GRAVITY_GUN_ART,), GRAVITY_GUN_PALETTE, outline=True)}
++    GRIP = (4, 5)
+diff --git a/src/dungeon/render/assets/gravity_well.py b/src/dungeon/render/assets/gravity_well.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/gravity_well.py
+@@ -0,0 +1,49 @@
++"""The gravity well: a drifting dark anomaly that implodes. No pygame."""
++
++from __future__ import annotations
++
++import math
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++GRAVITY_WELL_PALETTE: dict[str, RGBA] = {
++    "k": (14, 16, 24, 255),  # outer dark
++    "d": (32, 36, 56, 255),  # dark ring
++    "g": (58, 64, 96, 255),  # mid ring
++    "p": (128, 80, 220, 255),  # purple core
++    "w": (190, 170, 255, 255),  # bright centre
++    "b": (80, 60, 160, 255),  # swirl accent
++}
++
++# 9x9 well: dark outer with purple imploding core, well within 45px implosion
++GRAVITY_WELL_ART: Grid = (
++    "....k....",
++    "..kdddk..",
++    ".kdgpgdk.",
++    "kdgpppgdk",
++    "kdpwwwpdk",
++    "kdgpppgdk",
++    ".kdgpgdk.",
++    "..kdddk..",
++    "....k....",
++)
++
++
++class GravityWellView(ProjectileView):
++    SPRITES = {"gravity_well": SpriteSpec((GRAVITY_WELL_ART,), GRAVITY_WELL_PALETTE, outline=False)}
++    PUFF_COLOR = (110, 70, 200)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Dark well with a pulsing purple core and a subtle orbiting ring."""
++        super().draw(canvas, p, ctx)
++        pulse = 0.5 + 0.5 * math.sin(p.age * 8.0)
++        if pulse > 0.5:
++            canvas.circle((190, 170, 255), p.pos, 1)
++        ring_r = int(6 + pulse * 2)
++        canvas.circle((80, 60, 160), p.pos, ring_r, 1)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -14,6 +14,8 @@
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
++from dungeon.render.assets.gravity_gun import GravityGunView
++from dungeon.render.assets.gravity_well import GravityWellView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "gravity_well": GravityWellView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "gravity_gun": GravityGunView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -55,15 +55,28 @@
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster,
++    amount: int,
++    direction: Vec2,
++    cfg: GameConfig,
++    events: list[Event],
++    knockback: float | None = None,
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    if knockback is None:
++        knock = cfg.hit_reaction.knockback_speed
++    else:
++        knock = 0.0 if knockback == 0.0 else cfg.hit_reaction.knockback_speed
++    if knock > 0.0:
++        monster.knockback = d * knock
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
++    else:
++        monster.knockback = Vec2(0.0, 0.0)
++        monster.knockback_timer = 0.0
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+@@ -101,6 +114,28 @@
+     return True
+ 
+ 
++def _explode(
++    center: Vec2,
++    radius: float,
++    damage: float,
++    state: GameState,
++    cfg: GameConfig,
++    events: list[Event],
++    knockback: float = 0.0,
++) -> None:
++    """Deal AoE damage to every monster within radius of center."""
++    if radius <= 0.0 or damage <= 0.0:
++        return
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if m.pos.distance_to(center) <= radius:
++            vec = m.pos - center
++            if vec.length_sq() < 1e-12:
++                vec = Vec2(1.0, 0.0)
++            damage_monster(m, int(damage) if damage == int(damage) else damage, vec, cfg, events, knockback=knockback)
++
++
+ def update_projectiles(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
+     """Move every projectile with a swept test and resolve hits, in id order."""
+     statics = state.room.statics
+@@ -114,11 +149,17 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            if p.explosion_radius > 0.0:
++                _explode(contact, p.explosion_radius, p.explosion_damage, state, cfg, events, knockback=p.knockback)
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events, knockback=p.knockback)
++                if p.explosion_radius > 0.0:
++                    contact = start + (end - start) * hit.t
++                    _explode(contact, p.explosion_radius, p.explosion_damage, state, cfg, events, knockback=p.knockback)
++                    events.append(ProjectileHitWall(p.id, p.kind, contact))
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -128,6 +169,10 @@
+         p.lifetime = tick(p.lifetime, dt, cfg.sim.time_eps)
+         if p.lifetime > 0.0:
+             survivors.append(p)
++        else:
++            if p.explosion_radius > 0.0:
++                _explode(p.pos, p.explosion_radius, p.explosion_damage, state, cfg, events, knockback=p.knockback)
++                events.append(ProjectileHitWall(p.id, p.kind, p.pos))
+     state.projectiles = survivors
+ 
+ 
+@@ -140,12 +185,11 @@
+         ]
+     hero = state.hero
+     if hero.hp <= 0 or hero.id in p.hit_ids or hero_invincible(hero, cfg):
+-        return []  # an invincible hero lets enemy projectiles pass through
++        return []
+     return [(hero.id, hero_hurtbox(hero, cfg))]
+ 
+ 
+ def _source_monster(p: Projectile, state: GameState, by_id: dict[int, Monster]) -> Monster:
+-    """The monster that fired ``p``; a placeholder if it has since died."""
+     source = by_id.get(p.source_id)
+     if source is not None:
+         return source
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,9 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            explosion_radius=g.explosion_radius,
++            explosion_damage=g.explosion_damage,
++            knockback=g.bullet_knockback,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,9 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    explosion_radius: float = 0.0  # AoE radius on expiry/hit; 0 = none
++    explosion_damage: float = 0.0  # AoE damage
++    knockback: float = 3.75  # knockback push; 0 = none
+ 
+ 
+ @dataclass(frozen=True, slots=True)

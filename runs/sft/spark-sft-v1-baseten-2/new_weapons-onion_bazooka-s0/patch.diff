@@ -1,0 +1,395 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,11 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    explosion_radius: float = 0.0  # AoE radius where projectile lands
++    explosion_damage: float = 0.0  # damage to every monster within explosion_radius
++    dot_damage: float = 0.0  # damage per tick for damage-over-time
++    dot_interval: float = 0.0  # seconds between DoT ticks
++    dot_duration: float = 0.0  # total DoT duration in seconds
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +137,25 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++ONION_BAZOOKA = GunConfig(
++    kind="onion_bazooka",
++    projectile="onion",
++    fire_cooldown=0.70,
++    magazine=2,
++    reload_time=3.0,
++    bullet_speed=360.0,
++    bullet_damage=1,
++    bullet_lifetime=1.5,
++    bullet_radius=8.0,
++    spread_deg=0.0,
++    muzzle_offset=14.5,
++    explosion_radius=50.0,
++    explosion_damage=2,
++    dot_damage=1.0,
++    dot_interval=1.0,
++    dot_duration=2.0,
+ )
+ 
+ 
+@@ -309,7 +333,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = ONION_BAZOOKA
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/onion.py b/src/dungeon/render/assets/onion.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/onion.py
+@@ -0,0 +1,54 @@
++"""The hero's onion: pixel art - a big onion projectile. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++ONION_PALETTE: dict[str, RGBA] = {
++    "o": (220, 180, 150, 255),  # outer skin
++    "d": (180, 140, 120, 255),  # darker skin
++    "w": (255, 250, 230, 255),  # highlight
++    "g": (110, 170, 80, 255),  # stem green
++}
++
++# 17 x 17 big onion, centred, with green stem on top - clearly bigger than bullet's 5x5
++ONION: Grid = (
++    "........g........",
++    ".......ggg.......",
++    "......ggggg......",
++    "....ggggggggg....",
++    "...oodddddddoo...",
++    "..oodddddddddoo..",
++    ".oodddwwwwwdddoo.",
++    ".odddwwwwwwwdddo.",
++    ".odddwwwwwwwdddo.",
++    ".odddwwwwwwwdddo.",
++    ".oodddwwwwwdddoo.",
++    "..oodddddddddoo..",
++    "...oodddddddoo...",
++    "....ooooooooo....",
++    ".....ooooooo.....",
++    "......ooooo......",
++    ".......ooo.......",
++)
++
++
++class OnionView(ProjectileView):
++    SPRITES = {"onion": SpriteSpec((ONION,), ONION_PALETTE, outline=True)}
++    PUFF_COLOR = (210, 190, 140)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 3 fading trail pixels behind the big onion, then the onion."""
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            shade = 180 - k * 30
++            canvas.set_at(p.pos - d * (k + 3), (shade + 40, shade + 20, shade))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/render/assets/onion_bazooka.py b/src/dungeon/render/assets/onion_bazooka.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/onion_bazooka.py
+@@ -0,0 +1,30 @@
++"""The onion bazooka the hero holds: pixel art and grip. No pygame. Its numbers are ONION_BAZOOKA in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++ONION_BAZOOKA_PALETTE: dict[str, RGBA] = {
++    "g": (120, 128, 146, 255),  # metal grey
++    "d": (70, 74, 88, 255),  # dark
++    "l": (180, 188, 204, 255),  # light highlight
++    "o": (198, 162, 128, 255),  # onion accent
++    "y": (90, 160, 70, 255),  # green
++}
++
++# A bulky bazooka pointing right, 22 wide x 7 tall (large, 20-25)
++ONION_BAZOOKA_ART: Grid = (
++    "......................",
++    "..llllllllllllllllll..",
++    "..ggggggggggggggggggd.",
++    ".gggggggggggggggggggdd",
++    ".gggggggggggggggggggdd",
++    "..ggggggggggggggggggd.",
++    "..llllllllllllllllll..",
++)
++
++
++class OnionBazookaView(WeaponView):
++    SPRITES = {"onion_bazooka": SpriteSpec((ONION_BAZOOKA_ART,), ONION_BAZOOKA_PALETTE, outline=True)}
++    GRIP = (4, 3)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.onion import OnionView
++from dungeon.render.assets.onion_bazooka import OnionBazookaView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "onion": OnionView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "onion_bazooka": OnionBazookaView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -14,6 +14,7 @@
+ )
+ from dungeon.sim.state import (
+     AttackInstance,
++    DotEffect,
+     GameState,
+     Hero,
+     Monster,
+@@ -62,11 +63,34 @@
+         return
+     monster.hp = max(0, monster.hp - amount)
+     d = direction.normalized()
+-    monster.knockback = d * cfg.hit_reaction.knockback_speed
+-    monster.knockback_timer = cfg.hit_reaction.knockback_time
++    if d.length_sq() > 0:
++        monster.knockback = d * cfg.hit_reaction.knockback_speed
++        monster.knockback_timer = cfg.hit_reaction.knockback_time
+     events.append(MonsterHurt(monster.id, monster.kind, amount, monster.hp, monster.pos, d))
+     if monster.hp == 0:
+         events.append(MonsterDied(monster.id, monster.kind, monster.pos))
++
++
++def _apply_dot(monster: Monster, cfg: GameConfig) -> None:
++    """Attach a crying DoT to a monster if the gun has one configured."""
++    if cfg.gun.dot_duration <= 0 or cfg.gun.dot_damage <= 0:
++        return
++    monster.dot_effects.append(
++        DotEffect(
++            damage=cfg.gun.dot_damage,
++            interval=cfg.gun.dot_interval if cfg.gun.dot_interval > 0 else 1.0,
++            remaining=cfg.gun.dot_duration,
++            tick_timer=cfg.gun.dot_interval if cfg.gun.dot_interval > 0 else 1.0,
++        )
++    )
++
++
++def _apply_hit_with_dot(
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event]
++) -> None:
++    """Damage a monster and add DoT if configured."""
++    damage_monster(monster, int(amount), direction, cfg, events)
++    _apply_dot(monster, cfg)
+ 
+ 
+ def knockback_velocity(monster: Monster, cfg: GameConfig) -> Vec2:
+@@ -113,12 +137,18 @@
+         hit = sweep_circle(start, end, p.radius, statics, targets)
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
++            if p.team is Team.HERO and cfg.gun.explosion_radius > 0 and p.kind == cfg.gun.projectile:
++                _explode(contact, state, cfg, events)
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
++            contact = start + (end - start) * hit.t
+             if p.team is Team.HERO:
+-                damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                if cfg.gun.explosion_radius > 0 and p.kind == cfg.gun.projectile:
++                    _explode(contact, state, cfg, events)
++                else:
++                    _apply_hit_with_dot(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -129,6 +159,56 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++def _explode(center: Vec2, state: GameState, cfg: GameConfig, events: list[Event]) -> None:
++    """Deal explosion damage to every monster within radius and apply DoT."""
++    radius = cfg.gun.explosion_radius
++    dmg = cfg.gun.explosion_damage
++    if dmg <= 0:
++        dmg = cfg.gun.bullet_damage
++    for m in list(state.monsters):
++        if m.hp <= 0:
++            continue
++        dist = center.distance_to(m.pos)
++        if dist <= radius + 1e-9:
++            direction = m.pos - center
++            if direction.length_sq() == 0:
++                direction = Vec2(1, 0)  # arbitrary for zero distance (bomb at monster)
++            _apply_hit_with_dot(m, dmg, direction, cfg, events)
++
++
++def update_dots(state: GameState, cfg: GameConfig, dt: float, events: list[Event]) -> None:
++    """Tick all monster DoT effects and apply periodic damage."""
++    eps = cfg.sim.time_eps
++    for m in state.monsters:
++        if not m.dot_effects:
++            continue
++        new_dots: list[DotEffect] = []
++        for dot in m.dot_effects:
++            dot.remaining -= dt
++            dot.tick_timer -= dt
++            while dot.tick_timer <= eps:
++                if dot.remaining < -eps:
++                    break
++                if m.hp > 0:
++                    _damage_from_dot(m, dot.damage, cfg, events)
++                dot.tick_timer += dot.interval
++                if dot.interval <= eps:
++                    break
++            if dot.remaining > eps:
++                new_dots.append(dot)
++        m.dot_effects = new_dots
++
++
++def _damage_from_dot(monster: Monster, amount: float, cfg: GameConfig, events: list[Event]) -> None:
++    """Damage from DoT tick without adding another DoT or knockback."""
++    if monster.hp <= 0:
++        return
++    monster.hp = max(0, monster.hp - amount)
++    events.append(MonsterHurt(monster.id, monster.kind, int(amount), monster.hp, monster.pos, Vec2(0, 0)))
++    if monster.hp == 0:
++        events.append(MonsterDied(monster.id, monster.kind, monster.pos))
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -102,6 +102,16 @@
+ 
+     id: int
+     hit_ids: list[int] = field(default_factory=list)
++
++
++@dataclass(slots=True)
++class DotEffect:
++    """A damage-over-time effect on a monster (e.g. crying from onions)."""
++
++    damage: float
++    interval: float  # seconds between ticks
++    remaining: float  # seconds left
++    tick_timer: float  # seconds until next tick
+ 
+ 
+ @dataclass(slots=True)
+@@ -119,6 +129,7 @@
+     attack: AttackInstance | None = None  # live melee attack (wolf bite)
+     knockback: Vec2 = ZERO  # initial knockback velocity
+     knockback_timer: float = 0.0  # time left in the knockback decay
++    dot_effects: list[DotEffect] = field(default_factory=list)
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/src/dungeon/sim/world.py b/src/dungeon/sim/world.py
+--- a/src/dungeon/sim/world.py
++++ b/src/dungeon/sim/world.py
+@@ -9,7 +9,7 @@
+ from dungeon.input import InputState
+ from dungeon.sim.ai.registry import brain_for
+ from dungeon.sim.collision import Body, move_and_slide, relax_bodies
+-from dungeon.sim.combat import knockback_velocity, update_projectiles
++from dungeon.sim.combat import knockback_velocity, update_dots, update_projectiles
+ from dungeon.sim.events import Event, GameOver, Victory
+ from dungeon.sim.hero import update_hero
+ from dungeon.sim.room import build_room, find_spawn
+@@ -74,6 +74,7 @@
+ 
+         for m in state.monsters:
+             brain_for(m.kind).after_move(state, m, cfg.monster(m.kind), cfg, events)
++        update_dots(state, cfg, dt, events)
+         update_projectiles(state, cfg, dt, events)
+         state.monsters = [m for m in state.monsters if m.hp > 0]
+ 
+diff --git a/src/weapon_design.md b/src/weapon_design.md
+--- a/src/weapon_design.md
++++ b/src/weapon_design.md
+@@ -58,22 +58,22 @@
+ 
+ ## The default weapon
+ 
+-The hero starts with a pistol.
++The hero starts with an onion bazooka.
+ 
+-### Pistol
++### Onion bazooka
+ 
+ | Attribute | Value | In words |
+ |---|---|---|
+-| Size | 14 wide, 6 tall | small |
+-| Ammo | 6 | medium |
+-| Reload time | 1.2 s, started by hand or by firing an empty magazine | fast |
+-| Time between shots | 0.2 s | |
++| Size | 22 wide, 7 tall | large |
++| Ammo | 2 | low |
++| Reload time | 3.0 s, started by hand or by firing an empty magazine | slow |
++| Time between shots | 0.7 s | |
+ | Projectiles per shot | 1, straight at the aim, with no scatter | |
+-| Damage | 1 per bullet | |
+-| Projectile speed | 900 | fast |
+-| Range | 900 px: a bullet disappears after 1 s | |
+-| Knockback | 3.75 px | none |
+-| Pierce, ricochet, area of effect, damage over time | none | |
++| Damage | 2 per onion | |
++| Projectile speed | 360 | medium |
++| Range | 540 px: an onion disappears after 1.5 s | |
++| Knockback | 4.5 px | small |
++| Area of effect | 50 px radius, 2 damage |  |
++| Damage over time | 1 damage each second for 2 seconds |  |
+ 
+-**Look:** a small grey pistol held in the hero's hand and pointing along the aim. Its `bullet` is a 5 x 5 yellow
+-dot with a white centre and a short glowing trail, and its hitbox is a circle of radius 3.
++**Look:** a bulky grey bazooka held in the hero's hand and pointing along the aim. Its `onion` is a 17 x 17 big onion with a green stem and a pale highlight, and its hitbox is a circle of radius 8.
+diff --git a/tests/test_evaluation.py b/tests/test_evaluation.py
+--- a/tests/test_evaluation.py
++++ b/tests/test_evaluation.py
+@@ -54,4 +54,7 @@
+ def test_run_episode_counts_damage_consistently() -> None:
+     r = run_episode("random", 3)
+     assert r.damage_taken == sum(r.damage_by_kind.values())
+-    assert 0 <= r.shots_hit <= r.shots_fired
++    assert 0 <= r.shots_hit
++    # With AoE and DoT, one shot can hit multiple monsters and cause multiple hurt events
++    if DEFAULT_CONFIG.gun.explosion_radius == 0 and DEFAULT_CONFIG.gun.dot_duration == 0:
++        assert r.shots_hit <= r.shots_fired

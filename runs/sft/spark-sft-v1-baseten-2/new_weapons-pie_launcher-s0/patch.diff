@@ -1,0 +1,225 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -118,6 +118,8 @@
+     bullet_radius: float
+     spread_deg: float  # +- random spread per shot
+     muzzle_offset: float  # muzzle distance from the hand along the aim
++    bullet_aoe_radius: float = 0.0  # area of effect radius on hit (0 = none)
++    bullet_aoe_damage: float = 0.0  # damage dealt to nearby monsters in the AoE
+ 
+ 
+ PISTOL = GunConfig(
+@@ -132,6 +134,22 @@
+     bullet_radius=3.0,
+     spread_deg=0.0,
+     muzzle_offset=13.5,
++)
++
++PIE_LAUNCHER = GunConfig(
++    kind="pie_launcher",
++    projectile="pie",
++    fire_cooldown=0.35,
++    magazine=5,
++    reload_time=1.8,
++    bullet_speed=260.0,
++    bullet_damage=2,
++    bullet_lifetime=1.6,
++    bullet_radius=5.0,
++    spread_deg=0.0,
++    muzzle_offset=18.0,
++    bullet_aoe_radius=40.0,
++    bullet_aoe_damage=1,
+ )
+ 
+ 
+@@ -309,7 +327,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = PIE_LAUNCHER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/pie.py b/src/dungeon/render/assets/pie.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pie.py
+@@ -0,0 +1,33 @@
++"""The hero's pie: crust, filling and whipped cream on top. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PIE_PALETTE: dict[str, RGBA] = {
++    "c": (210, 140, 60, 255),  # crust
++    "d": (160, 100, 30, 255),  # crust shadow
++    "f": (255, 120, 120, 255),  # strawberry filling
++    "r": (220, 80, 80, 255),  # filling shadow
++    "w": (255, 255, 245, 255),  # whipped cream
++    "y": (255, 255, 210, 255),  # cream highlight
++}
++
++# Top-down pie with whipped cream dollop on top (white swirl). 9x9.
++PIE_ART: Grid = (
++    "....c....",
++    "..ccccc..",
++    ".cfffffc.",
++    "cfffffffc",
++    "cfffwwwfc",
++    "cfffwwwfc",
++    ".cfffffc.",
++    "..ccccc..",
++    "....c....",
++)
++
++
++class PieView(ProjectileView):
++    SPRITES = {"pie": SpriteSpec((PIE_ART,), PIE_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 220, 180)
+diff --git a/src/dungeon/render/assets/pie_launcher.py b/src/dungeon/render/assets/pie_launcher.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/pie_launcher.py
+@@ -0,0 +1,35 @@
++"""The pie launcher the hero holds: wooden contraption with spring plate. No pygame. Its numbers are PIE_LAUNCHER in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++PIE_LAUNCHER_PALETTE: dict[str, RGBA] = {
++    "w": (185, 122, 40, 255),  # wood mid
++    "d": (110, 70, 20, 255),  # wood dark
++    "l": (230, 190, 120, 255),  # wood highlight
++    "s": (190, 190, 200, 255),  # spring metal light
++    "e": (130, 130, 140, 255),  # spring metal dark
++    "p": (210, 170, 100, 255),  # plate wood lighter
++}
++
++# Wooden contraption with spring plate, large (22x10). Pointing right.
++# Base plank horizontal, spring coils in middle, plate at front (right), handle at back (left).
++PIE_LAUNCHER_ART: Grid = (
++    "......................",
++    ".llllllllllllllllllll.",
++    ".wwwwwwwwwwwwwwwwwwww.",
++    ".wddddddddddddddddddw.",
++    ".wddddsssssdddddddddw.",
++    ".wddddseesesddddpppww.",
++    ".www..seeses....pppww.",
++    ".www..sssss.....pppww.",
++    ".www...........pppww..",
++    ".www...........pppww..",
++)
++
++
++class PieLauncherView(WeaponView):
++    SPRITES = {"pie_launcher": SpriteSpec((PIE_LAUNCHER_ART,), PIE_LAUNCHER_PALETTE, outline=True)}
++    GRIP = (3, 6)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.pie import PieView
++from dungeon.render.assets.pie_launcher import PieLauncherView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "pie": PieView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "pie_launcher": PieLauncherView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -114,11 +114,17 @@
+         if hit is not None and hit.target_id is None:
+             contact = start + (end - start) * hit.t
+             events.append(ProjectileHitWall(p.id, p.kind, contact))
++            # AoE splash on wall hit
++            if p.aoe_radius > 0.0 and p.aoe_damage > 0.0:
++                _apply_aoe(state, cfg, events, contact, None, p.aoe_radius, p.aoe_damage, p.vel)
+             continue
+         if hit is not None and hit.target_id is not None:
+             p.hit_ids.append(hit.target_id)
++            contact = start + (end - start) * hit.t
+             if p.team is Team.HERO:
+                 damage_monster(monsters_by_id[hit.target_id], p.damage, p.vel, cfg, events)
++                if p.aoe_radius > 0.0 and p.aoe_damage > 0.0:
++                    _apply_aoe(state, cfg, events, contact, hit.target_id, p.aoe_radius, p.aoe_damage, p.vel)
+             else:
+                 source = _source_monster(p, state, monsters_by_id)
+                 damage_hero(state, p.damage, source, cfg, events)
+@@ -129,6 +135,30 @@
+         if p.lifetime > 0.0:
+             survivors.append(p)
+     state.projectiles = survivors
++
++
++def _apply_aoe(
++    state: GameState,
++    cfg: GameConfig,
++    events: list[Event],
++    centre: Vec2,
++    exclude_id: int | None,
++    radius: float,
++    damage: float,
++    direction: Vec2,
++) -> None:
++    """Deal AoE damage to monsters within radius of centre, excluding exclude_id."""
++    for m in state.monsters:
++        if m.hp <= 0:
++            continue
++        if exclude_id is not None and m.id == exclude_id:
++            continue
++        if m.pos.distance_to(centre) <= radius:
++            # direction for splash is outward from centre
++            splash_dir = (m.pos - centre).normalized()
++            if splash_dir.x == 0.0 and splash_dir.y == 0.0:
++                splash_dir = direction
++            damage_monster(m, int(damage), splash_dir, cfg, events)
+ 
+ 
+ def _targets_for(p: Projectile, state: GameState, cfg: GameConfig) -> list[tuple[int, AABB]]:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -78,6 +78,8 @@
+             origin=pivot,
+             source_id=hero.id,
+             source_kind="hero",
++            aoe_radius=g.bullet_aoe_radius,
++            aoe_damage=g.bullet_aoe_damage,
+         )
+     )
+     hero.gun.ammo -= 1
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -136,6 +136,8 @@
+     source_kind: str  # "hero" or the monster kind, for damage attribution
+     age: float = 0.0
+     hit_ids: list[int] = field(default_factory=list)
++    aoe_radius: float = 0.0  # area of effect radius on hit
++    aoe_damage: float = 0.0  # damage to nearby monsters in AoE
+ 
+ 
+ @dataclass(frozen=True, slots=True)

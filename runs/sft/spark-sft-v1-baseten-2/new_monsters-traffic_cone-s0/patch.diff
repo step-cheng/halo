@@ -1,0 +1,494 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,21 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class TrafficConeAttackConfig:
++    trigger_range: float = 28.0  # centre-to-centre distance that starts the bonk
++    windup: float = 0.30  # telegraph (flashing red)
++    facing_lock: float = 0.12  # facing locks for the final part of wind-up
++    active_time: float = 0.15  # bonk is live
++    recover: float = 0.35  # pause after bonk
++    cooldown: float = 1.0  # after recovering
++    damage: float = 1  # normal damage
++    bonk: BoxDef = BoxDef(12, 10)  # size of bonk hitbox
++    bonk_reach: float = 10.0  # bonk centre distance in front of origin
++    bonk_offset: tuple[float, float] = (0.0, -7.0)  # bonk origin relative to position
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | TrafficConeAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +284,30 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++TRAFFIC_CONE = MonsterConfig(
++    kind="traffic_cone",
++    hp=2,
++    speed=45.0,
++    body=BoxDef(10, 6, 0, -3),
++    hurt=BoxDef(12, 16, 0, -8),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "waddle",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.CHASE, 70, jitter_deg=25),
++                    IntentOption(IntentKind.STRAFE, 10),
++                    IntentOption(IntentKind.WANDER, 10),
++                    IntentOption(IntentKind.STOP, 10, duration=(0.3, 0.6)),
++                ),
++            ),
++        )
++    ),
++    attack=TrafficConeAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,8 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, TRAFFIC_CONE)
++    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3), SpawnGroup("traffic_cone", 4))
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -16,6 +16,7 @@
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.traffic_cone import TrafficConeView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -24,6 +25,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "traffic_cone": TrafficConeView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/traffic_cone.py b/src/dungeon/render/assets/traffic_cone.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/traffic_cone.py
+@@ -0,0 +1,154 @@
++"""Traffic cone: small orange cone with white stripes and tiny feet. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.geometry import Vec2
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.traffic_cone import bonk_hitbox, traffic_cone_attack_config
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++TRAFFIC_CONE_PALETTE: dict[str, RGBA] = {
++    "o": (255, 140, 32, 255),  # orange
++    "d": (210, 110, 20, 255),  # darker orange (shading)
++    "w": (255, 255, 255, 255),  # white stripe
++    "f": (55, 55, 65, 255),  # feet dark
++}
++
++# Walk frames: 16x17, cone 12 wide base, white stripe, tiny feet
++_TRAFFIC_CONE_WALK_A: Grid = (
++    "................",
++    ".......oo.......",
++    ".......oo.......",
++    "......oooo......",
++    "......oooo......",
++    ".....oooooo.....",
++    ".....oooooo.....",
++    ".....wwwwww.....",
++    ".....wwwwww.....",
++    "....oooooooo....",
++    "....oooooooo....",
++    "...oooooooooo...",
++    "...oooooooooo...",
++    "..oooooooooooo..",
++    "..oooooooooooo..",
++    "....fff...fff...",
++    "....fff...fff...",
++)
++
++_TRAFFIC_CONE_WALK_B: Grid = (
++    "................",
++    ".......oo.......",
++    ".......oo.......",
++    "......oooo......",
++    "......oooo......",
++    ".....oooooo.....",
++    ".....oooooo.....",
++    ".....wwwwww.....",
++    ".....wwwwww.....",
++    "....oooooooo....",
++    "....oooooooo....",
++    "...oooooooooo...",
++    "...oooooooooo...",
++    "..oooooooooooo..",
++    "..oooooooooooo..",
++    "...fff...fff....",
++    "...fff...fff....",
++)
++
++TRAFFIC_CONE_WALK: tuple[Grid, ...] = (_TRAFFIC_CONE_WALK_A, _TRAFFIC_CONE_WALK_B)
++
++# Windup: slightly squashed (shorter tip, wider base) to telegraph bonk
++_TRAFFIC_CONE_WINDUP: Grid = (
++    "................",
++    "................",
++    ".......oo.......",
++    ".......oo.......",
++    "......oooo......",
++    "......oooo......",
++    ".....oooooo.....",
++    ".....wwwwww.....",
++    ".....wwwwww.....",
++    "....oooooooo....",
++    "....oooooooo....",
++    "...oooooooooo...",
++    "...oooooooooo...",
++    "..oooooooooooo..",
++    "..oooooooooooo..",
++    ".oooooooooooooo.",
++    "....fff...fff...",
++)
++
++# Bonk: leaning forward, extended to the right (active hit)
++_TRAFFIC_CONE_BONK: Grid = (
++    "................",
++    "........oo......",
++    "........oo......",
++    ".......oooo.....",
++    ".......oooo.....",
++    "......oooooo....",
++    "......oooooo....",
++    "......wwwwww....",
++    "......wwwwww....",
++    ".....oooooooo...",
++    ".....oooooooo...",
++    "....oooooooooo..",
++    "....oooooooooo..",
++    "...oooooooooooo.",
++    "...oooooooooooo.",
++    "....fff...fff...",
++    "....fff...fff...",
++)
++
++# Extra arc visual for bonk could be omitted; we just use sprite
++# But we provide a simple bonk effect sprite
++TRAFFIC_CONE_BONK_PALETTE: dict[str, RGBA] = {
++    "y": (255, 230, 120, 255),
++    "w": (255, 255, 240, 255),
++}
++TRAFFIC_CONE_BONK_ARC: Grid = (  # small impact star in front
++    "....y....",
++    "...yyy...",
++    "..yyyyy..",
++    "...yyy...",
++    "....y....",
++)
++
++
++class TrafficConeView(MonsterView):
++    SPRITES = {
++        "traffic_cone_walk": SpriteSpec(TRAFFIC_CONE_WALK, TRAFFIC_CONE_PALETTE, outline=True),
++        "traffic_cone_windup": SpriteSpec((_TRAFFIC_CONE_WINDUP,), TRAFFIC_CONE_PALETTE, outline=True),
++        "traffic_cone_bonk": SpriteSpec((_TRAFFIC_CONE_BONK,), TRAFFIC_CONE_PALETTE, outline=True),
++        "traffic_cone_bonk_arc": SpriteSpec((TRAFFIC_CONE_BONK_ARC,), TRAFFIC_CONE_BONK_PALETTE, outline=False),
++    }
++    ANCHOR = (8, 17)
++    POOF_COLOR = (255, 160, 50)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            return "traffic_cone_windup", 0
++        if m.attack_phase is AttackPhase.ACTIVE:
++            return "traffic_cone_bonk", 0
++        if m.attack_phase is AttackPhase.MOVE and m.vel.length_sq() > 1.0:
++            return "traffic_cone_walk", int(ctx.anim_time * 6 + m.id) % len(TRAFFIC_CONE_WALK)
++        return "traffic_cone_walk", 0
++
++    def draw_extras(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.ACTIVE:
++            return
++        # small bonk impact star in front of cone
++        a = traffic_cone_attack_config(ctx.cfg.monster(m.kind))
++        ox, oy = a.bonk_offset
++        center = Vec2(m.pos.x + ox, m.pos.y + oy) + m.facing * (a.bonk_reach + 4.0)
++        arc = self.frames["traffic_cone_bonk_arc"][0].normal
++        canvas.blit_centered(arc, center)
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is AttackPhase.ACTIVE:
++            canvas.box(bonk_hitbox(m, traffic_cone_attack_config(ctx.cfg.monster(m.kind))), (255, 50, 50))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.traffic_cone import TrafficConeBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "traffic_cone": TrafficConeBrain(),
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/traffic_cone.py b/src/dungeon/sim/ai/traffic_cone.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/traffic_cone.py
+@@ -0,0 +1,107 @@
++"""Traffic cone brain: waddle very slowly toward hero, then MOVE -> WINDUP -> ACTIVE -> RECOVER."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, MonsterConfig, TrafficConeAttackConfig
++from dungeon.geometry import AABB, ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.combat import melee_hit
++from dungeon.sim.events import AttackTelegraphStarted, BiteLanded, Event
++from dungeon.sim.state import AttackInstance, AttackPhase, GameState, Monster
++from dungeon.sim.timers import tick
++
++BONK = AttackPhase.ACTIVE
++
++
++def traffic_cone_attack_config(mcfg: MonsterConfig) -> TrafficConeAttackConfig:
++    if not isinstance(mcfg.attack, TrafficConeAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a TrafficConeAttackConfig")
++    return mcfg.attack
++
++
++def bonk_hitbox(monster: Monster, attack: TrafficConeAttackConfig) -> AABB:
++    """The bonk AABB, in front of the cone along the locked facing."""
++    ox, oy = attack.bonk_offset
++    c = Vec2(monster.pos.x + ox, monster.pos.y + oy) + monster.facing * attack.bonk_reach
++    return AABB.from_center(c.x, c.y, attack.bonk.w, attack.bonk.h)
++
++
++class TrafficConeBrain:
++    """Stateless traffic cone logic."""
++
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        monster.attack_cooldown = 0.0
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = traffic_cone_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        offset = state.hero.pos - monster.pos
++        distance = offset.length()
++        to_hero = offset.normalized()
++        phase = monster.attack_phase
++
++        if phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if monster.attack_cooldown <= 0.0 and distance <= a.trigger_range:
++                monster.attack_phase = AttackPhase.WINDUP
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if to_hero.length_sq() > 0.0:
++                    monster.facing = to_hero
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            update_intent(monster, mcfg, distance, state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, to_hero, cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            moving = monster.vel.normalized()
++            if moving.length_sq() > 0.0:
++                monster.facing = moving
++            return
++
++        # WINDUP / ACTIVE / RECOVER
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if phase is AttackPhase.WINDUP:
++            monster.vel = ZERO
++            if monster.attack_timer > a.facing_lock + eps and to_hero.length_sq() > 0.0:
++                monster.facing = to_hero
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = BONK
++                monster.attack_timer = a.active_time
++                monster.attack = AttackInstance(state.new_id())
++        elif phase is BONK:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.RECOVER
++                monster.attack_timer = a.recover
++                monster.attack = None
++        elif phase is AttackPhase.RECOVER:
++            monster.vel = ZERO
++            if monster.attack_timer <= 0.0:
++                monster.attack_phase = AttackPhase.MOVE
++                monster.attack_cooldown = a.cooldown
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        if monster.attack_phase is not BONK or monster.attack is None:
++            return
++        a = traffic_cone_attack_config(mcfg)
++        hitbox = bonk_hitbox(monster, a)
++        if melee_hit(state, monster, monster.attack, hitbox, a.damage, cfg, events):
++            events.append(BiteLanded(monster.id, hitbox.center))
+diff --git a/traffic.png b/traffic.png
+new file mode 100644
+--- /dev/null
++++ b/traffic.png
+@@ -0,0 +1,31 @@
++�PNG
++
++   
++IHDR     �   1u�  �IDATx��ܻ��0@Q
++`�(�.
+\ No newline at end of file
++�
++�'�dB �'i��=oF���p���ò,����eE�?
+\ No newline at end of file
++�M+����>�� �@�! ��C  ��G�@d�
++����>B �� �>�}>z"��i�]��!&�}�@�@�! ���;��L��B�ه@�@�! �}>��0��χ[
+\ No newline at end of file
++ ��! ��C  �χw�P��|�� @ � �� @ ��x� F�!�!$�o1 �χ@ `�� ���P��>d2�2��#�- �� ��! ���*�P����|�� @ � �� �>�AB���- �� |�� �� j
+\ No newline at end of file
++�
+\ No newline at end of file
++1���C B � �� @ ����: A�c�>B �� @ � �� 
+\ No newline at end of file
++�
+\ No newline at end of file
++)�p��@�! �@��
+\ No newline at end of file
++�!�!%n1 > ��C  ��#�;����|D�!!| ��@  |�z�
+\ No newline at end of file
++� �� ��C  > ��J 
+\ No newline at end of file
++�
+\ No newline at end of file
++)
++)�p��@�! �@��
+\ No newline at end of file
++�!�!%n1 > ��C  >���~Ԗ��>B �� @ � ��H�  �|��!!| ��@  |xaeHɇ[
+\ No newline at end of file
++ �� @ � �� 
+\ No newline at end of file
++�
+\ No newline at end of file
++)�p��@�! �@��A8`CL>���> ��C  >zɐ���a� �@�! �@��
+\ No newline at end of file
++�!�!%n1 > ��C  �;ː�r�a	��� @ �(��b�Qׇ@�@�! �@X=a�dHe��߷ �@�@��C 
+\ No newline at end of file
++�
+\ No newline at end of file
++)
++)�p��@�! �%�@X�AX���[
+\ No newline at end of file
++K ,���K ����uH�iM�u�j�|{�����������Uk@��
+\ No newline at end of file
++�@�@�@�@�
++��! c?��u�c?����p�!!!!�Q}H���R:�Mo1 �/���@ q�ο�;��C��ߐ��oz��@8� D ��@ ��w��u�
+\ No newline at end of file
++���k]    IEND�B`�
+\ No newline at end of file
+diff --git a/traffic_bonk.png b/traffic_bonk.png
+new file mode 100644
+--- /dev/null
++++ b/traffic_bonk.png
+@@ -0,0 +1,12 @@
++�PNG
++
++   
++IHDR   �   �   /m�  IDATx����	�@�� �,�.��?HO�)nU!�0����g���,���g۶�3����VtF��
+\ No newline at end of file
++      � ����� F��      �H���y/:�G"      � �#�6 S       � "�      �=�4      `�w��
+\ No newline at end of file
++�      �ym�      ���       �D�)      ��=@���     @. ��
+\ No newline at end of file
++�      ���       �D�)       {�a"p��)       {��89 S       � "�      �=�4      0�
+\ No newline at end of file
++`�
+\ No newline at end of file
++�_      �K�ٗF     � M      ��@S       � "/#     � �#     �\ "�      �=�4      ` �2�      �
+\ No newline at end of file
++@�      ��        E        ��������������߿�[�      4��R( u߿�[�      4�
+\ No newline at end of file
++����)       {�s�4���      ���]v
++��L    IEND�B`�
+\ No newline at end of file
+diff --git a/traffic_windup.png b/traffic_windup.png
+new file mode 100644
+--- /dev/null
++++ b/traffic_windup.png
+@@ -0,0 +1,16 @@
++�PNG
++
++   
++IHDR   �   �   /m�  IDATx��ڱ!�+�1� ����l����L5�a��>g�H_����_߫�����8  
+\ No newline at end of file
++ (���  ������
+\ No newline at end of file
++CK
+\ No newline at end of file
++      �
+\ No newline at end of file
++���( -       s��!�z?���!     �\ ���� �       ��@-       s !P
+\ No newline at end of file
++      �
+\ No newline at end of file
++`퐗
+\ No newline at end of file
++     ��
+\ No newline at end of file
++��C"      � �@-       s !P
+\ No newline at end of file
++      �
+\ No newline at end of file
++@���      ��C"      � ���?Z       � ���h      ��Z       � B�      @�9��>�?      �G�ُF     � j      ��Z       � B^FH      ���
+\ No newline at end of file
++     � j      ��Z       � B^FH      ���
+\ No newline at end of file
++     � j      ��Z       9 ���@                �0z4���5u��鷁      �0z����m       U| y	������    IEND�B`�
+\ No newline at end of file

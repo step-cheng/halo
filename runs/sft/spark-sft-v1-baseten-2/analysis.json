@@ -1,0 +1,131 @@
+{
+ "model": "meta-models/muse-spark-open",
+ "episodes": 27,
+ "by_area": {
+  "overall": {
+   "n": 27,
+   "generation_errors": 0,
+   "success": 0.3704,
+   "mean_score": 0.778,
+   "score_ge_0.9": 20
+  },
+  "new_monsters": {
+   "n": 14,
+   "generation_errors": 0,
+   "success": 0.2857,
+   "mean_score": 0.9377,
+   "score_ge_0.9": 12
+  },
+  "new_weapons": {
+   "n": 13,
+   "generation_errors": 0,
+   "success": 0.4615,
+   "mean_score": 0.6061,
+   "score_ge_0.9": 8
+  }
+ },
+ "success_at_k": {
+  "k": 1,
+  "solved_tasks": 10,
+  "tasks": 27,
+  "ids": [
+   "new_monsters-balloon_dog",
+   "new_monsters-ice_cream_vendor",
+   "new_monsters-lawn_sprinkler",
+   "new_monsters-traffic_cone",
+   "new_weapons-blender",
+   "new_weapons-onion_bazooka",
+   "new_weapons-pie_launcher",
+   "new_weapons-shrink_ray",
+   "new_weapons-sock_slingshot",
+   "new_weapons-tv_remote"
+  ]
+ },
+ "grade_status": {
+  "failed": 17,
+  "passed": 10
+ },
+ "score_histogram": {
+  "0.0": 5,
+  "0.8": 2,
+  "0.9": 10,
+  "1.0": 10
+ },
+ "turns": {
+  "median": 42,
+  "mean": 40.4,
+  "p10": 30,
+  "p90": 53,
+  "max": 58
+ },
+ "tool_calls": {
+  "median": 69,
+  "mean": 71.4,
+  "p10": 60,
+  "p90": 84,
+  "max": 96
+ },
+ "completion_tokens": {
+  "median": 38586,
+  "mean": 37727.5,
+  "p10": 27099,
+  "p90": 46719,
+  "max": 54845
+ },
+ "prompt_tokens": {
+  "median": 2501261,
+  "mean": 2539128.9,
+  "p10": 1610704,
+  "p90": 3760736,
+  "max": 4794496
+ },
+ "reasoning_chars": {
+  "median": 65936,
+  "mean": 68642.8,
+  "p10": 40142,
+  "p90": 99146,
+  "max": 122758
+ },
+ "reasoning_turns": {
+  "median": 23,
+  "mean": 22.7,
+  "p10": 15,
+  "p90": 29,
+  "max": 31
+ },
+ "reasoning_chars_per_turn": {
+  "median": 52,
+  "mean": 1700.3,
+  "p10": 0,
+  "p90": 4560,
+  "max": 56802
+ },
+ "tool_mix": {
+  "read_file": 1214,
+  "run_bash_command": 226,
+  "write_file": 215,
+  "run_code": 207,
+  "list_files": 67
+ },
+ "solved": {
+  "turns": 42,
+  "tool_calls": 69,
+  "completion_tokens": 40857
+ },
+ "unsolved": {
+  "turns": 42,
+  "tool_calls": 71,
+  "completion_tokens": 38586
+ },
+ "length_capped": 0,
+ "empty_turns": 0,
+ "tokens": {
+  "prompt": 68556479,
+  "completion": 1018642,
+  "cached": 66438400
+ },
+ "cost_usd": {
+  "total": 90.02,
+  "per_episode": 3.334
+ }
+}

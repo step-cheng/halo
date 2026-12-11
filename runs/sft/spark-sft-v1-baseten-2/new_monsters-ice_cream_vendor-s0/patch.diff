@@ -1,0 +1,463 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -188,7 +188,22 @@
+     bow_offset: tuple[float, float] = (0.0, -18.0)  # arrow origin relative to position
+ 
+ 
+-AttackConfig = WolfAttackConfig | TrollAttackConfig
++@dataclass(frozen=True)
++class IceCreamVendorAttackConfig:
++    max_range: float = 390.0
++    windup: float = 0.65
++    aim_lock: float = 0.15
++    projectile_speed: float = 380.0
++    projectile_damage: float = 1
++    projectile_lifetime: float = 2.5
++    projectile_radius: float = 5.0
++    projectile_count: int = 3
++    cooldown: tuple[float, float] = (1.8, 2.5)
++    initial_cooldown: tuple[float, float] = (0.5, 2.5)
++    scoop_offset: tuple[float, float] = (0.0, -15.0)
++
++
++AttackConfig = WolfAttackConfig | TrollAttackConfig | IceCreamVendorAttackConfig
+ 
+ 
+ @dataclass(frozen=True)
+@@ -270,6 +285,29 @@
+         )
+     ),
+     attack=TrollAttackConfig(),
++)
++
++ICE_CREAM_VENDOR = MonsterConfig(
++    kind="ice_cream_vendor",
++    hp=10,
++    speed=135.0,
++    body=BoxDef(12, 10, 0, -5),
++    hurt=BoxDef(12, 29, 0, -14.5),
++    behaviour=BehaviourTable(
++        bands=(
++            DistanceBand(
++                "wander",
++                0.0,
++                float("inf"),
++                (
++                    IntentOption(IntentKind.WANDER, 65),
++                    IntentOption(IntentKind.STRAFE, 15),
++                    IntentOption(IntentKind.STOP, 20, duration=(0.3, 0.7)),
++                ),
++            ),
++        )
++    ),
++    attack=IceCreamVendorAttackConfig(),
+ )
+ 
+ 
+@@ -313,8 +351,12 @@
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+-    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL)
+-    spawns: tuple[SpawnGroup, ...] = (SpawnGroup("wolf", 3), SpawnGroup("troll", 3))
++    monsters: tuple[MonsterConfig, ...] = (WOLF, TROLL, ICE_CREAM_VENDOR)
++    spawns: tuple[SpawnGroup, ...] = (
++        SpawnGroup("wolf", 3),
++        SpawnGroup("troll", 3),
++        SpawnGroup("ice_cream_vendor", 1),
++    )
+     eval: EvalConfig = field(default_factory=EvalConfig)
+     feel: FeelConfig = field(default_factory=FeelConfig)
+ 
+diff --git a/src/dungeon/render/assets/ice_cream_scoop.py b/src/dungeon/render/assets/ice_cream_scoop.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_cream_scoop.py
+@@ -0,0 +1,31 @@
++"""Ice cream scoop projectile: about size of hero's head. No pygame."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++SCOOP_PALETTE: dict[str, RGBA] = {
++    "p": (255, 135, 165, 255),  # pink scoop
++    "d": (180, 90, 110, 255),   # dark pink shade
++    "w": (255, 255, 245, 255),  # highlight
++    "c": (110, 70, 50, 255),    # cone hint? not used
++}
++
++# Roughly 11x11 circle, about hero head size
++SCOOP: Grid = (
++    "....ppp....",
++    "..ppppppp..",
++    ".ppppppppp.",
++    ".ppwwwwppp.",
++    ".ppwpwpppp.",
++    "ppppppppppp",
++    ".ppppppppp.",
++    "..ppppppp..",
++    "....ppp....",
++)
++
++class IceCreamScoopView(ProjectileView):
++    SPRITES = {"ice_cream_scoop": SpriteSpec((SCOOP,), SCOOP_PALETTE, outline=True)}
++    PUFF_COLOR = (255, 180, 200)
+diff --git a/src/dungeon/render/assets/ice_cream_vendor.py b/src/dungeon/render/assets/ice_cream_vendor.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/ice_cream_vendor.py
+@@ -0,0 +1,179 @@
++"""Ice cream vendor: striped paper hat, cooler on strap, hurls scoops. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, MonsterView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.ai.ice_cream_vendor import scoop_position, vendor_attack_config
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.state import AttackPhase, Monster
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++VENDOR_PALETTE: dict[str, RGBA] = {
++    "w": (248, 248, 240, 255),  # white hat/paper/shirt
++    "r": (220, 50, 45, 255),  # red stripe
++    "s": (235, 190, 145, 255),  # skin
++    "d": (210, 170, 125, 255),  # skin shade
++    "b": (75, 135, 215, 255),  # cooler blue
++    "n": (50, 90, 165, 255),  # dark cooler
++    "y": (240, 200, 70, 255),  # cooler latch
++    "c": (65, 85, 115, 255),  # pants
++    "t": (185, 150, 100, 255),  # strap tan
++    "k": (45, 45, 50, 255),  # eyes/mouth
++    "h": (90, 65, 45, 255),  # hair/brow
++    "l": (220, 220, 215, 255),  # shirt highlight
++    "p": (255, 150, 175, 255),  # scoop pink (held)
++    "m": (180, 230, 180, 255),  # scoop mint (held)
++    "v": (245, 235, 180, 255),  # scoop vanilla (held)
++}
++
++W = 32
++
++def _row(content: str, left: int) -> str:
++    right = W - left - len(content)
++    return "." * left + content + "." * right
++
++def _centered(content: str) -> str:
++    left = (W - len(content)) // 2
++    return _row(content, left)
++
++EMPTY = "." * W
++
++def _overlay_row(base: str, piece: str, px: int) -> str:
++    lst = list(base)
++    for i, ch in enumerate(piece):
++        if ch != ".":
++            lst[px + i] = ch
++    return "".join(lst)
++
++# Build walk A
++WALK_A_ROWS = [EMPTY] * W  # placeholder will replace
++WALK_A_ROWS = [
++    EMPTY,  # 0
++    EMPTY,  # 1
++    _centered("wrwrwrw"),      # 2 hat
++    _centered("wwwwwwwwww"),    # 3
++    _centered("wrwrwrwrwr"),    # 4
++    _centered("wwwwwwwwww"),    # 5
++    _centered("wrwrwrwrwr"),    # 6
++    _centered("wwwwwwwwww"),    # 7
++    _centered("wrwrwrwrwr"),    # 8 brim
++    _centered("ssssss"),        # 9 head
++    _centered("sssshsss"),      #10
++    _centered("sskks skk".replace(" ","")),  #11 will fix
++    _centered("ssssss"),        #12
++    _centered("ssssss"),        #13 neck
++    _centered("wllllw"),         #14 chest
++    _centered("wwwwwwlwww"),     #15 wider shirt
++    _centered("wwwswwswww"),     #16
++    _centered("wwwswwswww"),     #17
++    _centered("wwwswwswww"),     #18
++    _centered("wwwwwwwwww"),     #19 waist
++    _centered("wwwwwwwwwwww"),   #20 shirt bottom wide 12
++    _centered("wwwwwwwwwwww"),   #21
++    _centered("wwwwwwwwwwww"),   #22 cooler area base
++    _centered("wwwwwwwwwwww"),   #23
++    _centered("wwwwwwwwwwww"),   #24
++    _centered("wwwwwwwwwwww"),   #25
++    _centered("ccc....ccc"),     #26 legs
++    _centered("ccc....ccc"),     #27
++    _centered("ccc....ccc"),     #28
++    _centered("ccc....ccc"),     #29
++    _centered("cccc..cccc"),     #30 feet
++    EMPTY,                       #31
++]
++# fix row 11
++WALK_A_ROWS[11] = _centered("sskks ssk".replace(" ",""))  # need valid chars
++WALK_A_ROWS[11] = _centered("sskks ssk".replace(" ",""))
++# actually use simple head with eyes
++WALK_A_ROWS[11] = _centered("sskssk")
++# row 10 hair
++WALK_A_ROWS[10] = _centered("hhhhhh")
++# add skin for face below hair
++WALK_A_ROWS[11] = _centered("sskssk")
++WALK_A_ROWS[12] = _centered("s s s s".replace(" ",""))  # mouth
++WALK_A_ROWS[12] = _centered("ssssss")
++
++# Ensure lengths
++for i,r in enumerate(WALK_A_ROWS):
++    assert len(r)==W, f"{i} {len(r)} {r!r}"
++
++# Add strap diagonal t from left shoulder (~12) to right hip (~20) but keep inside shirt
++# Shirt centered 12 wide from x10 to 21 inclusive
++# Place t inside
++WALK_A_ROWS[14] = _overlay_row(WALK_A_ROWS[14], "t", 13)
++WALK_A_ROWS[15] = _overlay_row(WALK_A_ROWS[15], "t", 14)
++WALK_A_ROWS[16] = _overlay_row(WALK_A_ROWS[16], "t", 15)
++WALK_A_ROWS[17] = _overlay_row(WALK_A_ROWS[17], "t", 16)
++WALK_A_ROWS[18] = _overlay_row(WALK_A_ROWS[18], "t", 17)
++WALK_A_ROWS[19] = _overlay_row(WALK_A_ROWS[19], "t", 18)
++WALK_A_ROWS[20] = _overlay_row(WALK_A_ROWS[20], "t", 18)
++# Cooler: 5x4 blue box centered at 15 (x15-19) overlapping shirt, inside shirt bounds
++base20 = WALK_A_ROWS[20]
++base21 = WALK_A_ROWS[21]
++base22 = WALK_A_ROWS[22]
++base23 = WALK_A_ROWS[23]
++# cooler top row y=21
++WALK_A_ROWS[21] = _overlay_row(base21, "bbbbb", 14)
++WALK_A_ROWS[22] = _overlay_row(base22, "bbybb", 14)
++WALK_A_ROWS[23] = _overlay_row(base23, "bbbbb", 14)
++WALK_A_ROWS[24] = _overlay_row(WALK_A_ROWS[24], "bbbbb", 14)
++
++WALK_A: Grid = tuple(WALK_A_ROWS)
++
++WALK_B_ROWS = WALK_A_ROWS.copy()
++WALK_B_ROWS[26] = _centered("ccc....ccc")
++WALK_B_ROWS[27] = _centered("cc....cc")
++WALK_B_ROWS[28] = _centered("cc.....cc")
++WALK_B_ROWS[29] = _centered("ccc....ccc")
++WALK_B: Grid = tuple(WALK_B_ROWS)
++
++VENDOR_WALK: tuple[Grid, ...] = (WALK_A, WALK_B)
++
++# Windup pose: arms raised holding 3 scoops above hat
++WINDUP_ROWS = WALK_A_ROWS.copy()
++# Arms raised: add skin arms at sides
++WINDUP_ROWS[14] = _row("s..wllllw..s", 10)
++WINDUP_ROWS[15] = _row("sswwwwwwlwwwss", 9)
++# scoops held at top rows 0-1
++WINDUP_ROWS[0] = _row("p...m...v", 11)
++WINDUP_ROWS[1] = _row("ppp.mmm.vvv", 10)
++# keep hat and head
++
++VENDOR_WINDUP: Grid = tuple(WINDUP_ROWS)
++
++THROW_ROWS = WINDUP_ROWS.copy()
++THROW_ROWS[0] = _row("p..m..v", 12)
++THROW_ROWS[1] = _row("pppmmmvvv", 11)
++VENDOR_THROW: Grid = tuple(THROW_ROWS)
++
++class IceCreamVendorView(MonsterView):
++    SPRITES = {
++        "vendor_walk": SpriteSpec(VENDOR_WALK, VENDOR_PALETTE, outline=True),
++        "vendor_windup": SpriteSpec((VENDOR_WINDUP,), VENDOR_PALETTE, outline=True),
++        "vendor_throw": SpriteSpec((VENDOR_THROW,), VENDOR_PALETTE, outline=True),
++    }
++    ANCHOR = (16, 31)
++    POOF_COLOR = (150, 180, 220)
++
++    def frame(self, m: Monster, ctx: DrawContext) -> tuple[str, int]:
++        if m.attack_phase is AttackPhase.WINDUP:
++            cfg = vendor_attack_config(ctx.cfg.monster(m.kind))
++            if m.attack_timer > cfg.windup / 2:
++                return "vendor_windup", 0
++            return "vendor_throw", 0
++        if m.vel.length_sq() > 25.0:
++            return "vendor_walk", int(ctx.anim_time * 6 + m.id) % len(VENDOR_WALK)
++        return "vendor_walk", 0
++
++    def draw_debug(self, canvas: Canvas, m: Monster, ctx: DrawContext) -> None:
++        if m.attack_phase is not AttackPhase.WINDUP:
++            return
++        a = vendor_attack_config(ctx.cfg.monster(m.kind))
++        origin = scoop_position(m, a)
++        canvas.line((255, 230, 60), origin, origin + m.facing * a.max_range)
++        canvas.line((150, 140, 40), origin, hero_hurtbox(ctx.state.hero, ctx.cfg).center)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -15,6 +15,8 @@
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
++from dungeon.render.assets.ice_cream_scoop import IceCreamScoopView
++from dungeon.render.assets.ice_cream_vendor import IceCreamVendorView
+ from dungeon.render.assets.pistol import PistolView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+@@ -24,6 +26,7 @@
+     {
+         "wolf": WolfView,
+         "troll": TrollView,
++        "ice_cream_vendor": IceCreamVendorView,
+     }
+ )
+ 
+@@ -31,6 +34,7 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "ice_cream_scoop": IceCreamScoopView,
+     }
+ )
+ 
+diff --git a/src/dungeon/sim/ai/ice_cream_vendor.py b/src/dungeon/sim/ai/ice_cream_vendor.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/sim/ai/ice_cream_vendor.py
+@@ -0,0 +1,119 @@
++"""Ice cream vendor brain: wandering movement, then MOVE -> WINDUP -> MOVE, firing 3 scoops."""
++
++from __future__ import annotations
++
++import random
++
++from dungeon.config import GameConfig, IceCreamVendorAttackConfig, MonsterConfig
++from dungeon.geometry import ZERO, Vec2
++from dungeon.sim.ai.behaviours import intent_velocity_dir, steer, update_intent
++from dungeon.sim.collision import segment_clear
++from dungeon.sim.combat import hero_hurtbox
++from dungeon.sim.events import ArrowFired, AttackTelegraphStarted, Event
++from dungeon.sim.state import AttackPhase, GameState, Monster, Projectile, Team
++from dungeon.sim.timers import tick
++
++DRAW = AttackPhase.WINDUP
++
++
++def vendor_attack_config(mcfg: MonsterConfig) -> IceCreamVendorAttackConfig:
++    if not isinstance(mcfg.attack, IceCreamVendorAttackConfig):
++        raise TypeError(f"{mcfg.kind} needs a IceCreamVendorAttackConfig")
++    return mcfg.attack
++
++
++def scoop_position(monster: Monster, attack: IceCreamVendorAttackConfig) -> Vec2:
++    bx, by = attack.scoop_offset
++    return Vec2(monster.pos.x + bx, monster.pos.y + by)
++
++
++class IceCreamVendorBrain:
++    def on_spawn(self, monster: Monster, mcfg: MonsterConfig, rng: random.Random) -> None:
++        lo, hi = vendor_attack_config(mcfg).initial_cooldown
++        monster.attack_cooldown = rng.uniform(lo, hi)
++
++    def think(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        dt: float,
++        events: list[Event],
++    ) -> None:
++        a = vendor_attack_config(mcfg)
++        eps = cfg.sim.time_eps
++        origin = scoop_position(monster, a)
++        target = hero_hurtbox(state.hero, cfg).center
++        aim = (target - origin).normalized()
++
++        if monster.attack_phase is AttackPhase.MOVE:
++            monster.attack_cooldown = tick(monster.attack_cooldown, dt, eps)
++            if (
++                monster.attack_cooldown <= 0.0
++                and origin.distance_to(target) <= a.max_range
++                and segment_clear(origin, target, state.room.statics)
++            ):
++                monster.attack_phase = DRAW
++                monster.attack_timer = a.windup
++                monster.intent.timer = 0.0
++                monster.vel = ZERO
++                if aim.length_sq() > 0.0:
++                    monster.facing = aim
++                events.append(AttackTelegraphStarted(monster.id, monster.kind, a.windup))
++                return
++            offset = state.hero.pos - monster.pos
++            update_intent(monster, mcfg, offset.length(), state.rng, dt, eps)
++            direction, factor = intent_velocity_dir(monster, offset.normalized(), cfg)
++            steer(state, monster, mcfg, cfg, direction, factor, dt)
++            if aim.length_sq() > 0.0:
++                monster.facing = aim
++            return
++
++        # WINDUP
++        monster.vel = ZERO
++        monster.attack_timer = tick(monster.attack_timer, dt, eps)
++        if monster.attack_timer > a.aim_lock + eps and aim.length_sq() > 0.0:
++            monster.facing = aim
++        if monster.attack_timer <= 0.0:
++            _fire_scoops(state, monster, a, origin, events)
++            lo, hi = a.cooldown
++            monster.attack_cooldown = state.rng.uniform(lo, hi)
++            monster.attack_phase = AttackPhase.MOVE
++
++    def after_move(
++        self,
++        state: GameState,
++        monster: Monster,
++        mcfg: MonsterConfig,
++        cfg: GameConfig,
++        events: list[Event],
++    ) -> None:
++        pass
++
++
++def _fire_scoops(
++    state: GameState, monster: Monster, a: IceCreamVendorAttackConfig, origin: Vec2, events: list[Event]
++) -> None:
++    direction = monster.facing
++    perp = direction.perp()
++    offsets = [-4.0, 0.0, 4.0]
++    for off in offsets:
++        pid = state.new_id()
++        pos = origin + perp * off
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind="ice_cream_scoop",
++                team=Team.MONSTER,
++                pos=pos,
++                vel=direction * a.projectile_speed,
++                radius=a.projectile_radius,
++                damage=a.projectile_damage,
++                lifetime=a.projectile_lifetime,
++                origin=pos,
++                source_id=monster.id,
++                source_kind=monster.kind,
++            )
++        )
++        events.append(ArrowFired(monster.id, pid, pos, direction))
+diff --git a/src/dungeon/sim/ai/registry.py b/src/dungeon/sim/ai/registry.py
+--- a/src/dungeon/sim/ai/registry.py
++++ b/src/dungeon/sim/ai/registry.py
+@@ -6,6 +6,7 @@
+ from types import MappingProxyType
+ 
+ from dungeon.sim.ai.brain import Brain
++from dungeon.sim.ai.ice_cream_vendor import IceCreamVendorBrain
+ from dungeon.sim.ai.troll import TrollBrain
+ from dungeon.sim.ai.wolf import WolfBrain
+ 
+@@ -13,6 +14,7 @@
+     {
+         "wolf": WolfBrain(),
+         "troll": TrollBrain(),
++        "ice_cream_vendor": IceCreamVendorBrain(),
+     }
+ )
+ 

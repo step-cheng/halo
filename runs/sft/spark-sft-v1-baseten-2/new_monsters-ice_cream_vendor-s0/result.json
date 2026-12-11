@@ -1,0 +1,197 @@
+{
+  "id": "new_monsters-ice_cream_vendor",
+  "sample_index": 0,
+  "base_commit": "22f177c1419fb948587eb223767d4406fcb634ae",
+  "reward": 5.199999999999995,
+  "success": true,
+  "grade": {
+    "status": "passed",
+    "task_id": "new_monsters-ice_cream_vendor",
+    "score": 1.0,
+    "solved": true,
+    "gate": {
+      "untampered": true,
+      "tamper_marks": {},
+      "tests": true,
+      "tests_failed": [],
+      "tests_error": null,
+      "render": true,
+      "render_error": null,
+      "probe": true,
+      "probe_error": null,
+      "names": true,
+      "undefined_names": {}
+    },
+    "checks": [
+      {
+        "name": "new monster 'ice_cream_vendor' has a view",
+        "ok": true,
+        "expected": true,
+        "got": [
+          "ice_cream_vendor",
+          "troll",
+          "wolf"
+        ]
+      },
+      {
+        "name": "monster name",
+        "ok": true,
+        "expected": [
+          "ice_cream_vendor"
+        ],
+        "got": "ice_cream_vendor"
+      },
+      {
+        "name": "projectile name",
+        "ok": true,
+        "expected": [
+          "ice_cream_scoop"
+        ],
+        "got": [
+          "ice_cream_scoop"
+        ]
+      },
+      {
+        "name": "how many start in the room",
+        "ok": true,
+        "expected": 1,
+        "got": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "name": "health",
+        "ok": true,
+        "expected": "high",
+        "got": 10
+      },
+      {
+        "name": "speed",
+        "ok": true,
+        "expected": "medium",
+        "got": 135.00000000000068
+      },
+      {
+        "name": "wanders",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "speed": 135.00000000000068,
+          "retreat_near": 0.2107782969076058,
+          "moving_fraction": 0.8505208333333333,
+          "directness": 0.03795448776235956,
+          "backoff_near": 0.4527777777777778
+        }
+      },
+      {
+        "name": "projectile_speed",
+        "ok": true,
+        "expected": "medium",
+        "got": [
+          380.0
+        ]
+      },
+      {
+        "name": "projectile_count",
+        "ok": true,
+        "expected": 3,
+        "got": [
+          3,
+          3
+        ]
+      },
+      {
+        "name": "spread",
+        "ok": true,
+        "expected": "aimed",
+        "got": {
+          "kind": "aimed",
+          "gaps": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "name": "projectile_radius",
+        "ok": true,
+        "expected": [
+          3.75,
+          6.75
+        ],
+        "got": [
+          5.0
+        ]
+      },
+      {
+        "name": "damage",
+        "ok": true,
+        "expected": "normal",
+        "got": [
+          1
+        ]
+      },
+      {
+        "name": "hurtbox within 1 px of the body",
+        "ok": true,
+        "expected": "<= 1",
+        "got": 0.01171875
+      },
+      {
+        "name": "pulses red only while winding up",
+        "ok": true,
+        "expected": "WINDUP",
+        "got": {
+          "MOVE": false,
+          "WINDUP": true,
+          "ACTIVE": false,
+          "RECOVER": false
+        }
+      },
+      {
+        "name": "flashes white when hit",
+        "ok": true,
+        "expected": true,
+        "got": true
+      },
+      {
+        "name": "its shots hit a still hero on every side",
+        "ok": true,
+        "expected": true,
+        "got": {
+          "error_deg": [
+            -1.27,
+            -1.27,
+            -1.25,
+            -1.3
+          ],
+          "hit": [
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "name": "projectile hitbox matches its sprite",
+        "ok": true,
+        "expected": "radius within the sprite",
+        "got": {}
+      }
+    ],
+    "collateral": []
+  },
+  "stats": {
+    "generations": 48,
+    "tool_calls": 84,
+    "completion_tokens": 44155,
+    "prompt_tokens": 3354204,
+    "cached_prompt_tokens": 3252352,
+    "length_capped": false,
+    "empty_turns": 0
+  }
+}

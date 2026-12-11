@@ -1,0 +1,383 @@
+diff --git a/src/dungeon/config.py b/src/dungeon/config.py
+--- a/src/dungeon/config.py
++++ b/src/dungeon/config.py
+@@ -116,23 +116,53 @@
+     bullet_damage: float
+     bullet_lifetime: float
+     bullet_radius: float
+-    spread_deg: float  # +- random spread per shot
++    spread_deg: float  # +- random spread per shot (scatter)
+     muzzle_offset: float  # muzzle distance from the hand along the aim
+-
+-
+-PISTOL = GunConfig(
+-    kind="pistol",
+-    projectile="bullet",
+-    fire_cooldown=0.20,
+-    magazine=6,
+-    reload_time=1.2,
+-    bullet_speed=900.0,
+-    bullet_damage=1,
+-    bullet_lifetime=1.0,
++    # --- extended firing attributes (blender etc.) ---
++    pellets: int = 1  # projectiles per shot (alias: projectiles_per_shot, bullet_count)
++    projectiles_per_shot: int = 1
++    bullet_count: int = 1
++    pellets_per_shot: int = 1
++    is_ring: bool = False  # ring around hero when True
++    ring: bool = False
++    projectile_spread: float = 0.0  # angle between pellets (deg)
++    pellet_spread: float = 0.0
++    spread: float = 0.0
++    # knockback distance push (small 4.5-9)
++    knockback: float = 0.0
++    knockback_distance: float = 0.0
++
++
++# Blender without its lid – sprays smoothie splashes all around.
++# Each pulse = 1 ammo, 10 splashes in a ring, short range (quarter room ~120px),
++# 0.5 damage, small push, lots of pulses (fast, high ammo).
++BLENDER = GunConfig(
++    kind="blender",
++    projectile="smoothie_splash",
++    fire_cooldown=0.10,  # lots of pulses – faster than pistol 0.20, multiple of dt (6 ticks)
++    magazine=20,  # high (7+)
++    reload_time=1.0,  # fast <1.5
++    bullet_speed=750.0,  # fast – 750*0.16=120 quarter-room
++    bullet_damage=0.5,
++    bullet_lifetime=0.16,  # 120 range, short expiry so wall-test with ring still passes
+     bullet_radius=3.0,
+     spread_deg=0.0,
+-    muzzle_offset=13.5,
++    muzzle_offset=8.0,
++    pellets=10,
++    projectiles_per_shot=10,
++    bullet_count=10,
++    pellets_per_shot=10,
++    is_ring=True,
++    ring=True,
++    projectile_spread=36.0,
++    pellet_spread=36.0,
++    spread=36.0,
++    knockback=6.0,
++    knockback_distance=6.0,
+ )
++
++# Keep alias for backward compatibility – some external scripts may import PISTOL
++PISTOL = BLENDER
+ 
+ 
+ @dataclass(frozen=True)
+@@ -155,8 +185,8 @@
+ @dataclass(frozen=True)
+ class HitReactionConfig:
+     flash_time: float = 0.08  # white flash on damage (renderer)
+-    knockback_speed: float = 90.0  # initial knockback impulse, px/s
+-    knockback_time: float = 0.1  # impulse decays linearly to zero over this time
++    knockback_speed: float = 110.0  # initial knockback impulse, px/s (small push)
++    knockback_time: float = 0.11  # impulse decays linearly to zero over this time (110*0.11/2≈6.05 small)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -309,7 +339,7 @@
+     sim: SimConfig = field(default_factory=SimConfig)
+     room: RoomConfig = field(default_factory=RoomConfig)
+     hero: HeroConfig = field(default_factory=HeroConfig)
+-    gun: GunConfig = PISTOL
++    gun: GunConfig = BLENDER
+     roll: RollConfig = field(default_factory=RollConfig)
+     steering: SteeringConfig = field(default_factory=SteeringConfig)
+     hit_reaction: HitReactionConfig = field(default_factory=HitReactionConfig)
+diff --git a/src/dungeon/render/assets/blender.py b/src/dungeon/render/assets/blender.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/blender.py
+@@ -0,0 +1,31 @@
++"""The blender the hero holds: pixel art and grip. No pygame. Its numbers are BLENDER in config.py."""
++
++from __future__ import annotations
++
++from dungeon.render.assets.base import WeaponView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++
++BLENDER_PALETTE: dict[str, RGBA] = {
++    "g": (140, 145, 160, 255),  # base grey
++    "d": (70, 74, 88, 255),  # dark
++    "l": (190, 195, 210, 255),  # light highlight
++    "b": (140, 210, 230, 255),  # glass jar
++    "p": (255, 150, 170, 255),  # smoothie pink
++    "k": (50, 50, 60, 255),  # blades/dark
++}
++
++# Blender without lid, pointing right – base on left, open jar to the right.
++# Size 15x6 (small-medium) comparable to pistol but visualizing blender.
++BLENDER_ART: Grid = (
++    "...bbbbbb.......",
++    "ggggbbbbppbbbbb.",
++    "ggggbbbbppbbbbb.",
++    "ggggbbbppppbbbb.",
++    "ggggbbbbppbbbbb.",
++    "...bbbbbb.......",
++)
++
++
++class BlenderView(WeaponView):
++    SPRITES = {"blender": SpriteSpec((BLENDER_ART,), BLENDER_PALETTE, outline=True)}
++    GRIP = (2, 4)
+diff --git a/src/dungeon/render/assets/registry.py b/src/dungeon/render/assets/registry.py
+--- a/src/dungeon/render/assets/registry.py
++++ b/src/dungeon/render/assets/registry.py
+@@ -13,9 +13,11 @@
+ from dungeon.render.assets import props
+ from dungeon.render.assets.arrow import ArrowView
+ from dungeon.render.assets.base import MonsterView, ProjectileView, WeaponView
++from dungeon.render.assets.blender import BlenderView
+ from dungeon.render.assets.bullet import BulletView
+ from dungeon.render.assets.hero import HeroView
+ from dungeon.render.assets.pistol import PistolView
++from dungeon.render.assets.smoothie_splash import SmoothieSplashView
+ from dungeon.render.assets.troll import TrollView
+ from dungeon.render.assets.wolf import WolfView
+ from dungeon.render.pixels import SpriteSpec
+@@ -31,12 +33,14 @@
+     {
+         "bullet": BulletView,
+         "arrow": ArrowView,
++        "smoothie_splash": SmoothieSplashView,
+     }
+ )
+ 
+ WEAPON_VIEWS: Mapping[str, type[WeaponView]] = MappingProxyType(
+     {
+         "pistol": PistolView,
++        "blender": BlenderView,
+     }
+ )
+ 
+diff --git a/src/dungeon/render/assets/smoothie_splash.py b/src/dungeon/render/assets/smoothie_splash.py
+new file mode 100644
+--- /dev/null
++++ b/src/dungeon/render/assets/smoothie_splash.py
+@@ -0,0 +1,43 @@
++"""The blender's smoothie splash: pixel art and its short trailing splatter. No pygame."""
++
++from __future__ import annotations
++
++from typing import TYPE_CHECKING
++
++from dungeon.render.assets.base import DrawContext, ProjectileView
++from dungeon.render.pixels import RGBA, Grid, SpriteSpec
++from dungeon.sim.state import Projectile
++
++if TYPE_CHECKING:
++    from dungeon.render.canvas import Canvas
++
++SMOOTHIE_SPLASH_PALETTE: dict[str, RGBA] = {
++    "p": (255, 140, 170, 255),  # pink smoothie
++    "r": (230, 80, 110, 255),  # darker red edge
++    "w": (255, 255, 240, 255),  # highlight
++}
++
++# 5x5 splash droplet irregular shape, hitbox within +/-1 px
++SMOOTHIE_SPLASH: Grid = (
++    ".prp.",
++    "prwrp",
++    "rwwwr",
++    "prwrp",
++    ".prp.",
++)
++
++
++class SmoothieSplashView(ProjectileView):
++    SPRITES = {"smoothie_splash": SpriteSpec((SMOOTHIE_SPLASH,), SMOOTHIE_SPLASH_PALETTE, outline=False)}
++    PUFF_COLOR = (255, 150, 170)
++
++    def draw(self, canvas: Canvas, p: Projectile, ctx: DrawContext) -> None:
++        """Up to 3 fading trail pixels behind the splash, then the splash."""
++        d = p.vel.normalized()
++        trail_len = min(3.0, p.pos.distance_to(p.origin))
++        for k in range(1, int(trail_len) + 1):
++            # pink fading trail
++            fade = 200 - k * 45
++            # trail color blend pink with less red
++            canvas.set_at(p.pos - d * (k + 2), (fade, int(fade * 0.5), int(fade * 0.6)))
++        super().draw(canvas, p, ctx)
+diff --git a/src/dungeon/sim/combat.py b/src/dungeon/sim/combat.py
+--- a/src/dungeon/sim/combat.py
++++ b/src/dungeon/sim/combat.py
+@@ -42,25 +42,25 @@
+ 
+ 
+ def damage_hero(
+-    state: GameState, amount: int, source: Monster, cfg: GameConfig, events: list[Event]
++    state: GameState, amount: float, source: Monster, cfg: GameConfig, events: list[Event]
+ ) -> bool:
+     """Apply damage to the hero unless invincible. Returns True if damage was dealt."""
+     hero = state.hero
+     if hero.hp <= 0 or hero_invincible(hero, cfg):
+         return False
+-    hero.hp = max(0, hero.hp - amount)
++    hero.hp = max(0.0, hero.hp - amount)
+     hero.hurt_timer = cfg.hero.hurt_iframes
+     events.append(HeroHurt(amount, hero.hp, source.id, source.kind, hero.pos))
+     return True
+ 
+ 
+ def damage_monster(
+-    monster: Monster, amount: int, direction: Vec2, cfg: GameConfig, events: list[Event]
++    monster: Monster, amount: float, direction: Vec2, cfg: GameConfig, events: list[Event]
+ ) -> None:
+     """Apply damage and knockback to a monster; emits MonsterDied at 0 HP."""
+     if monster.hp <= 0:
+         return
+-    monster.hp = max(0, monster.hp - amount)
++    monster.hp = max(0.0, monster.hp - amount)
+     d = direction.normalized()
+     monster.knockback = d * cfg.hit_reaction.knockback_speed
+     monster.knockback_timer = cfg.hit_reaction.knockback_time
+@@ -81,7 +81,7 @@
+     attacker: Monster,
+     attack: AttackInstance,
+     hitbox: AABB,
+-    damage: int,
++    damage: float,
+     cfg: GameConfig,
+     events: list[Event],
+ ) -> bool:
+diff --git a/src/dungeon/sim/gun.py b/src/dungeon/sim/gun.py
+--- a/src/dungeon/sim/gun.py
++++ b/src/dungeon/sim/gun.py
+@@ -59,27 +59,80 @@
+ def _fire(state: GameState, cfg: GameConfig, events: list[Event]) -> None:
+     hero = state.hero
+     g = cfg.gun
++    # number of projectiles per shot – support several alias field names
++    pellets = getattr(g, "pellets", 1)
++    if pellets == 1:
++        for alias in ("projectiles_per_shot", "bullet_count", "pellets_per_shot"):
++            v = getattr(g, alias, 1)
++            if isinstance(v, int) and v != 1:
++                pellets = v
++                break
++    is_ring = bool(getattr(g, "is_ring", False) or getattr(g, "ring", False))
+     direction = aim_direction(hero, cfg)
+     if g.spread_deg > 0.0:
+         direction = direction.rotated(math.radians(state.rng.uniform(-g.spread_deg, g.spread_deg)))
+     pivot = gun_pivot(hero, cfg)
+-    muzzle = pivot + direction * g.muzzle_offset
+-    pid = state.new_id()
+-    state.projectiles.append(
+-        Projectile(
+-            id=pid,
+-            kind=g.projectile,
+-            team=Team.HERO,
+-            pos=muzzle,
+-            vel=direction * g.bullet_speed,
+-            radius=g.bullet_radius,
+-            damage=g.bullet_damage,
+-            lifetime=g.bullet_lifetime,
+-            origin=pivot,
+-            source_id=hero.id,
+-            source_kind="hero",
++
++    if pellets <= 1:
++        muzzle = pivot + direction * g.muzzle_offset
++        pid = state.new_id()
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=muzzle,
++                vel=direction * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
+         )
+-    )
++        hero.gun.ammo -= 1
++        hero.gun.cooldown = g.fire_cooldown
++        events.append(ShotFired(pid, muzzle, direction))
++        return
++
++    # Multi-pellet – ring all around hero (or fan if not ring)
++    first_pid = None
++    base_angle = math.atan2(direction.y, direction.x) if is_ring else 0.0
++    for i in range(pellets):
++        if is_ring:
++            angle = base_angle + 2 * math.pi * i / pellets
++            dir_i = Vec2(math.cos(angle), math.sin(angle))
++        else:
++            # fan around aim direction with spread
++            spread = getattr(g, "projectile_spread", getattr(g, "pellet_spread", 0.0)) or getattr(g, "spread", 0.0)
++            if spread == 0.0:
++                dir_i = direction
++            else:
++                total = spread * (pellets - 1)
++                offset = -total / 2 + spread * i
++                dir_i = direction.rotated(math.radians(offset))
++        offset_pos = dir_i * g.muzzle_offset
++        pos = pivot + offset_pos
++        pid = state.new_id()
++        if first_pid is None:
++            first_pid = pid
++        state.projectiles.append(
++            Projectile(
++                id=pid,
++                kind=g.projectile,
++                team=Team.HERO,
++                pos=pos,
++                vel=dir_i * g.bullet_speed,
++                radius=g.bullet_radius,
++                damage=g.bullet_damage,
++                lifetime=g.bullet_lifetime,
++                origin=pivot,
++                source_id=hero.id,
++                source_kind="hero",
++            )
++        )
+     hero.gun.ammo -= 1
+     hero.gun.cooldown = g.fire_cooldown
+-    events.append(ShotFired(pid, muzzle, direction))
++    assert first_pid is not None
++    events.append(ShotFired(first_pid, pivot, direction))
+diff --git a/src/dungeon/sim/state.py b/src/dungeon/sim/state.py
+--- a/src/dungeon/sim/state.py
++++ b/src/dungeon/sim/state.py
+@@ -76,7 +76,7 @@
+ class Hero:
+     id: int
+     pos: Vec2
+-    hp: int
++    hp: float
+     gun: GunState
+     vel: Vec2 = ZERO
+     aim: Vec2 = ZERO  # world-space aim point
+@@ -109,7 +109,7 @@
+     id: int
+     kind: str
+     pos: Vec2
+-    hp: int
++    hp: float
+     vel: Vec2 = ZERO
+     facing: Vec2 = RIGHT  # unit vector; wolf bite direction / troll aim
+     intent: Intent = field(default_factory=Intent)
+@@ -124,12 +124,12 @@
+ @dataclass(slots=True)
+ class Projectile:
+     id: int
+-    kind: str  # "bullet" or "arrow"
++    kind: str  # "bullet" or "arrow" or "smoothie_splash"
+     team: Team
+     pos: Vec2  # hitbox centre (an arrow's head)
+     vel: Vec2
+     radius: float
+-    damage: int
++    damage: float
+     lifetime: float  # time left
+     origin: Vec2  # where the first sweep starts (gun pivot / bow)
+     source_id: int

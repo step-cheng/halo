@@ -14,7 +14,7 @@ GAME_PATH = "game"
 # The grader restores these from the original before running the tests.
 PROTECTED = ("tests", "tools")
 # The game's original build spec and the pygame wheels the sandbox unpacks (``pydeps``) stay out of the agent's copy.
-NOT_IN_WORKSPACE = ("dungeon_crawler_prompt.md", "AGENTS_easy.md", "vendor")
+NOT_IN_WORKSPACE = ("dungeon_crawler_prompt.md", "AGENTS_easy.md", "vendor", "metrics.json")
 # The sandbox passes no PYTHONPATH; test_architecture's subprocess needs the package on it.
 TEST_COMMAND = "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider"
 WORKTREE = "worktree"  # a ref meaning the game/ folder as it is on disk, edits included

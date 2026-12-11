@@ -62,8 +62,8 @@ class BehaviourTable:
 @dataclass(frozen=True)
 class DisplayConfig:
     tile: int = 16  # tile size in logical px
-    scale: float = 2.0  # window pixels per logical pixel
-    alt_scale: float = 1.5  # scale toggled with F
+    scale: float = 1.5  # window pixels per logical pixel
+    alt_scale: float = 2  # scale toggled with F
     max_fps: int = 120  # render frame cap
     title: str = "Dungeon"
 
@@ -137,10 +137,10 @@ PISTOL = GunConfig(
 
 @dataclass(frozen=True)
 class RollConfig:
-    duration: float = 0.35
-    speed_mult: float = 2.2  # roll speed = hero speed * speed_mult
-    iframes: float = 0.25  # invincible for this long from the roll start
-    cooldown: float = 0.6  # counted from the end of the roll
+    duration: float = 0.25
+    speed_mult: float = 1.7  # roll speed = hero speed * speed_mult
+    iframes: float = 0.2  # invincible for this long from the roll start
+    cooldown: float = 1.  # counted from the end of the roll
 
 
 @dataclass(frozen=True)

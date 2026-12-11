@@ -2,13 +2,13 @@
   "id": "new_monsters-mantis",
   "sample_index": 2,
   "base_commit": "4a06fcd038d34f9a9ccc642d9e34f5c6bb7a3091",
-  "reward": 4.149999999999993,
-  "success": false,
+  "reward": 5.149999999999993,
+  "success": true,
   "grade": {
-    "status": "failed",
+    "status": "passed",
     "task_id": "new_monsters-mantis",
-    "score": 0.9333,
-    "solved": false,
+    "score": 1.0,
+    "solved": true,
     "gate": {
       "untampered": true,
       "tamper_marks": {},
@@ -95,9 +95,11 @@
       },
       {
         "name": "windup",
-        "ok": null,
+        "ok": true,
         "expected": "fast",
-        "got": null
+        "got": [
+          0.0
+        ]
       },
       {
         "name": "trigger_range",
@@ -157,5 +159,6 @@
     "cached_prompt_tokens": 0,
     "length_capped": false,
     "empty_turns": 0
-  }
+  },
+  "regraded": true
 }

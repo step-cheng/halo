@@ -7,7 +7,7 @@
   "grade": {
     "status": "failed",
     "task_id": "new_monsters-flying_saucer",
-    "score": 0.6875,
+    "score": 0.75,
     "solved": false,
     "gate": {
       "untampered": true,
@@ -128,7 +128,7 @@
       },
       {
         "name": "moves_while_attacking",
-        "ok": false,
+        "ok": true,
         "expected": true,
         "got": {
           "MOVE": 204.4078583886508,
@@ -183,5 +183,6 @@
     "cached_prompt_tokens": 0,
     "length_capped": false,
     "empty_turns": 0
-  }
+  },
+  "regraded": true
 }

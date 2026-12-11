@@ -1,11 +1,11 @@
 runs/sft/spark-sft-v1-nebius-extra/trajectories.jsonl
 model meta-models/muse-spark-open  episodes 3  tasks 3
-  overall       n=   3 gen_err=  0 success=0.000 mean_score=0.935 score>=0.9=3
-  new_monsters  n=   3 gen_err=  0 success=0.000 mean_score=0.935 score>=0.9=3
-  success@1 (any sample): 0/3
-  tasks solved at least once: []
-  grade status: {'failed': 3}
-  score histogram (floor to 0.1): {'0.9': 3}
+  overall       n=   3 gen_err=  0 success=0.667 mean_score=0.978 score>=0.9=3
+  new_monsters  n=   3 gen_err=  0 success=0.667 mean_score=0.978 score>=0.9=3
+  success@1 (any sample): 2/3
+  tasks solved at least once: ['new_monsters-flying_saucer', 'new_monsters-mantis']
+  grade status: {'passed': 2, 'failed': 1}
+  score histogram (floor to 0.1): {'0.9': 1, '1.0': 2}
   turns/episode              median 42  mean 44.7  p10 39  p90 53  max 53
   tool_calls/episode         median 80  mean 80.0  p10 75  p90 85  max 85
   completion_tokens/episode  median 42261  mean 42530.3  p10 34006  p90 51324  max 51324
@@ -14,7 +14,8 @@ model meta-models/muse-spark-open  episodes 3  tasks 3
   reasoning_turns/episode    median 26  mean 29.0  p10 24  p90 37  max 37
   reasoning chars/turn       median 183  mean 1634.3  p10 0  p90 5822  max 16657  (share of turns with reasoning 0.65)
   tool mix (all episodes): {'read_file': 154, 'run_code': 38, 'run_bash_command': 21, 'write_file': 21, 'list_files': 6}
-  unsolved n=3 medians {'turns': 42, 'tool_calls': 80, 'completion_tokens': 42261}
+  solved   n=2 medians {'turns': 53, 'tool_calls': 85, 'completion_tokens': 51324}
+  unsolved n=1 medians {'turns': 39, 'tool_calls': 75, 'completion_tokens': 42261}
   length-capped episodes 0, empty turns 0
   tokens: prompt 8,922,423  completion 127,591  cached 8,659,104
   cost: $11.70 total, $3.90/episode

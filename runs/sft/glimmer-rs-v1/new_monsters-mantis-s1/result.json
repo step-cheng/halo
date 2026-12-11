@@ -7,7 +7,7 @@
   "grade": {
     "status": "failed",
     "task_id": "new_monsters-mantis",
-    "score": 0.8,
+    "score": 0.8667,
     "solved": false,
     "gate": {
       "untampered": true,
@@ -95,9 +95,11 @@
       },
       {
         "name": "windup",
-        "ok": null,
+        "ok": true,
         "expected": "fast",
-        "got": null
+        "got": [
+          0.0
+        ]
       },
       {
         "name": "trigger_range",
@@ -157,5 +159,6 @@
     "cached_prompt_tokens": 0,
     "length_capped": false,
     "empty_turns": 0
-  }
+  },
+  "regraded": true
 }

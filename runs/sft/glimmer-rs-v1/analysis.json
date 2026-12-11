@@ -5,16 +5,16 @@
   "overall": {
    "n": 212,
    "generation_errors": 0,
-   "success": 0.0472,
-   "mean_score": 0.7166,
-   "score_ge_0.9": 70
+   "success": 0.0519,
+   "mean_score": 0.719,
+   "score_ge_0.9": 72
   },
   "new_monsters": {
    "n": 112,
    "generation_errors": 0,
-   "success": 0.0089,
-   "mean_score": 0.8196,
-   "score_ge_0.9": 38
+   "success": 0.0179,
+   "mean_score": 0.8242,
+   "score_ge_0.9": 40
   },
   "new_weapons": {
    "n": 100,
@@ -26,10 +26,11 @@
  },
  "success_at_k": {
   "k": 4,
-  "solved_tasks": 5,
+  "solved_tasks": 6,
   "tasks": 53,
   "ids": [
    "new_monsters-lawn_sprinkler",
+   "new_monsters-mantis",
    "new_weapons-freeze_ray",
    "new_weapons-hand_crossbow",
    "new_weapons-throwing_stars",
@@ -37,17 +38,17 @@
   ]
  },
  "grade_status": {
-  "failed": 202,
-  "passed": 10
+  "failed": 201,
+  "passed": 11
  },
  "score_histogram": {
   "0.0": 36,
   "0.5": 2,
-  "0.6": 9,
-  "0.7": 22,
-  "0.8": 73,
-  "0.9": 60,
-  "1.0": 10
+  "0.6": 7,
+  "0.7": 24,
+  "0.8": 71,
+  "0.9": 61,
+  "1.0": 11
  },
  "turns": {
   "median": 54,
@@ -112,8 +113,8 @@
  },
  "unsolved": {
   "turns": 54,
-  "tool_calls": 54,
-  "completion_tokens": 19409
+  "tool_calls": 53,
+  "completion_tokens": 19392
  },
  "length_capped": 1,
  "empty_turns": 0,

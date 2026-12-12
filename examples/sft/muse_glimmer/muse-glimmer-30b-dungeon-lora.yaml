@@ -1,4 +1,4 @@
-# SFT — Muse Glimmer 30B LoRA on the rejection-sampled dungeon set (dungeon-rs-v1): solved new-monster and new-weapon
+# SFT — Muse Glimmer 30B LoRA on the rejection-sampled dungeon set (dungeon-rs-v2): solved new-monster and new-weapon
 # episodes from Muse Spark, DeepSeek V4.1 Flash and Glimmer itself, each a multi-turn tool-use conversation with every
 # assistant turn's reasoning. Ulysses context parallelism 2 x FSDP2 data parallelism 2 on one 4-GPU node (H200); the
 # release's two KV heads cap context_parallel_size at 2. The saved adapter is a plain PEFT adapter, loadable on any
@@ -12,7 +12,7 @@ use_liger_kernel: false               # the family's Liger spec offers no fused 
 
 # --- Dataset ---
 dataset:
-- /fs/nexus-scratch/scheng03/halo-competition/datasets/sft/dungeon-rs-v1/all.jsonl
+- /fs/nexus-scratch/scheng03/halo-competition/datasets/sft/dungeon-rs-v2/all.jsonl
 conversation_field: messages
 tools_field: tools                    # the dungeon toolset each episode ran with
 reasoning_effort_field: reasoning_effort
@@ -49,7 +49,7 @@ max_length: 115000                    # longer conversations are dropped, never 
 packing: false
 
 # --- Output ---
-output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/sft-muse-glimmer-30b-dungeon-lora-v1
+output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/sft-muse-glimmer-30b-dungeon-lora-v2
 save_strategy: epoch
 save_only_model: true
 eval_strategy: "no"

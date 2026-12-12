@@ -1,0 +1,95 @@
+# Environmental GRPO — Muse Glimmer 30B on the dungeon new_monsters tasks, LoRA over the merged SFT v1 policy.
+# Starts from dungeon SFT v1 epoch 3 (checkpoint-81) folded into the base by merge_peft_adapters.py --streaming,
+# so step 0 is the SFT policy and a fresh adapter (zero delta) trains on top of it.
+# Reward: the task grader's pass/fail (task_reward: binary), the eval's solve metric.
+# Environment, sampling and turn budget match muse-glimmer-30b-dungeon.yaml (the eval contract).
+# Serve the merged folder with start_vllm_for_halo.sh plus --weight-transfer-config '{"backend":"nccl"}';
+# train with torchrun on the other GPUs. Environment GRPO has no context parallelism: each episode trains whole
+# on one GPU.
+
+# --- Model ---
+model_name_or_path: /scratch1/scheng03/glimmer-30b-sft-v1-ck81-merged
+use_liger_kernel: false
+attn_implementation: flash_attention_3  # head_dim 128; unpinned, a padded script on Hopper resolves to sdpa, which runs
+                                        # Glimmer's sliding layers on FlexAttention: >10x slower at ~100k-token rows
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+
+# --- Parallelism (pure data parallel, ZeRO-3) ---
+fsdp_reshard_after_forward: true
+
+# --- LoRA (same shape as the SFT adapter) ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Environment (as the eval contract) ---
+environment_type: dungeon_swe
+max_turns: 100
+environment_kwargs:
+  hint: agents
+  reasoning_effort: high
+  carry_reasoning: true
+  reasoning_history: all
+  task_reward: binary
+
+# --- Rewards ---
+rewards:
+  - source: environment
+
+# --- Rollout servers ---
+rollout_backend: vllm
+rollout_server_configs:
+- url: "http://localhost:8000"
+  group_port: 51216
+rollout_actor_budget: 32
+max_concurrent_rollouts: 48      # per rank: its 16 episodes of a round plus the prefetched next round
+request_timeout: 600
+max_retries: 1
+episode_timeout: 7200            # a 100-turn episode on one shared server; below DIST_NCCL_TIMEOUT_MINUTES
+enable_prefetch: true            # the next round rolls out while this one trains (one step stale, IS-corrected)
+
+# --- Rollout generation (as the eval contract) ---
+rollout_temperature: 1.0
+rollout_top_p: 0.95
+rollout_top_k: 64
+rollout_reasoning_end_token: "<|eom|>"
+
+# --- Dataset ---
+dataset:
+- prompts/grpo_monsters.jsonl
+prompt_field: prompt
+max_prompt_length: null
+
+# --- GRPO objective (DAPO token-level mean, KL-free) ---
+loss_type: dapo
+num_generations: 8
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: batch
+drop_degenerate_groups: true     # all-pass or all-fail groups carry no signal
+mask_truncated_completions: true # an episode cut by max_turns or the timeout is left out, not punished
+use_chunked_grpo_logprobs: true  # ~200k vocabulary at ~100k-token episodes
+
+# --- Training ---
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 16  # dp 3 x 16 = 48 episodes = 6 groups of 8 per step
+max_steps: 1
+learning_rate: 2.0e-05
+lr_scheduler_type: constant_with_warmup
+warmup_steps: 2
+weight_decay: 0.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs: {use_reentrant: false}
+seed: 42
+
+# --- Output ---
+output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/grpo-muse-glimmer-30b-dungeon-monsters-lora
+save_steps: 5
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: none

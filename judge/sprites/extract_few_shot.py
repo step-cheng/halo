@@ -2,10 +2,10 @@
 
 Each pick is one episode's ``patch.diff``. It is applied onto the episode's base commit, the
 game's sprites are read before and after, and the sprites the episode added or changed are
-written as one python file in the format the sprite prompt asks for
-(``data/sprites/generate_prompt_template.py``): palette, grids, then the view class with
-SPRITES, ANCHOR and POOF_COLOR. Grids are written out in full, so a helper such as
-``*_CAT_TOP`` becomes its rows. ``check_sprites`` then checks the file and renders the PNGs.
+written as one python file in the game's asset format: palette, grids, then the view classes
+with SPRITES, ANCHOR and POOF_COLOR (PUFF_COLOR on a projectile). Grids are written out in
+full, so a helper such as ``*_CAT_TOP`` becomes its rows. Each file is then loaded as the
+judges load it (``load_rows``), which raises if the game could not draw it.
 
 The runs span three layouts of the game: ``render/assets/`` (the current one),
 ``render/sprite_art.py`` with a SPRITES dict, and ``render/sprites.py`` building every
@@ -32,11 +32,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 RUNS = REPO / "game/runs"
 PYTHON = REPO / "game/.venv/bin/python"
-sys.path.insert(0, str(REPO / "data/sprites"))
-from check_sprites import FLOOR, check_sample  # noqa: E402
+sys.path.insert(0, str(HERE.parent))
+from sprite_code import load_rows  # noqa: E402
 
 OUT = HERE / "few-shot-examples"
-SCALE = 8
 
 # (kind, the score you gave it, episode folder under game/runs)
 PICKS = [
@@ -314,20 +313,16 @@ def main() -> None:
         folder.mkdir()
         info = extract_episode(work, kind, RUNS / episode)
         (folder / "sprites.py").write_text(info.pop("code"))
-        row = {"content": f"```python\n{(folder / 'sprites.py').read_text()}```", "expected_sprites": {}}
-        check = check_sample(row, f"{kind}_{score}", folder / "png", SCALE, FLOOR)
-        entry = {
-            "kind": kind,
-            "score": score,
-            "episode": episode,
-            "folder": folder.name,
-            **info,
-            "check": {k: check[k] for k in ("ok", "reason", "detail", "flags", "sprites")},
+        rows = load_rows((folder / "sprites.py").read_text(), f"{kind}_{score}")
+        sprites = {
+            r.name: {"role": r.role, "frames": len(r.frames), "size": [len(r.frames[0][0]), len(r.frames[0])]}
+            for r in rows
         }
-        manifest.append(entry)
-        status = "ok" if check["ok"] else f"REJECTED {check['reason']}: {check['detail']}"
+        manifest.append({
+            "kind": kind, "score": score, "episode": episode, "folder": folder.name, **info, "sprites": sprites,
+        })  # fmt: skip
         print(  # noqa: T201 (the run summary)
-            f"{label:9} {model:40} {info['layout']:10} {status}  sprites={list(check['sprites'])}"
+            f"{label:9} {model:40} {info['layout']:10} sprites={list(sprites)}"
             f"  guessed={info['guessed']}  changed_elsewhere={info['changed_elsewhere']}"
         )
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

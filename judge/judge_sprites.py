@@ -1,9 +1,9 @@
 """Pairwise VLM judging of sprite sets: the judges of the sprite RL reward, checked against hand ratings.
 
-A sprite set (one monster's animations) becomes one PNG: animations stacked top to bottom with dark
-grey lines between them, frames side by side, 14x, over a transparency checkerboard. Two Decisions
-API judges on OpenRouter, ``REWARD_JUDGES``, each give P(A) and P(B) for which set better matches
-the requested look; the reward is their mean P(rollout wins). Per prompt the RL reward plans 24
+A sprite set (one monster's sprites) becomes one PNG: a row per entry of its views' ``SPRITES``,
+stacked top to bottom with dark grey lines between them, frames side by side, 14x, over a
+transparency checkerboard. Two Decisions API judges on OpenRouter, ``REWARD_JUDGES``, each give
+P(A) and P(B) for which set better matches the requested look; the reward is their mean P(rollout wins). Per prompt the RL reward plans 24
 comparisons, each judged once in a random order: the 8 rollouts in a cycle (i vs i+1), and each
 against the same 2 references from the prompt's sprite bank, which every rollout then joins.
 Here, every pair of differently hand-rated examples of a kind is judged in both orders, and the
@@ -31,17 +31,19 @@ from itertools import combinations
 from pathlib import Path
 
 import requests
+from sprite_code import Row, load_rows
+
+# isort: split
+from render_sprite import encode_png  # the game's tools/, which importing sprite_code puts on sys.path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-sys.path.insert(0, str(REPO / "data/sprites"))
-from check_sprites import _execute, _sprites, _views  # noqa: E402
-from dungeon.render.pixels import grid_pixels  # noqa: E402
-from generate_sprites import MAX_ATTEMPTS, RETRY_STATUS, _complete  # noqa: E402
-from render_sprite import encode_png  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
+RETRY_STATUS = {408, 409, 429, 500, 502, 503, 504}
+MAX_ATTEMPTS = 6
+REQUEST_SECONDS = 300
 BASE_URL = "https://openrouter.ai/api/v1"
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 # chosen in calibration: 10/10 and 8/10 pairs in both orders, position shift -0.02 and +0.08
@@ -71,10 +73,15 @@ where a single pixel can be an eye or a claw, not as detailed illustrations, and
 down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
 
 You will be shown two drawings, A and B, of the same requested monster. Each drawing is one image \
-holding its animations as rows, top to bottom, separated by dark grey lines; the frames of an \
-animation are side by side in its row, left to right. Decide which drawing better matches the \
-requested description: its general shape, its colors and its finer details, and how good it looks \
-as pixel art. You must pick one."""
+holding its sprites as rows, top to bottom, separated by dark grey lines, and the text before it \
+names each row: its name in the game's sprite table, whether it is the monster or a projectile the \
+monster fires, and how many frames it has. A row of several frames, side by side left to right, is \
+an animation the game plays in quick succession, such as two frames of a walk that together show the \
+legs moving. A row of one frame is a pose the game holds while it lasts, such as a wind-up or an \
+attack. Use the request and the row names to tell which pose or motion each row is meant to show.
+
+Decide which drawing better matches the requested description: its general shape, its colors and \
+its finer details, its poses and animations, and how good it looks as pixel art. You must pick one."""
 
 SYSTEM = f"""{TASK}
 Return your output as a json object with the single key "preferred", whose value is "A" or "B", \
@@ -90,29 +97,19 @@ def _requests() -> dict[str, str]:
     return requests_
 
 
-def load_animations(code: str, name: str) -> list[tuple[str, list]]:
-    """The animations of sprite code in the sprite prompt's format, run as module ``name``, as
-    (sprite name, [frame pixels]), monster first; raises ``Rejected`` if the code does not render."""
-    monster, projectiles = _views(_execute(code, name), name)
-    return [
-        (sprite, [grid_pixels(tuple(g), spec.palette, sprite, spec.outline) for g in spec.frames])
-        for _, sprite, spec in _sprites([monster, *projectiles])
-    ]
-
-
 def _load_examples() -> list[dict]:
-    """Every hand-rated example with its animations as (name, [frame pixels])."""
+    """Every hand-rated example with its sheet rows."""
     examples = json.loads((EXAMPLES / "manifest.json").read_text())
     for ex in examples:
-        ex["animations"] = load_animations((EXAMPLES / ex["folder"] / "sprites.py").read_text(), ex["folder"])
+        ex["rows"] = load_rows((EXAMPLES / ex["folder"] / "sprites.py").read_text(), ex["folder"])
     return examples
 
 
-def build_sheet(animations: list[tuple[str, list]]) -> list[list[tuple]]:
-    """The RGBA pixel rows of one sprite set's sheet: each animation a row of its frames (one sprite
+def build_sheet(sprite_rows: list[Row]) -> list[list[tuple]]:
+    """The RGBA pixel rows of one sprite set's sheet: each sprite a row of its frames (one sprite
     pixel apart), rows separated by dark grey lines, over a checkerboard where pixels are transparent."""
     strips = []
-    for _, frames in animations:
+    for frames in (r.frames for r in sprite_rows):
         width = (sum(len(f[0]) for f in frames) + len(frames) - 1) * SCALE
         height = max(len(f) for f in frames) * SCALE
         strips.append((frames, width, height))
@@ -156,31 +153,53 @@ def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str
         looks[row["kind"]] = row["request"]
         sides = []
         for side, label in (("a", "A"), ("b", "B")):
-            animations = load_animations((folder / row[f"{side}_dir"] / "sprites.py").read_text(), row[side])
-            sheets[row[side]] = encode_png(build_sheet(animations))
+            sprite_rows = load_rows((folder / row[f"{side}_dir"] / "sprites.py").read_text(), row[side])
+            sheets[row[side]] = encode_png(build_sheet(sprite_rows))
             score = int(labels[row["pair"]] == label)
-            sides.append({"folder": row[side], "kind": row["kind"], "score": score, "animations": animations})
+            sides.append({"folder": row[side], "kind": row["kind"], "score": score, "rows": sprite_rows})
         pairs.append(tuple(sides))
     return pairs, looks, sheets
 
 
-def _rows_text(animations: list[tuple[str, list]]) -> str:
-    """The rows of a sheet, named top to bottom."""
+def _rows_text(sprite_rows: list[Row]) -> str:
+    """The rows of a sheet top to bottom, each by its ``SPRITES`` key, its view and its frame count."""
     names = []
-    for i, (name, frames) in enumerate(animations, 1):
-        count = f"{len(frames)} frames, left to right" if len(frames) > 1 else "1 frame"
-        names.append(f"{i}. {name} ({count})")
+    for i, row in enumerate(sprite_rows, 1):
+        count = f"{len(row.frames)} frames" if len(row.frames) > 1 else "1 frame"
+        names.append(f"{i}. {row.name} ({row.role}, {count})")
     return "; ".join(names)
 
 
 def _messages(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list[dict]:
     parts: list[dict] = [{"type": "text", "text": f"Requested: {looks[pair[0]['kind']]}"}]
     for label, ex in (("A", pair[0]), ("B", pair[1])):
-        rows = _rows_text(ex["animations"])
+        rows = _rows_text(ex["rows"])
         parts.append({"type": "text", "text": f"Drawing {label}, rows top to bottom: {rows}."})
         url = f"data:image/png;base64,{base64.b64encode(sheets[ex['folder']]).decode()}"
         parts.append({"type": "image_url", "image_url": {"url": url}})
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
+
+
+def _post(session: requests.Session, url: str, body: dict) -> dict:
+    """The JSON reply to ``body`` posted to ``url``, retried with backoff on rate limits, server errors
+    and dropped connections; raises RuntimeError on any other HTTP error or after ``MAX_ATTEMPTS``."""
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            resp = session.post(url, json=body, timeout=REQUEST_SECONDS)
+        except (requests.ConnectionError, requests.Timeout) as err:
+            error = repr(err)
+        else:
+            if resp.ok:
+                return resp.json()
+            if resp.status_code not in RETRY_STATUS:
+                raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
+            error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+        if attempt == MAX_ATTEMPTS - 1:
+            break
+        delay = min(60.0, 2**attempt) * (1 + random.random())
+        logger.warning("attempt %d failed (%s); retrying in %.0fs", attempt + 1, error, delay)
+        time.sleep(delay)
+    raise RuntimeError(f"gave up after {MAX_ATTEMPTS} attempts: {error}")
 
 
 def _parse(content: str | None) -> str | None:
@@ -191,12 +210,16 @@ def _parse(content: str | None) -> str | None:
 
 def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict, sheets: dict) -> dict:
     """One judgement of ``pair`` shown as (A, B), with the judge's thinking turned off."""
-    args = argparse.Namespace(
-        model=model, base_url=BASE_URL, temperature=0.0, top_p=1.0, max_tokens=256,
-        extra_body={"reasoning": {"enabled": False}}, reasoning_effort=None, effort_in="body", timeout=300,
-    )  # fmt: skip
+    body = {
+        "model": model,
+        "messages": _messages(pair, looks, sheets),
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "max_tokens": 256,
+        "reasoning": {"enabled": False},
+    }
     try:
-        reply = _complete(session, args, _messages(pair, looks, sheets))
+        reply = _post(session, f"{BASE_URL}/chat/completions", body)
     except RuntimeError as err:  # one refused request is recorded, not fatal to the run
         reply = {"error": str(err), "choices": [{"message": {}}]}
     content = reply["choices"][0]["message"].get("content")
@@ -217,7 +240,7 @@ def _state(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> li
     """The pair as a Decisions API ``state``: the request, then each drawing's rows and image."""
     state: list = [f"Requested: {looks[pair[0]['kind']]}"]
     for label, ex in (("A", pair[0]), ("B", pair[1])):
-        state.append(f"Drawing {label}, rows top to bottom: {_rows_text(ex['animations'])}.")
+        state.append(f"Drawing {label}, rows top to bottom: {_rows_text(ex['rows'])}.")
         url = f"data:image/png;base64,{base64.b64encode(sheets[ex['folder']]).decode()}"
         state.append({"type": "image_url", "image_url": {"url": url}})
     return state
@@ -237,20 +260,10 @@ def _decide(session: requests.Session, model: str, pair: tuple[dict, dict], look
             }
         },
     }
-    reply: dict = {}
-    for attempt in range(MAX_ATTEMPTS):
-        try:
-            resp = session.post(DECISIONS_URL, json=body, timeout=300)
-        except (requests.ConnectionError, requests.Timeout) as err:
-            reply = {"error": repr(err)}
-        else:
-            if resp.ok:
-                reply = resp.json()
-                break
-            reply = {"error": f"HTTP {resp.status_code}: {resp.text[:300]}"}
-            if resp.status_code not in RETRY_STATUS:
-                break
-        time.sleep(min(60.0, 2**attempt) * (1 + random.random()))
+    try:
+        reply = _post(session, DECISIONS_URL, body)
+    except RuntimeError as err:  # one refused request is recorded, not fatal to the run
+        reply = {"error": str(err)}
     answer = (reply.get("answers") or {}).get("preferred") or {}
     probabilities = answer.get("probabilities") or {}
     human = "A" if pair[0]["score"] > pair[1]["score"] else "B"
@@ -336,7 +349,7 @@ def main() -> None:
             sys.exit(f"no pair in {args.pairs / 'labels.csv'} prefers A or B")
     else:
         examples, looks = _load_examples(), _requests()
-        sheets = {ex["folder"]: encode_png(build_sheet(ex["animations"])) for ex in examples}
+        sheets = {ex["folder"]: encode_png(build_sheet(ex["rows"])) for ex in examples}
         (OUT / "sheets").mkdir(parents=True, exist_ok=True)
         for folder, data in sheets.items():
             (OUT / "sheets" / f"{folder}.png").write_bytes(data)

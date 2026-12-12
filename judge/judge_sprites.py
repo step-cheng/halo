@@ -83,6 +83,8 @@ attack. Use the request and the row names to tell which pose or motion each row 
 Decide which drawing better matches the requested description: its general shape, its colors and \
 its finer details, its poses and animations, and how good it looks as pixel art. You must pick one."""
 
+CRITERIA = {"A": "Drawing A is the better one.", "B": "Drawing B is the better one."}
+
 SYSTEM = f"""{TASK}
 Return your output as a json object with the single key "preferred", whose value is "A" or "B", \
 and nothing else."""
@@ -236,7 +238,7 @@ def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], loo
     }
 
 
-def _state(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list:
+def build_state(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list:
     """The pair as a Decisions API ``state``: the request, then each drawing's rows and image."""
     state: list = [f"Requested: {looks[pair[0]['kind']]}"]
     for label, ex in (("A", pair[0]), ("B", pair[1])):
@@ -251,12 +253,12 @@ def _decide(session: requests.Session, model: str, pair: tuple[dict, dict], look
     answered with a probability for each, retried with backoff on rate limits and server errors."""
     body = {
         "model": model,
-        "state": _state(pair, looks, sheets),
+        "state": build_state(pair, looks, sheets),
         "questions": {
             "preferred": {
                 "type": "choice",
                 "instructions": TASK,
-                "criteria": {"A": "Drawing A is the better one.", "B": "Drawing B is the better one."},
+                "criteria": CRITERIA,
             }
         },
     }

@@ -61,11 +61,11 @@ SNAKE_LOOK = (
 TASK = f"""\
 You are a judge for pixel art sprites.
 
-The sprites are small pixel art for a top-down dungeon game, usually 10 to 40 pixels on a side. \
+The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. \
 Each image is enlarged {SCALE}x, so one sprite pixel is a {SCALE}x{SCALE} block, and the white \
 and grey checkerboard behind the sprites marks transparent pixels. Judge them as small pixel art, \
 where a single pixel can be an eye or a claw, not as detailed illustrations, and do not mark them \
-down for being blocky. For scale, the hero is about 10 pixels wide and 14 tall.
+down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
 
 You will be shown two drawings, A and B, of the same requested monster. Each drawing is one image \
 holding its animations as rows, top to bottom, separated by dark grey lines; the frames of an \

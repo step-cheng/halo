@@ -1,5 +1,5 @@
-# Environmental GRPO — Muse Glimmer 30B on the dungeon new_monsters tasks, LoRA over the merged SFT v1 policy.
-# Starts from dungeon SFT v1 epoch 3 (checkpoint-81) folded into the base by merge_peft_adapters.py --streaming,
+# Environmental GRPO — Muse Glimmer 30B on the dungeon new_monsters tasks, LoRA over the merged SFT v2 policy.
+# Starts from dungeon SFT v2 epoch 3 (checkpoint-93) folded into the base by merge_peft_adapters.py --streaming,
 # so step 0 is the SFT policy and a fresh adapter (zero delta) trains on top of it.
 # Reward: the task grader's pass/fail (task_reward: binary), the eval's solve metric.
 # Environment, sampling and turn budget match muse-glimmer-30b-dungeon.yaml (the eval contract).
@@ -8,7 +8,7 @@
 # on one GPU.
 
 # --- Model ---
-model_name_or_path: /scratch1/scheng03/glimmer-30b-sft-v1-ck81-merged
+model_name_or_path: /scratch1/scheng03/glimmer-30b-sft-v2-ck93-merged
 use_liger_kernel: false
 attn_implementation: flash_attention_3  # head_dim 128; unpinned, a padded script on Hopper resolves to sdpa, which runs
                                         # Glimmer's sliding layers on FlexAttention: >10x slower at ~100k-token rows
@@ -34,6 +34,8 @@ environment_kwargs:
   carry_reasoning: true
   reasoning_history: all
   task_reward: binary
+  tool_success_reward: 0.0    # reward is the 0/1 solve only: the defaults (+0.05 a call, -0.1 a failed one)
+  tool_error_penalty: 0.0     # added ~3.5 a 70-turn episode and drowned the objective in smoke 7
 
 # --- Rewards ---
 rewards:
@@ -49,7 +51,7 @@ max_concurrent_rollouts: 48      # per rank: its 16 episodes of a round plus the
 request_timeout: 600
 max_retries: 1
 episode_timeout: 7200            # a 100-turn episode on one shared server; below DIST_NCCL_TIMEOUT_MINUTES
-enable_prefetch: true            # the next round rolls out while this one trains (one step stale, IS-corrected)
+enable_prefetch: true            # the next round rolls out while this one trains (one step stale)
 
 # --- Rollout generation (as the eval contract) ---
 rollout_temperature: 1.0
@@ -73,6 +75,9 @@ scale_rewards: batch
 drop_degenerate_groups: true     # all-pass or all-fail groups carry no signal
 mask_truncated_completions: true # an episode cut by max_turns or the timeout is left out, not punished
 use_chunked_grpo_logprobs: true  # ~200k vocabulary at ~100k-token episodes
+train_on_sampled_tokens: false   # one re-rendered row per episode (assistant spans trained, as in SFT). Per-turn rows
+                                 # repeat the growing prefix every turn: ~25x the compute at 50 turns. Off also turns off
+                                 # the IS correction, so prefetch trains on one-step-stale rounds uncorrected
 
 # --- Training ---
 per_device_train_batch_size: 1
@@ -83,7 +88,8 @@ lr_scheduler_type: constant_with_warmup
 warmup_steps: 2
 weight_decay: 0.0
 gradient_checkpointing: true
-gradient_checkpointing_kwargs: {use_reentrant: false}
+gradient_checkpointing_kwargs: {use_reentrant: false, offload: true}  # checkpointed activations to host RAM: a ~110k-token
+                                                                # episode on one GPU OOMs in backward without it (no CP here)
 seed: 42
 
 # --- Output ---

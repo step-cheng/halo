@@ -9,10 +9,10 @@
 #SBATCH --account=csd-sarahwie
 #SBATCH --partition=csd-h200-cml
 #SBATCH --nodelist=cml35
-#SBATCH --qos=huge-long
+#SBATCH --qos=csd-huge-long   # the account QOS: huge-long caps a job at 256G, too little for activation offload
 #SBATCH --gres=gpu:h200-sxm:4
-#SBATCH --cpus-per-task=32
-#SBATCH --mem=256g
+#SBATCH --cpus-per-task=64
+#SBATCH --mem=900g
 #SBATCH --time=2-00:00:00
 #SBATCH --output=/fs/nexus-scratch/scheng03/halo-competition/logs/%x-%j.out
 set -euo pipefail
@@ -22,7 +22,7 @@ MAIN=$ROOT/halo-private
 RESULTS=/fs/nexus-scratch/scheng03/halo-competition
 HF=/fs/nexus-projects/cot_monitor/HF_HOME
 CONFIG=${CONFIG:-examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon-grpo-lora.yaml}
-export MODEL=${MODEL:-/scratch1/scheng03/glimmer-30b-sft-v1-ck81-merged}
+export MODEL=${MODEL:-/scratch1/scheng03/glimmer-30b-sft-v2-ck93-merged}
 export PORT=8000 DP=1
 [ -f "$MODEL/config.json" ] || { echo "no model at $MODEL (node-local: merge it on this node first)" >&2; exit 1; }
 IFS=, read -ra GPUS <<<"$CUDA_VISIBLE_DEVICES"

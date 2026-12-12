@@ -47,7 +47,7 @@ REQUEST_SECONDS = 300
 BASE_URL = "https://openrouter.ai/api/v1"
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 # chosen in calibration: 10/10 and 8/10 pairs in both orders, position shift -0.02 and +0.08
-REWARD_JUDGES = ("google/gemini-decision-1", "perplexity/pplx-decider-v1.2")
+REWARD_JUDGES = ("microsoft/microsoft-decision-1.1", "perplexity/pplx-decider-v1.2")
 EXAMPLES = HERE / "sprites/few-shot-examples"
 PROMPTS = REPO / "prompts/archived"
 OUT = HERE / "calibration"
@@ -81,7 +81,9 @@ legs moving. A row of one frame is a pose the game holds while it lasts, such as
 attack. Use the request and the row names to tell which pose or motion each row is meant to show.
 
 Decide which drawing better matches the requested description: its general shape, its colors and \
-its finer details, its poses and animations, and how good it looks as pixel art. You must pick one."""
+its finer details, its poses and animations, and how good it looks as pixel art. Judge on visual quality and \
+adherence to the prompt. Simply having more sprites does not make one image better than the other. \
+You must pick one."""
 
 CRITERIA = {"A": "Drawing A is the better one.", "B": "Drawing B is the better one."}
 

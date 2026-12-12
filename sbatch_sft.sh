@@ -26,11 +26,12 @@ trap 'rm -rf "$work"' EXIT
 echo "node $(hostname)  gpus $CUDA_VISIBLE_DEVICES ($NPROC)  config $CONFIG  extra ${EXTRA:-}"
 nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader
 
+SCRATCH1=$([ -d /scratch1 ] && echo 1)   # node-local merged models (sbatch_merge.sh) live there
 apptainer exec --nv --cleanenv \
     --env PYTHONNOUSERSITE=1 --env PYTHONPATH=/workspace --env HF_HOME="$HF" --env HF_HUB_OFFLINE=1 \
     --env TMPDIR="$work" --env HALO_DATA_ROOT="$work" --env HF_DATASETS_CACHE="$work/datasets" \
     --env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True --env WANDB_MODE=disabled \
-    --bind "$MAIN:/workspace" --bind "$RESULTS:$RESULTS" --bind "$HF:$HF" --pwd /workspace \
+    --bind "$MAIN:/workspace" --bind "$RESULTS:$RESULTS" --bind "$HF:$HF" ${SCRATCH1:+--bind /scratch1:/scratch1} --pwd /workspace \
     /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
     torchrun --nproc_per_node="$NPROC" --master_port=$((29500 + SLURM_JOB_ID % 1000)) \
     scripts/training/sft.py "$CONFIG" ${EXTRA:-}

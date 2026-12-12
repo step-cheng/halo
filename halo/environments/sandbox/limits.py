@@ -18,7 +18,7 @@ SANDBOX_DEFAULT_COMPILE_MEMORY_MB = 2048
 LOCAL_FSIZE_LIMIT = 64 * 1024 * 1024
 # RLIMIT_NPROC for the run step. The kernel exempts uid 0, so it binds every bubblewrap run (per user namespace) and
 # `local` only in a container run as another user, where it counts the whole trainer+Ray task set.
-LOCAL_NPROC_LIMIT = 4096
+LOCAL_NPROC_LIMIT = 50000
 # RLIMIT_CPU headroom over the wall-clock timeout, so SIGXCPU only fires as the backstop.
 RLIMIT_CPU_SLACK_SECONDS = 1.0
 MIB = 1024 * 1024

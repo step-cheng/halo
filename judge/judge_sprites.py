@@ -7,15 +7,18 @@ the requested look; the reward is their mean P(rollout wins). Per prompt the RL 
 comparisons, each judged once in a random order: the 8 rollouts in a cycle (i vs i+1), and each
 against the same 2 references from the prompt's sprite bank, which every rollout then joins.
 Here, every pair of differently hand-rated examples of a kind is judged in both orders, and the
-verdicts are compared with the hand ratings. ``--chat`` judges through chat completions instead.
+verdicts are compared with the hand ratings; ``--pairs`` judges instead the rollout pairs of
+``build_rollout_pairs.py`` that ``labels.csv`` prefers a side of. ``--chat`` judges through chat
+completions instead of the Decisions API.
 
-Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py``.
+Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py [--pairs judge/calibration/rollout-pairs]``.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import json
 import logging
 import os
@@ -44,7 +47,7 @@ DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 # chosen in calibration: 10/10 and 8/10 pairs in both orders, position shift -0.02 and +0.08
 REWARD_JUDGES = ("google/gemini-decision-1", "perplexity/pplx-decider-v1.2")
 EXAMPLES = HERE / "sprites/few-shot-examples"
-PROMPTS = REPO / "game/prompts"
+PROMPTS = REPO / "prompts/archived"
 OUT = HERE / "calibration"
 SCALE = 14  # image pixels per sprite pixel
 MARGIN = SCALE  # checkerboard around each animation, so no sprite touches a separator
@@ -78,32 +81,36 @@ Return your output as a json object with the single key "preferred", whose value
 and nothing else."""
 
 
-def _looks() -> dict[str, str]:
-    """The requested look of each example kind, as the agent was asked for it."""
-    looks = {"snake": SNAKE_LOOK}
+def _requests() -> dict[str, str]:
+    """The request of each example kind, its look as the agent was asked for it."""
+    requests_ = {"snake": f"a snake. Look: {SNAKE_LOOK}"}
     for kind, name in (("cat", "medium0"), ("spider", "medium1"), ("bunny", "medium2")):
         text = (PROMPTS / "medium" / f"{name}.md").read_text()
-        looks[kind] = re.search(r"^- Look: (.*)$", text, re.M).group(1)
-    return looks
+        requests_[kind] = f"a {kind}. Look: {re.search(r'^- Look: (.*)$', text, re.M).group(1)}"
+    return requests_
+
+
+def load_animations(code: str, name: str) -> list[tuple[str, list]]:
+    """The animations of sprite code in the sprite prompt's format, run as module ``name``, as
+    (sprite name, [frame pixels]), monster first; raises ``Rejected`` if the code does not render."""
+    monster, projectiles = _views(_execute(code, name), name)
+    return [
+        (sprite, [grid_pixels(tuple(g), spec.palette, sprite, spec.outline) for g in spec.frames])
+        for _, sprite, spec in _sprites([monster, *projectiles])
+    ]
 
 
 def _load_examples() -> list[dict]:
     """Every hand-rated example with its animations as (name, [frame pixels])."""
     examples = json.loads((EXAMPLES / "manifest.json").read_text())
     for ex in examples:
-        code = (EXAMPLES / ex["folder"] / "sprites.py").read_text()
-        namespace = _execute(code, ex["folder"])
-        monster, projectiles = _views(namespace, ex["folder"])
-        ex["animations"] = [
-            (name, [grid_pixels(tuple(g), spec.palette, name, spec.outline) for g in spec.frames])
-            for _, name, spec in _sprites([monster, *projectiles])
-        ]
+        ex["animations"] = load_animations((EXAMPLES / ex["folder"] / "sprites.py").read_text(), ex["folder"])
     return examples
 
 
-def build_sheet(animations: list[tuple[str, list]]) -> bytes:
-    """One PNG of a sprite set: each animation a row of its frames (one sprite pixel apart), rows
-    separated by dark grey lines, over a checkerboard where pixels are transparent."""
+def build_sheet(animations: list[tuple[str, list]]) -> list[list[tuple]]:
+    """The RGBA pixel rows of one sprite set's sheet: each animation a row of its frames (one sprite
+    pixel apart), rows separated by dark grey lines, over a checkerboard where pixels are transparent."""
     strips = []
     for _, frames in animations:
         width = (sum(len(f[0]) for f in frames) + len(frames) - 1) * SCALE
@@ -134,7 +141,27 @@ def build_sheet(animations: list[tuple[str, list]]) -> bytes:
                             )
             left += (len(frame[0]) + 1) * SCALE
         top += strip_h + 2 * MARGIN
-    return encode_png(rows)
+    return rows
+
+
+def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str, str], dict[str, bytes]]:
+    """The pairs of ``build_rollout_pairs.py`` in ``folder`` that ``labels.csv`` prefers a side of, as
+    (A, B) with score 1 on the preferred side; the request of each kind; each rollout's sheet."""
+    with (folder / "labels.csv").open() as f:
+        labels = {row["pair"]: row["preferred"].strip().upper() for row in csv.DictReader(f)}
+    pairs, looks, sheets = [], {}, {}
+    for row in map(json.loads, (folder / "pairs.jsonl").read_text().splitlines()):
+        if labels.get(row["pair"]) not in ("A", "B"):
+            continue
+        looks[row["kind"]] = row["request"]
+        sides = []
+        for side, label in (("a", "A"), ("b", "B")):
+            animations = load_animations((folder / row[f"{side}_dir"] / "sprites.py").read_text(), row[side])
+            sheets[row[side]] = encode_png(build_sheet(animations))
+            score = int(labels[row["pair"]] == label)
+            sides.append({"folder": row[side], "kind": row["kind"], "score": score, "animations": animations})
+        pairs.append(tuple(sides))
+    return pairs, looks, sheets
 
 
 def _rows_text(animations: list[tuple[str, list]]) -> str:
@@ -147,8 +174,7 @@ def _rows_text(animations: list[tuple[str, list]]) -> str:
 
 
 def _messages(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list[dict]:
-    kind = pair[0]["kind"]
-    parts: list[dict] = [{"type": "text", "text": f"Requested: a {kind}. Look: {looks[kind]}"}]
+    parts: list[dict] = [{"type": "text", "text": f"Requested: {looks[pair[0]['kind']]}"}]
     for label, ex in (("A", pair[0]), ("B", pair[1])):
         rows = _rows_text(ex["animations"])
         parts.append({"type": "text", "text": f"Drawing {label}, rows top to bottom: {rows}."})
@@ -189,8 +215,7 @@ def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], loo
 
 def _state(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list:
     """The pair as a Decisions API ``state``: the request, then each drawing's rows and image."""
-    kind = pair[0]["kind"]
-    state: list = [f"Requested: a {kind}. Look: {looks[kind]}"]
+    state: list = [f"Requested: {looks[pair[0]['kind']]}"]
     for label, ex in (("A", pair[0]), ("B", pair[1])):
         state.append(f"Drawing {label}, rows top to bottom: {_rows_text(ex['animations'])}.")
         url = f"data:image/png;base64,{base64.b64encode(sheets[ex['folder']]).decode()}"
@@ -293,31 +318,43 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--render-only", action="store_true", help="write the sheets and send nothing")
     parser.add_argument(
+        "--pairs",
+        type=Path,
+        help="judge the labelled pairs of this build_rollout_pairs.py folder instead of the few-shot examples",
+    )
+    parser.add_argument(
         "--chat",
         action="store_true",
         help="judge through chat completions, thinking off, instead of the Decisions API",
     )
     args = parser.parse_args()
 
-    examples, looks = _load_examples(), _looks()
-    sheets = {ex["folder"]: build_sheet(ex["animations"]) for ex in examples}
-    (OUT / "sheets").mkdir(parents=True, exist_ok=True)
-    for folder, data in sheets.items():
-        (OUT / "sheets" / f"{folder}.png").write_bytes(data)
-    if args.render_only:
-        return
+    if args.pairs:
+        pairs, looks, sheets = _load_rollout_pairs(args.pairs)
+        out = args.pairs
+        if not pairs:
+            sys.exit(f"no pair in {args.pairs / 'labels.csv'} prefers A or B")
+    else:
+        examples, looks = _load_examples(), _requests()
+        sheets = {ex["folder"]: encode_png(build_sheet(ex["animations"])) for ex in examples}
+        (OUT / "sheets").mkdir(parents=True, exist_ok=True)
+        for folder, data in sheets.items():
+            (OUT / "sheets" / f"{folder}.png").write_bytes(data)
+        if args.render_only:
+            return
+        pairs = [(a, b) for a, b in combinations(examples, 2) if a["kind"] == b["kind"] and a["score"] != b["score"]]
+        out = OUT
     if "OPENROUTER_API_KEY" not in os.environ:
         sys.exit("OPENROUTER_API_KEY is not set: run `set -a; source .env; set +a` first")
 
     judges = args.judges.split(",")
-    pairs = [(a, b) for a, b in combinations(examples, 2) if a["kind"] == b["kind"] and a["score"] != b["score"]]
     jobs = [(m, order) for m in judges for a, b in pairs for order in ((a, b), (b, a))]
     session = requests.Session()
     session.headers["Authorization"] = f"Bearer {os.environ['OPENROUTER_API_KEY']}"
     with ThreadPoolExecutor(args.concurrency) as pool:
         judge = _compare if args.chat else _decide
         results = list(pool.map(lambda job: judge(session, job[0], job[1], looks, sheets), jobs))
-    with (OUT / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
+    with (out / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
         for r in results:
             f.write(json.dumps(r) + "\n")
     _summary(results, judges)

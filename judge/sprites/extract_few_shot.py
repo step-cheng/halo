@@ -189,6 +189,15 @@ def _code(kind: str, monster: dict, projectile: dict | None) -> str:
     palettes: dict[str, tuple[dict, dict]] = {}
     body: list[str] = []
     entries: dict[str, str] = {}
+    defined: dict[str, list] = {}  # constant name -> its grids, so a grid two sprites share is written once
+
+    def define(const: str, grids: list, lines: list[str]) -> None:
+        if const in defined:
+            if defined[const] != grids:
+                raise RuntimeError(f"two different grids are both named {const}")
+            return
+        defined[const] = grids
+        body.extend(lines)
 
     def palette_name(s: dict, fallback: str) -> str:
         name = s["palette_name"] or fallback
@@ -200,14 +209,14 @@ def _code(kind: str, monster: dict, projectile: dict | None) -> str:
         pal = palette_name(s, f"{name.split('_')[0].upper()}_PALETTE")
         if len(s["frames"]) > 1 or (s["frames_name"] and len(s["frames"]) == 1 and not s["grid_names"][0]):
             const = s["frames_name"] or name.upper()
-            body += [f"{const}: tuple[Grid, ...] = ("]
+            lines = [f"{const}: tuple[Grid, ...] = ("]
             for g in s["frames"]:
-                body += ["    (", *_grid_lines(g, "        "), "    ),"]
-            body += [")", ""]
+                lines += ["    (", *_grid_lines(g, "        "), "    ),"]
+            define(const, s["frames"], [*lines, ")", ""])
             frames_expr = const
         else:
             const = s["grid_names"][0] or name.upper()
-            body += [f"{const}: Grid = (", *_grid_lines(s["frames"][0], "    "), ")", ""]
+            define(const, s["frames"][:1], [f"{const}: Grid = (", *_grid_lines(s["frames"][0], "    "), ")", ""])
             frames_expr = f"({const},)"
         entries[name] = f'"{name}": SpriteSpec({frames_expr}, {pal}, outline={s["outline"]}),'
 
@@ -244,13 +253,13 @@ def _code(kind: str, monster: dict, projectile: dict | None) -> str:
     return "\n".join(lines).replace("\n\n\n\nclass", "\n\n\nclass") + "\n"
 
 
-def _extract(work: Path, kind: str, episode: str) -> dict:
-    """The pick's code, layout and base commit; ``work`` must lie outside any git tree, or ``git apply`` skips."""
-    run = RUNS / episode
+def extract_episode(work: Path, kind: str, run: Path) -> dict:
+    """The sprite code, layout and base commit of the episode in ``run`` (its ``patch.diff`` and ``result.json``);
+    ``work`` must lie outside any git tree, or ``git apply`` skips."""
     result = json.loads((run / "result.json").read_text())
     commit = result.get("base_commit") or result["grade"]["base_commit"]
     base = _tree(work, commit)
-    game = work / "ep" / episode.replace("/", "__")
+    game = work / "ep" / "__".join(run.parts[-3:])
     shutil.copytree(base, game)
     subprocess.run(["git", "apply", "-p1", str(run / "patch.diff")], cwd=game, check=True, capture_output=True)
     before, after = _dump(base), _dump(game)
@@ -260,11 +269,11 @@ def _extract(work: Path, kind: str, episode: str) -> dict:
 
     if after["layout"] == "assets":
         views = {v["name"]: v for v in after["views"]}
-        mine = [
-            v for v in views.values() if v["role"] == "monster" and any(n.startswith(f"{kind}_") for n in v["sprites"])
-        ]
+        # the monster is the view whose sprites the episode drew: agents name sprites freely
+        # (``knight_move`` for a jousting knight, or the bare kind), so a name prefix misses some
+        mine = [v for v in views.values() if v["role"] == "monster" and any(n in changed for n in v["sprites"])]
         if len(mine) != 1:
-            raise RuntimeError(f"{episode}: expected one {kind} view, found {[v['name'] for v in mine]}")
+            raise RuntimeError(f"{run}: expected one monster view with new sprites, found {[v['name'] for v in mine]}")
         monster = {**mine[0], "sprites": {n: after["sprites"][n] for n in mine[0]["sprites"]}}
         projs = [v for v in views.values() if v["role"] == "projectile" and any(n in changed for n in v["sprites"])]
         projectile = {**projs[0], "sprites": {n: after["sprites"][n] for n in projs[0]["sprites"]}} if projs else None
@@ -286,7 +295,9 @@ def _extract(work: Path, kind: str, episode: str) -> dict:
         "code": _code(kind, monster, projectile),
         "layout": after["layout"],
         "commit": commit,
-        "changed_elsewhere": [n for n in other if not (projectile and n in projectile["sprites"])],
+        "changed_elsewhere": [
+            n for n in other if n not in monster["sprites"] and not (projectile and n in projectile["sprites"])
+        ],
         "guessed": guessed,
     }
 
@@ -301,7 +312,7 @@ def main() -> None:
         folder = OUT / f"{label}__{model}"
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-        info = _extract(work, kind, episode)
+        info = extract_episode(work, kind, RUNS / episode)
         (folder / "sprites.py").write_text(info.pop("code"))
         row = {"content": f"```python\n{(folder / 'sprites.py').read_text()}```", "expected_sprites": {}}
         check = check_sample(row, f"{kind}_{score}", folder / "png", SCALE, FLOOR)

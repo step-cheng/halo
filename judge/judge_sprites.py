@@ -3,15 +3,14 @@
 A sprite set (one monster's sprites) becomes one PNG: a row per entry of its views' ``SPRITES``,
 stacked top to bottom with dark grey lines between them, frames side by side, 14x, over a
 transparency checkerboard. Two Decisions API judges on OpenRouter, ``REWARD_JUDGES``, each give
-P(A) and P(B) for which set better matches the requested look; the reward is their mean P(rollout wins). Per prompt the RL reward plans 24
-comparisons, each judged once in a random order: the 8 rollouts in a cycle (i vs i+1), and each
-against the same 2 references from the prompt's sprite bank, which every rollout then joins.
-Here, every pair of differently hand-rated examples of a kind is judged in both orders, and the
-verdicts are compared with the hand ratings; ``--pairs`` judges instead the rollout pairs of
-``build_rollout_pairs.py`` that ``labels.csv`` prefers a side of. ``--chat`` judges through chat
-completions instead of the Decisions API.
+P(A) and P(B) for which set better matches the requested look; the reward is their mean
+P(rollout wins). Per prompt the RL reward plans 24 comparisons, each judged once in a random order:
+the 8 rollouts in a cycle (i vs i+1), and each against the same 2 references from the prompt's
+sprite bank, which every rollout then joins. Here, each rollout pair of ``build_rollout_pairs.py``
+that ``labels.csv`` prefers a side of is judged in both orders, and the verdicts are compared with
+those picks. ``--chat`` judges through chat completions instead of the Decisions API.
 
-Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py [--pairs judge/calibration/rollout-pairs]``.
+Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py [--pairs FOLDER]``.
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from itertools import combinations
 from pathlib import Path
 
 import requests
@@ -37,7 +35,6 @@ from sprite_code import Row, load_rows
 from render_sprite import encode_png  # the game's tools/, which importing sprite_code puts on sys.path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
 
 logger = logging.getLogger(__name__)
 
@@ -46,10 +43,8 @@ MAX_ATTEMPTS = 6
 REQUEST_SECONDS = 300
 BASE_URL = "https://openrouter.ai/api/v1"
 DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
-# chosen in calibration: 10/10 and 8/10 pairs in both orders, position shift -0.02 and +0.08
+# chosen on the 40 labelled rollout pairs: 85% and 84% of calls agree, position shift -0.01 and +0.03
 REWARD_JUDGES = ("microsoft/microsoft-decision-1.1", "perplexity/pplx-decider-v1.2")
-EXAMPLES = HERE / "sprites/few-shot-examples"
-PROMPTS = REPO / "prompts/archived"
 OUT = HERE / "calibration"
 SCALE = 14  # image pixels per sprite pixel
 MARGIN = SCALE  # checkerboard around each animation, so no sprite touches a separator
@@ -57,11 +52,6 @@ CHECKER_CELL = 8  # smaller than a sprite pixel, so the background never reads a
 CHECKER = ((255, 255, 255, 255), (204, 204, 204, 255))
 SEPARATOR = (88, 88, 88, 255)  # dark grey, apart from the near-black outline every sprite has
 SEPARATOR_PX = 4
-
-SNAKE_LOOK = (
-    "a red snake with white wings. It lies coiled on the ground while it moves, flies into the air "
-    "before it attacks, and spits a relatively large fireball."
-)
 
 TASK = f"""\
 You are a judge for pixel art sprites.
@@ -90,23 +80,6 @@ CRITERIA = {"A": "Drawing A is the better one.", "B": "Drawing B is the better o
 SYSTEM = f"""{TASK}
 Return your output as a json object with the single key "preferred", whose value is "A" or "B", \
 and nothing else."""
-
-
-def _requests() -> dict[str, str]:
-    """The request of each example kind, its look as the agent was asked for it."""
-    requests_ = {"snake": f"a snake. Look: {SNAKE_LOOK}"}
-    for kind, name in (("cat", "medium0"), ("spider", "medium1"), ("bunny", "medium2")):
-        text = (PROMPTS / "medium" / f"{name}.md").read_text()
-        requests_[kind] = f"a {kind}. Look: {re.search(r'^- Look: (.*)$', text, re.M).group(1)}"
-    return requests_
-
-
-def _load_examples() -> list[dict]:
-    """Every hand-rated example with its sheet rows."""
-    examples = json.loads((EXAMPLES / "manifest.json").read_text())
-    for ex in examples:
-        ex["rows"] = load_rows((EXAMPLES / ex["folder"] / "sprites.py").read_text(), ex["folder"])
-    return examples
 
 
 def build_sheet(sprite_rows: list[Row]) -> list[list[tuple]]:
@@ -333,11 +306,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--judges", default=",".join(REWARD_JUDGES), help="comma-separated OpenRouter model ids")
     parser.add_argument("--concurrency", type=int, default=8)
-    parser.add_argument("--render-only", action="store_true", help="write the sheets and send nothing")
     parser.add_argument(
-        "--pairs",
-        type=Path,
-        help="judge the labelled pairs of this build_rollout_pairs.py folder instead of the few-shot examples",
+        "--pairs", type=Path, default=OUT / "rollout-pairs", help="the build_rollout_pairs.py folder to judge"
     )
     parser.add_argument(
         "--chat",
@@ -346,21 +316,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.pairs:
-        pairs, looks, sheets = _load_rollout_pairs(args.pairs)
-        out = args.pairs
-        if not pairs:
-            sys.exit(f"no pair in {args.pairs / 'labels.csv'} prefers A or B")
-    else:
-        examples, looks = _load_examples(), _requests()
-        sheets = {ex["folder"]: encode_png(build_sheet(ex["rows"])) for ex in examples}
-        (OUT / "sheets").mkdir(parents=True, exist_ok=True)
-        for folder, data in sheets.items():
-            (OUT / "sheets" / f"{folder}.png").write_bytes(data)
-        if args.render_only:
-            return
-        pairs = [(a, b) for a, b in combinations(examples, 2) if a["kind"] == b["kind"] and a["score"] != b["score"]]
-        out = OUT
+    pairs, looks, sheets = _load_rollout_pairs(args.pairs)
+    if not pairs:
+        sys.exit(f"no pair in {args.pairs / 'labels.csv'} prefers A or B")
     if "OPENROUTER_API_KEY" not in os.environ:
         sys.exit("OPENROUTER_API_KEY is not set: run `set -a; source .env; set +a` first")
 
@@ -371,7 +329,7 @@ def main() -> None:
     with ThreadPoolExecutor(args.concurrency) as pool:
         judge = _compare if args.chat else _decide
         results = list(pool.map(lambda job: judge(session, job[0], job[1], looks, sheets), jobs))
-    with (out / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
+    with (args.pairs / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
         for r in results:
             f.write(json.dumps(r) + "\n")
     _summary(results, judges)

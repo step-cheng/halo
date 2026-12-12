@@ -29,11 +29,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "sprites"))
-from extract_few_shot import extract_episode  # noqa: E402
-from judge_sprites import CRITERIA, OUT, SEPARATOR, TASK, build_sheet, build_state, encode_png  # noqa: E402
-from sprite_code import Rejected, load_rows  # noqa: E402
+from judge_sprites import CRITERIA, OUT, SEPARATOR, TASK, build_sheet, build_state, encode_png
+from rollout_sprites import extract_episode
+from sprite_code import Rejected, load_rows
 
 SEED = 0
 GLYPH_SCALE = 8  # image pixels per pixel of the A and B labels
@@ -81,12 +79,12 @@ def _rollout_id(episode: Path) -> str:
     return "/".join(episode.parts[-3:])
 
 
-def _extract(work: Path, name: str, episode: Path, out: Path) -> dict:
+def _extract(work: Path, episode: Path, out: Path) -> dict:
     """The rollout's sprite code, written to ``out``, and its sheet rows; raises if it does not render."""
-    info = extract_episode(work, name, episode)
-    rows = load_rows(info["code"], _rollout_id(episode))
+    code = extract_episode(work, episode)
+    rows = load_rows(code, _rollout_id(episode))
     out.mkdir(parents=True, exist_ok=True)
-    (out / "sprites.py").write_text(info["code"])
+    (out / "sprites.py").write_text(code)
     success = json.loads((episode / "result.json").read_text())["success"]
     return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": success}
 
@@ -212,7 +210,7 @@ def main() -> None:
         if episode not in rendered:
             folder = args.out / "sprites" / _rollout_id(episode).replace("/", "__")
             try:
-                rendered[episode] = _extract(work, tasks[_task_id(episode)]["name"], episode, folder)
+                rendered[episode] = _extract(work, episode, folder)
             except (RuntimeError, Rejected, subprocess.CalledProcessError) as err:
                 detail = err.stderr.decode().strip() if isinstance(err, subprocess.CalledProcessError) else err
                 skipped.append({"rollout": _rollout_id(episode), "reason": str(detail)})

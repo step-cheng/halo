@@ -1,22 +1,26 @@
 """Blind A/B sheets of rollout sprite sets, for hand-rating them and checking the reward judges against you.
 
-For each monster task in ``--tasks``, every rollout of it in the ``--anchor`` run and the ``--others`` runs
-has the sprites it added extracted (``extract_episode``) and drawn as the judges see them (``build_sheet``);
-a rollout whose sprites do not render is listed under ``skipped``. Each anchor rollout is paired with every
-other rendered rollout of its monster whose sprites differ, in a random order: ``pairs/pair-NN.png`` holds
-A on the left and B on the right. ``index.html`` shows each pair with its request and saves your
-picks as ``labels.csv``; ``pairs.jsonl`` is the key, read by ``judge_sprites.py --pairs``.
+Half of ``--count`` pairs hold two ``--policy`` rollouts of one monster task, half a policy rollout and an
+``--others`` rollout of it, each pair from a different monster where the rollouts allow. A rollout's sprites
+are extracted (``extract_episode``) and drawn as the judges see them (``build_sheet``); one that does not
+render is listed under ``skipped``, and a pair whose two sets are the same is not used. ``pairs/pair-NN.png``
+holds A on the left and B on the right, each model on each side in half its pairs. ``index.html`` shows each
+pair with its request and saves your picks as ``labels.csv``; ``pairs.jsonl`` is the key, which
+``judge_sprites.py --pairs`` reads.
 
-Run: ``python3 judge/build_rollout_pairs.py --tasks TASKS.jsonl --anchor RUN --others RUN [RUN ...]``.
+Run: ``python3 judge/build_rollout_pairs.py --tasks TASKS.jsonl [...] --policy RUN [...] --others RUN [...]``.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import html
+import itertools
 import json
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +34,6 @@ from extract_few_shot import extract_episode  # noqa: E402
 from judge_sprites import OUT, SEPARATOR, build_sheet, encode_png, load_animations  # noqa: E402
 
 SEED = 0
-MAX_COUNT_LINE = 60  # the longest closing "Add 2 dire wolves to the start of the game." paragraph
 GLYPH_SCALE = 8  # image pixels per pixel of the A and B labels
 GLYPHS = {
     "A": (" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"),
@@ -41,19 +44,34 @@ PAD = (255, 255, 255, 255)
 INK = (30, 30, 30, 255)
 
 
-def _monster_tasks(path: Path) -> list[dict]:
-    """The new-monster tasks of a tasks file, each with its monster's name and its request: the prompt
-    without its closing paragraph, which only says how many to add."""
-    tasks = []
-    for row in map(json.loads, path.read_text().splitlines()):
-        if not row["id"].startswith("new_monsters-"):
-            continue
-        name = json.loads(row["task"])["changes"][0]["params"]["names"][0]
-        *request, count = row["prompt"].strip().split("\n\n")
-        if "\n" in count or len(count) > MAX_COUNT_LINE:
-            raise ValueError(f"{row['id']}: the prompt does not end in a one-line count paragraph: {count!r}")
-        tasks.append({"id": row["id"], "name": name, "request": " ".join(" ".join(request).split())})
+def _monster_tasks(paths: list[Path]) -> dict[str, dict]:
+    """The new-monster tasks of the tasks files by id, each with its monster's name and its request: the
+    prompt on one line. Raises if two files give one id different prompts, since its rollouts would then
+    answer different requests."""
+    tasks, prompts = {}, {}
+    for path in paths:
+        for row in map(json.loads, path.read_text().splitlines()):
+            if not row["id"].startswith("new_monsters-"):
+                continue
+            if prompts.setdefault(row["id"], row["prompt"]) != row["prompt"]:
+                raise ValueError(f"{row['id']}: {path} gives it a different prompt than an earlier tasks file")
+            name = json.loads(row["task"])["changes"][0]["params"]["names"][0]
+            tasks[row["id"]] = {"id": row["id"], "name": name, "request": " ".join(row["prompt"].split())}
     return tasks
+
+
+def _task_id(episode: Path) -> str:
+    """``new_monsters-lich`` for the episode folder ``new_monsters-lich-s3``."""
+    return re.sub(r"-s\d+$", "", episode.name)
+
+
+def _episodes(runs: list[Path]) -> dict[str, list[Path]]:
+    """Every new-monster episode folder of ``runs``, by task id."""
+    found: dict[str, list[Path]] = {}
+    for run in runs:
+        for episode in sorted(run.glob("new_monsters-*-s*")):
+            found.setdefault(_task_id(episode), []).append(episode)
+    return found
 
 
 def _rollout_id(episode: Path) -> str:
@@ -110,13 +128,14 @@ label {{ margin-right: 1.5em; font-size: 1.1em; }}
 Picks are kept in this browser. <button onclick="save()">Download labels.csv</button> <span id="count"></span></div>
 {sections}
 <script>
-const pairs = {pairs};
-const key = p => "sprite-pairs:" + p;
+const pairs = {pairs};  // [pair, token]: a pick is stored under its two rollouts, so a rebuild never inherits it
+const tokens = Object.fromEntries(pairs);
+const key = p => "sprite-pairs:" + tokens[p];
 function count() {{
-  const done = pairs.filter(p => localStorage.getItem(key(p))).length;
+  const done = pairs.filter(([p]) => localStorage.getItem(key(p))).length;
   document.getElementById("count").textContent = done + " / " + pairs.length + " picked";
 }}
-for (const p of pairs) {{
+for (const [p] of pairs) {{
   const v = localStorage.getItem(key(p));
   if (v) document.querySelector(`input[name="${{p}}"][value="${{v}}"]`).checked = true;
   for (const r of document.querySelectorAll(`input[name="${{p}}"]`))
@@ -124,7 +143,8 @@ for (const p of pairs) {{
 }}
 count();
 function save() {{
-  const csv = "pair,preferred\\n" + pairs.map(p => p + "," + (localStorage.getItem(key(p)) || "")).join("\\n") + "\\n";
+  const lines = pairs.map(([p]) => p + "," + (localStorage.getItem(key(p)) || ""));
+  const csv = "pair,preferred\\n" + lines.join("\\n") + "\\n";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {{type: "text/csv"}}));
   a.download = "labels.csv";
@@ -142,9 +162,10 @@ SECTION = """<section><h2>{pair} &middot; {kind}</h2><p class="request"><b>Reque
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--tasks", type=Path, required=True, help="tasks JSONL of the anchor run")
-    parser.add_argument("--anchor", type=Path, required=True, help="run folder whose rollouts every pair holds")
-    parser.add_argument("--others", type=Path, nargs="+", required=True, help="run folders to pair them with")
+    parser.add_argument("--tasks", type=Path, nargs="+", required=True, help="tasks JSONL files of the runs")
+    parser.add_argument("--policy", type=Path, nargs="+", required=True, help="run folders of the trained model")
+    parser.add_argument("--others", type=Path, nargs="+", required=True, help="run folders of another model")
+    parser.add_argument("--count", type=int, default=40, help="pairs to build, half of them policy vs policy")
     parser.add_argument("--out", type=Path, default=OUT / "rollout-pairs")
     args = parser.parse_args()
 
@@ -153,36 +174,76 @@ def main() -> None:
         sys.exit(f"{labels} holds picks, which a rebuild would mismatch: move it away first")
     for sub in ("sprites", "pairs"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
+    tasks = _monster_tasks(args.tasks)
+    policy, others = _episodes(args.policy), _episodes(args.others)
+    missing = sorted(set(policy) - set(tasks))
+    if missing:
+        sys.exit(f"no tasks file holds the prompt of {missing}")
     rng = random.Random(SEED)
     work = Path(tempfile.mkdtemp(prefix="rollout_pairs_"))
-    rows, skipped = [], []
-    for task in _monster_tasks(args.tasks):
-        rendered = {}
-        for run in (args.anchor, *args.others):
-            for episode in sorted(run.glob(f"{task['id']}-s*")):
-                folder = args.out / "sprites" / _rollout_id(episode).replace("/", "__")
-                try:
-                    rendered[episode] = _extract(work, task["name"], episode, folder)
-                except (RuntimeError, Rejected, subprocess.CalledProcessError) as err:
-                    detail = err.stderr.decode().strip() if isinstance(err, subprocess.CalledProcessError) else err
-                    skipped.append({"rollout": _rollout_id(episode), "reason": str(detail)})
-        anchors = [r for e, r in rendered.items() if e.parent == args.anchor]
-        for anchor in anchors:
-            for other in rendered.values():
-                if other is anchor or other["animations"] == anchor["animations"]:
-                    continue
-                a, b = (anchor, other) if rng.random() < 0.5 else (other, anchor)
-                pair = f"pair-{len(rows) + 1:02d}"
-                kind = task["name"].replace("_", " ")
-                rows.append({
-                    "pair": pair, "kind": kind, "request": task["request"],
-                    "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
-                    "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
-                })  # fmt: skip
-                (args.out / "pairs").mkdir(parents=True, exist_ok=True)
-                sheet = _pair_sheet(build_sheet(a["animations"]), build_sheet(b["animations"]))
-                (args.out / "pairs" / f"{pair}.png").write_bytes(sheet)
+    rendered: dict[Path, dict | None] = {}
+    skipped = []
+
+    def render(episode: Path) -> dict | None:
+        if episode not in rendered:
+            folder = args.out / "sprites" / _rollout_id(episode).replace("/", "__")
+            try:
+                rendered[episode] = _extract(work, tasks[_task_id(episode)]["name"], episode, folder)
+            except (RuntimeError, Rejected, subprocess.CalledProcessError) as err:
+                detail = err.stderr.decode().strip() if isinstance(err, subprocess.CalledProcessError) else err
+                skipped.append({"rollout": _rollout_id(episode), "reason": str(detail)})
+                rendered[episode] = None
+        return rendered[episode]
+
+    picked: list[tuple[str, str, dict, dict]] = []
+    used: set[str] = set()
+    plans = (  # (kind of pair, its candidate episode pairs for a task id, the task ids that have any)
+        (
+            "policy-policy",
+            lambda i: list(itertools.combinations(policy[i], 2)),
+            [i for i in policy if len(policy[i]) > 1],
+        ),
+        ("policy-other", lambda i: list(itertools.product(policy[i], others[i])), [i for i in policy if i in others]),
+    )
+    for (match, candidates, ids), quota in zip(plans, (args.count // 2, args.count - args.count // 2), strict=True):
+        rng.shuffle(ids)
+        ids.sort(key=lambda i: i in used)  # monsters no pair holds yet come first
+        taken = 0
+        for task_id in ids:
+            if taken == quota:
+                break
+            options = candidates(task_id)
+            rng.shuffle(options)
+            for first, second in options:
+                x, y = render(first), render(second)
+                if x and y and x["animations"] != y["animations"]:
+                    picked.append((match, task_id, x, y))
+                    used.add(task_id)
+                    taken += 1
+                    break
+        if taken < quota:
+            print(f"only {taken} of {quota} {match} pairs: the rollouts allow no more")  # noqa: T201
     shutil.rmtree(work)
+
+    # each kind of pair shows its first rollout as A in exactly half its pairs, so neither model has a side
+    swaps = {}
+    for match, _, _ in plans:
+        n = sum(p[0] == match for p in picked)
+        swaps[match] = [True] * (n // 2) + [False] * (n - n // 2)
+        rng.shuffle(swaps[match])
+    rng.shuffle(picked)
+    (args.out / "pairs").mkdir(parents=True, exist_ok=True)
+    rows = []
+    for n, (match, task_id, x, y) in enumerate(picked, 1):
+        a, b = (y, x) if swaps[match].pop() else (x, y)
+        pair = f"pair-{n:02d}"
+        rows.append({
+            "pair": pair, "kind": tasks[task_id]["name"].replace("_", " "), "request": tasks[task_id]["request"],
+            "match": match, "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
+            "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
+        })  # fmt: skip
+        sheet = _pair_sheet(build_sheet(a["animations"]), build_sheet(b["animations"]))
+        (args.out / "pairs" / f"{pair}.png").write_bytes(sheet)
 
     (args.out / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (args.out / "skipped.jsonl").write_text("".join(json.dumps(r) + "\n" for r in skipped))
@@ -190,8 +251,10 @@ def main() -> None:
     sections = "\n".join(
         SECTION.format(pair=r["pair"], kind=html.escape(r["kind"]), request=html.escape(r["request"])) for r in rows
     )
-    (args.out / "index.html").write_text(INDEX.format(sections=sections, pairs=json.dumps([r["pair"] for r in rows])))
-    print(f"{len(rows)} pairs, {len(skipped)} rollouts skipped -> {args.out}")  # noqa: T201 (the run summary)
+    tokens = [[r["pair"], hashlib.sha1(f"{r['a']}|{r['b']}".encode()).hexdigest()[:12]] for r in rows]
+    (args.out / "index.html").write_text(INDEX.format(sections=sections, pairs=json.dumps(tokens)))
+    counts = {m: sum(r["match"] == m for r in rows) for m, _, _ in plans}
+    print(f"{len(rows)} pairs {counts}, {len(skipped)} rollouts skipped -> {args.out}")  # noqa: T201 (the run summary)
     for s in skipped:
         print(f"  skipped {s['rollout']}: {s['reason'][:200]}")  # noqa: T201
 

@@ -28,10 +28,10 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE / "sprites"), str(HERE.parent / "data/sprites")]
-from check_sprites import Rejected  # noqa: E402
+sys.path.insert(0, str(HERE / "sprites"))
 from extract_few_shot import extract_episode  # noqa: E402
-from judge_sprites import OUT, SEPARATOR, build_sheet, encode_png, load_animations  # noqa: E402
+from judge_sprites import OUT, SEPARATOR, build_sheet, encode_png  # noqa: E402
+from sprite_code import Rejected, load_rows  # noqa: E402
 
 SEED = 0
 GLYPH_SCALE = 8  # image pixels per pixel of the A and B labels
@@ -80,13 +80,13 @@ def _rollout_id(episode: Path) -> str:
 
 
 def _extract(work: Path, name: str, episode: Path, out: Path) -> dict:
-    """The rollout's sprite code, written to ``out``, and its animations; raises if it does not render."""
+    """The rollout's sprite code, written to ``out``, and its sheet rows; raises if it does not render."""
     info = extract_episode(work, name, episode)
-    animations = load_animations(info["code"], _rollout_id(episode))
+    rows = load_rows(info["code"], _rollout_id(episode))
     out.mkdir(parents=True, exist_ok=True)
     (out / "sprites.py").write_text(info["code"])
     success = json.loads((episode / "result.json").read_text())["success"]
-    return {"id": _rollout_id(episode), "dir": out, "animations": animations, "success": success}
+    return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": success}
 
 
 def _label(letter: str, width: int) -> list[list[tuple]]:
@@ -216,7 +216,7 @@ def main() -> None:
             rng.shuffle(options)
             for first, second in options:
                 x, y = render(first), render(second)
-                if x and y and x["animations"] != y["animations"]:
+                if x and y and x["rows"] != y["rows"]:
                     picked.append((match, task_id, x, y))
                     used.add(task_id)
                     taken += 1
@@ -242,7 +242,7 @@ def main() -> None:
             "match": match, "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
             "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
         })  # fmt: skip
-        sheet = _pair_sheet(build_sheet(a["animations"]), build_sheet(b["animations"]))
+        sheet = _pair_sheet(build_sheet(a["rows"]), build_sheet(b["rows"]))
         (args.out / "pairs" / f"{pair}.png").write_bytes(sheet)
 
     (args.out / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))

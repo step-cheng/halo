@@ -12,7 +12,7 @@ use_liger_kernel: false               # the family's Liger spec offers no fused 
 
 # --- Dataset ---
 dataset:
-- results/datasets/sft/dungeon-rs-v1/all.jsonl
+- /fs/nexus-scratch/scheng03/halo-competition/datasets/sft/dungeon-rs-v1/all.jsonl
 conversation_field: messages
 tools_field: tools                    # the dungeon toolset each episode ran with
 reasoning_effort_field: reasoning_effort
@@ -41,7 +41,7 @@ gradient_checkpointing_kwargs:
   use_reentrant: false
 learning_rate: 1.0e-04
 lr_scheduler_type: cosine
-warmup_steps: 3
+warmup_steps: 4
 weight_decay: 0.005
 
 # --- Sequence Length & Packing ---
@@ -49,7 +49,7 @@ max_length: 115000                    # longer conversations are dropped, never 
 packing: false
 
 # --- Output ---
-output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/sft-muse-glimmer-30b-dungeon-lora
+output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/sft-muse-glimmer-30b-dungeon-lora-v1
 save_strategy: epoch
 save_only_model: true
 eval_strategy: "no"

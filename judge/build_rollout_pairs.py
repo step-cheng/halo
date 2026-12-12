@@ -3,8 +3,8 @@
 Half of ``--count`` pairs hold two ``--policy`` rollouts of one monster task, half a policy rollout and an
 ``--others`` rollout of it, each pair from a different monster where the rollouts allow. A rollout's sprites
 are extracted (``extract_episode``) and drawn as the judges see them (``build_sheet``); one that does not
-render is listed under ``skipped``, and a pair whose two sets are the same is not used. ``pairs/pair-NN.png``
-holds A on the left and B on the right, each model on each side in half its pairs. ``index.html`` shows the
+render is listed under ``skipped``, and a pair whose two sets are the same is not used. Each model is A in
+half its pairs. ``index.html`` shows the
 judges' instructions and each pair exactly as they get it (``build_state``: the request, then each drawing's
 row names and its sheet, ``sheets/pair-NN-A.png``), and saves your picks as ``labels.csv``;
 ``pairs.jsonl`` is the key, which ``judge_sprites.py --pairs`` reads.
@@ -29,19 +29,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from judge_sprites import CRITERIA, OUT, SEPARATOR, TASK, build_sheet, build_state, encode_png
+from judge_sprites import CRITERIA, OUT, TASK, build_sheet, build_state, encode_png
 from rollout_sprites import extract_episode
 from sprite_code import Rejected, load_rows
 
 SEED = 0
-GLYPH_SCALE = 8  # image pixels per pixel of the A and B labels
-GLYPHS = {
-    "A": (" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"),
-    "B": ("#### ", "#   #", "#   #", "#### ", "#   #", "#   #", "#### "),
-}
-GAP = 24  # image pixels between A and B
-PAD = (255, 255, 255, 255)
-INK = (30, 30, 30, 255)
 
 
 def _monster_tasks(paths: list[Path]) -> dict[str, dict]:
@@ -87,31 +79,6 @@ def _extract(work: Path, episode: Path, out: Path) -> dict:
     (out / "sprites.py").write_text(code)
     success = json.loads((episode / "result.json").read_text())["success"]
     return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": success}
-
-
-def _label(letter: str, width: int) -> list[list[tuple]]:
-    """A white band ``width`` wide with ``letter`` drawn centred in it."""
-    glyph = GLYPHS[letter]
-    height = (len(glyph) + 4) * GLYPH_SCALE
-    rows = [[PAD] * width for _ in range(height)]
-    left = (width - len(glyph[0]) * GLYPH_SCALE) // 2
-    for gy, line in enumerate(glyph):
-        for gx, ch in enumerate(line):
-            if ch == "#":
-                for y in range((gy + 2) * GLYPH_SCALE, (gy + 3) * GLYPH_SCALE):
-                    rows[y][left + gx * GLYPH_SCALE : left + (gx + 1) * GLYPH_SCALE] = [INK] * GLYPH_SCALE
-    return rows
-
-
-def _pair_sheet(a: list[list[tuple]], b: list[list[tuple]]) -> bytes:
-    """A's sheet left of B's, each under its letter, split by a dark grey bar."""
-    columns = []
-    for letter, sheet in (("A", a), ("B", b)):
-        width = len(sheet[0])
-        columns.append(_label(letter, width) + sheet)
-    height = max(len(c) for c in columns)
-    columns = [c + [[PAD] * len(c[0]) for _ in range(height - len(c))] for c in columns]
-    return encode_png([ra + [SEPARATOR] * GAP + rb for ra, rb in zip(*columns, strict=True)])
 
 
 INDEX = """<!DOCTYPE html>
@@ -194,7 +161,7 @@ def main() -> None:
     labels = args.out / "labels.csv"
     if labels.exists() and any(row["preferred"].strip() for row in csv.DictReader(labels.open())):
         sys.exit(f"{labels} holds picks, which a rebuild would mismatch: move it away first")
-    for sub in ("sprites", "pairs", "sheets"):
+    for sub in ("sprites", "sheets"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
     tasks = _monster_tasks(args.tasks)
     policy, others = _episodes(args.policy), _episodes(args.others)
@@ -254,8 +221,7 @@ def main() -> None:
         swaps[match] = [True] * (n // 2) + [False] * (n - n // 2)
         rng.shuffle(swaps[match])
     rng.shuffle(picked)
-    for sub in ("pairs", "sheets"):
-        (args.out / sub).mkdir(parents=True, exist_ok=True)
+    (args.out / "sheets").mkdir(parents=True, exist_ok=True)
     rows, sections = [], []
     for n, (match, task_id, x, y) in enumerate(picked, 1):
         a, b = (y, x) if swaps[match].pop() else (x, y)
@@ -265,8 +231,6 @@ def main() -> None:
             "match": match, "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
             "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
         })  # fmt: skip
-        sheet = _pair_sheet(build_sheet(a["rows"]), build_sheet(b["rows"]))
-        (args.out / "pairs" / f"{pair}.png").write_bytes(sheet)
         sheets, files = {}, {}
         for side, label in ((a, "A"), (b, "B")):  # named by pair and side, so no path gives the model away
             sheets[side["id"]] = encode_png(build_sheet(side["rows"]))

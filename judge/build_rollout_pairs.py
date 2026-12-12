@@ -4,9 +4,10 @@ Half of ``--count`` pairs hold two ``--policy`` rollouts of one monster task, ha
 ``--others`` rollout of it, each pair from a different monster where the rollouts allow. A rollout's sprites
 are extracted (``extract_episode``) and drawn as the judges see them (``build_sheet``); one that does not
 render is listed under ``skipped``, and a pair whose two sets are the same is not used. ``pairs/pair-NN.png``
-holds A on the left and B on the right, each model on each side in half its pairs. ``index.html`` shows each
-pair with its request and saves your picks as ``labels.csv``; ``pairs.jsonl`` is the key, which
-``judge_sprites.py --pairs`` reads.
+holds A on the left and B on the right, each model on each side in half its pairs. ``index.html`` shows the
+judges' instructions and each pair exactly as they get it (``build_state``: the request, then each drawing's
+row names and its sheet, ``sheets/pair-NN-A.png``), and saves your picks as ``labels.csv``;
+``pairs.jsonl`` is the key, which ``judge_sprites.py --pairs`` reads.
 
 Run: ``python3 judge/build_rollout_pairs.py --tasks TASKS.jsonl [...] --policy RUN [...] --others RUN [...]``.
 """
@@ -14,6 +15,7 @@ Run: ``python3 judge/build_rollout_pairs.py --tasks TASKS.jsonl [...] --policy R
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import hashlib
 import html
@@ -30,7 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "sprites"))
 from extract_few_shot import extract_episode  # noqa: E402
-from judge_sprites import OUT, SEPARATOR, build_sheet, encode_png  # noqa: E402
+from judge_sprites import CRITERIA, OUT, SEPARATOR, TASK, build_sheet, build_state, encode_png  # noqa: E402
 from sprite_code import Rejected, load_rows  # noqa: E402
 
 SEED = 0
@@ -120,12 +122,21 @@ INDEX = """<!DOCTYPE html>
 body {{ font-family: sans-serif; margin: 2em; max-width: 1400px; }}
 section {{ border-top: 1px solid #ccc; padding: 1em 0; }}
 img {{ max-width: 100%; image-rendering: pixelated; }}
-.request {{ color: #333; max-width: 70em; }}
+.judge {{ background: #f6f6f6; border: 1px solid #ddd; padding: .5em 1em; }}
+.judge p {{ font-family: monospace; white-space: pre-wrap; }}
+.drawings {{ display: flex; flex-wrap: wrap; gap: 2em; align-items: flex-start; }}
+.drawings > div {{ flex: 1 1 30em; }}
+pre {{ white-space: pre-wrap; }}
 label {{ margin-right: 1.5em; font-size: 1.1em; }}
-#bar {{ position: sticky; top: 0; background: #fff; padding: .5em 0; border-bottom: 1px solid #ccc; }}
+#bar {{ position: sticky; top: 0; background: #fff; padding: .5em 0; border-bottom: 1px solid #ccc; z-index: 1; }}
 </style></head><body>
-<div id="bar"><b>Which drawing better matches the requested look, as pixel art?</b> A is left, B is right.
-Picks are kept in this browser. <button onclick="save()">Download labels.csv</button> <span id="count"></span></div>
+<div id="bar"><b>Which drawing better matches the request?</b> Each grey box is exactly what the judges get:
+the text and images below, in order (A first, shown left; B second, shown right). They see every pair in both
+orders. Picks are kept in this browser. <button onclick="save()">Download labels.csv</button>
+<span id="count"></span></div>
+<details open><summary><b>The judges' instructions</b> (sent with every pair)</summary>
+<pre class="judge">{task}</pre>
+<p>The answer is a choice between: {criteria}</p></details>
 {sections}
 <script>
 const pairs = {pairs};  // [pair, token]: a pick is stored under its two rollouts, so a rebuild never inherits it
@@ -153,11 +164,24 @@ function save() {{
 </script></body></html>
 """
 
-SECTION = """<section><h2>{pair} &middot; {kind}</h2><p class="request"><b>Requested:</b> {request}</p>
-<img src="pairs/{pair}.png" alt="{pair}"><p>
+SECTION = """<section><h2>{pair}</h2>
+<div class="judge">{state}</div><p>
 <label><input type="radio" name="{pair}" value="A"> A</label>
 <label><input type="radio" name="{pair}" value="B"> B</label>
 <label><input type="radio" name="{pair}" value="tie"> tie</label></p></section>"""
+
+
+def _judge_view(state: list, files: dict[str, str]) -> str:
+    """The HTML of a Decisions API ``state``, with each image shown from its file in ``files`` (by data URL):
+    the request, then the two drawings side by side, each its rows' text over its sheet."""
+    request, *drawings = state
+    if not isinstance(request, str) or len(drawings) != 4 or not all(isinstance(t, str) for t in drawings[::2]):
+        raise ValueError("build_state no longer gives the request, then text and an image per drawing")
+    columns = [
+        f'<div><p>{html.escape(text)}</p><img src="{files[image["image_url"]["url"]]}" alt=""></div>'
+        for text, image in zip(drawings[::2], drawings[1::2], strict=True)
+    ]
+    return f'<p>{html.escape(request)}</p><div class="drawings">{"".join(columns)}</div>'
 
 
 def main() -> None:
@@ -172,7 +196,7 @@ def main() -> None:
     labels = args.out / "labels.csv"
     if labels.exists() and any(row["preferred"].strip() for row in csv.DictReader(labels.open())):
         sys.exit(f"{labels} holds picks, which a rebuild would mismatch: move it away first")
-    for sub in ("sprites", "pairs"):
+    for sub in ("sprites", "pairs", "sheets"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
     tasks = _monster_tasks(args.tasks)
     policy, others = _episodes(args.policy), _episodes(args.others)
@@ -232,8 +256,9 @@ def main() -> None:
         swaps[match] = [True] * (n // 2) + [False] * (n - n // 2)
         rng.shuffle(swaps[match])
     rng.shuffle(picked)
-    (args.out / "pairs").mkdir(parents=True, exist_ok=True)
-    rows = []
+    for sub in ("pairs", "sheets"):
+        (args.out / sub).mkdir(parents=True, exist_ok=True)
+    rows, sections = [], []
     for n, (match, task_id, x, y) in enumerate(picked, 1):
         a, b = (y, x) if swaps[match].pop() else (x, y)
         pair = f"pair-{n:02d}"
@@ -244,15 +269,26 @@ def main() -> None:
         })  # fmt: skip
         sheet = _pair_sheet(build_sheet(a["rows"]), build_sheet(b["rows"]))
         (args.out / "pairs" / f"{pair}.png").write_bytes(sheet)
+        sheets, files = {}, {}
+        for side, label in ((a, "A"), (b, "B")):  # named by pair and side, so no path gives the model away
+            sheets[side["id"]] = encode_png(build_sheet(side["rows"]))
+            (args.out / "sheets" / f"{pair}-{label}.png").write_bytes(sheets[side["id"]])
+            url = f"data:image/png;base64,{base64.b64encode(sheets[side['id']]).decode()}"
+            files[url] = f"sheets/{pair}-{label}.png"
+        kind = rows[-1]["kind"]
+        sides = tuple({"folder": side["id"], "kind": kind, "rows": side["rows"]} for side in (a, b))
+        state = build_state(sides, {kind: tasks[task_id]["request"]}, sheets)
+        sections.append(SECTION.format(pair=pair, state=_judge_view(state, files)))
 
     (args.out / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (args.out / "skipped.jsonl").write_text("".join(json.dumps(r) + "\n" for r in skipped))
     labels.write_text("pair,preferred\n" + "".join(f"{r['pair']},\n" for r in rows))
-    sections = "\n".join(
-        SECTION.format(pair=r["pair"], kind=html.escape(r["kind"]), request=html.escape(r["request"])) for r in rows
-    )
     tokens = [[r["pair"], hashlib.sha1(f"{r['a']}|{r['b']}".encode()).hexdigest()[:12]] for r in rows]
-    (args.out / "index.html").write_text(INDEX.format(sections=sections, pairs=json.dumps(tokens)))
+    criteria = "; ".join(f"{k}: {html.escape(v)}" for k, v in CRITERIA.items())
+    page = INDEX.format(
+        task=html.escape(TASK), criteria=criteria, sections="\n".join(sections), pairs=json.dumps(tokens)
+    )
+    (args.out / "index.html").write_text(page)
     counts = {m: sum(r["match"] == m for r in rows) for m, _, _ in plans}
     print(f"{len(rows)} pairs {counts}, {len(skipped)} rollouts skipped -> {args.out}")  # noqa: T201 (the run summary)
     for s in skipped:

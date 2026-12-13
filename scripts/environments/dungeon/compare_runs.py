@@ -2,7 +2,7 @@
 patched game raised nothing, and the new monster's or weapon's sprite sheet renders: ``sprite.json`` from
 ``judge/render_eval_sprites.py``), the solve rate (the task grader's verdict), reasoning length, completion tokens,
 tool calls and turns. Writes summary.md and summary.json to --out.
-    python3 -m scripts.environments.dungeon.compare_runs RUN_DIR [...] [--sample 0] [--out DIR]
+    python3 scripts/environments/dungeon/compare_runs.py RUN_DIR [...] [--sample 0] [--out DIR]
 """
 
 import argparse
@@ -10,7 +10,7 @@ import json
 import statistics
 from pathlib import Path
 
-from scripts.environments.dungeon.analyze_eval import episode_row, grade_of
+from analyze_eval import episode_row, grade_of  # the sibling script
 
 AREAS = ("new_monsters", "new_weapons")
 SPREAD_FIELDS = ("reasoning_chars", "completion_tokens", "tool_calls", "turns")

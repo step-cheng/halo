@@ -58,7 +58,7 @@ for step in "$@"; do
     render) render $(for run in $(runs); do echo "$EVALS/$run"; done) ;;
     render-existing) render "$EVALS/glimmer-30b-base" "$EVALS/glimmer-30b-sft-v2-ck93" ;;
     summarize)
-        (cd "$HERE" && "$CONDA_PY/python" -m scripts.environments.dungeon.compare_runs \
+        (cd "$HERE" && "$CONDA_PY/python" scripts/environments/dungeon/compare_runs.py \
             "$EVALS/glimmer-30b-base" "$EVALS/glimmer-30b-sft-v2-ck93" \
             $(for run in $(runs); do echo "$EVALS/$run"; done) --sample 0 --out "$EVALS/summary") ;;
     *) echo "unknown step $step" >&2; exit 1 ;;

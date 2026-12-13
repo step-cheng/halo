@@ -66,7 +66,10 @@ def _vllm_image() -> modal.Image:
     image = (
         modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0")
         .entrypoint([])
-        .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'")
+        .run_commands(
+            "ln -sf /usr/bin/python3 /usr/local/bin/python",  # Modal finds the image's Python as `python`
+            f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'",
+        )
         .env({"VLLM_SERVER_DEV_MODE": "0"})  # no weight-sync routes on a tunnelled server
     )
     if modal.is_local():

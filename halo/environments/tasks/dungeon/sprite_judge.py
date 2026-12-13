@@ -33,17 +33,14 @@ CHECKER = ((255, 255, 255, 255), (204, 204, 204, 255))
 SEPARATOR = (88, 88, 88, 255)  # dark grey, apart from the near-black outline every sprite has
 SEPARATOR_PX = 4
 
-_OPENING = f"""\
-You are a judge for pixel art sprites.
+MONSTER_TASK = f"""You are a judge for pixel art sprites, focusing on monsters.
 
 The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. \
 Each image is enlarged {SCALE}x, so one sprite pixel is a {SCALE}x{SCALE} block, and the white \
 and grey checkerboard behind the sprites marks transparent pixels. Judge them as small pixel art, \
-where a single pixel can be an eye or a claw, not as detailed illustrations, and do not mark them \
+where a couple pixels can be an eye or a claw, not as detailed illustrations, and do not mark them \
 down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
 
-"""
-MONSTER_TASK = f"""{_OPENING}\
 You will be shown two drawings, A and B, of the same requested monster. Each drawing is one image \
 holding its sprites as rows, top to bottom, separated by dark grey lines, and the text before it \
 names each row: its name in the game's sprite table, whether it is the monster or a projectile the \
@@ -56,7 +53,14 @@ Decide which drawing better matches the requested description: its general shape
 its finer details, its poses and animations, and how good it looks as pixel art. Judge on visual quality and \
 adherence to the prompt. Simply having more sprites does not make one image better than the other. \
 You must pick one."""
-WEAPON_TASK = f"""{_OPENING}\
+WEAPON_TASK = f"""You are a judge for pixel art sprites, focusing on weapons.
+
+The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. \
+Each image is enlarged {SCALE}x, so one sprite pixel is a {SCALE}x{SCALE} block, and the white and \
+grey checkerboard behind the sprites marks transparent pixels. Judge them as small pixel art, \
+where a couple pixels can be a trigger or a blade tip, not as detailed illustrations, and do not mark them \
+down for being blocky. For scale, the default pistol in the game is about 14 pixels wide and 6 tall.
+
 You will be shown two drawings, A and B, of the same requested weapon: the gun the hero holds and \
 what it fires. Each drawing is one image holding its sprites as rows, top to bottom, separated by \
 dark grey lines, and the text before it names each row: its name in the game's sprite table, whether \

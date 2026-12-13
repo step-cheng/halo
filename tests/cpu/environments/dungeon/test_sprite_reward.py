@@ -289,6 +289,8 @@ def test_a_group_whose_sheets_show_two_subjects_is_refused(tmp_path: Path) -> No
 def test_judges_are_given_per_subject_and_a_subject_left_out_gets_the_reward_judges() -> None:
     assert SpriteRewardConfig(judges=["a"]).judges == {"monster": ("a",), "weapon": ("a",)}
     assert SpriteRewardConfig(judges={"weapon": ["w"]}).judges == {"monster": REWARD_JUDGES, "weapon": ("w",)}
+    assert SpriteRewardConfig(weight=0.5).weight == {"monster": 0.5, "weapon": 0.5}
+    assert SpriteRewardConfig(weight={"weapon": 0.25}).weight == {"monster": 1.0, "weapon": 0.25}
 
 
 def test_each_area_reports_its_sprites_with_their_subject() -> None:
@@ -318,6 +320,8 @@ def test_a_resumed_run_drops_the_bank_sheets_of_the_steps_it_trains_again(tmp_pa
         {"judges": {"weapon": []}},
         {"references": -1},
         {"weight": float("nan")},
+        {"weight": {"weapon": -0.5}},
+        {"weight": {"dragon": 1.0}},
         {"concurrency": 0},
         {"seed_bank": "x"},
     ],
@@ -330,9 +334,32 @@ def test_a_bad_sprite_reward_setting_is_refused(config: dict) -> None:
 def test_weight_zero_builds_no_reward_and_needs_no_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
     assert build_sprite_reward(SpriteRewardConfig(weight=0.0), str(tmp_path), G) is None
+    assert build_sprite_reward(SpriteRewardConfig(weight={"monster": 0, "weapon": 0}), str(tmp_path), G) is None
     assert not (tmp_path / "sprite_bank").exists()
     with pytest.raises(RuntimeError, match=API_KEY_VARIABLE):
-        build_sprite_reward(SpriteRewardConfig(weight=1.0), str(tmp_path), G)
+        build_sprite_reward(SpriteRewardConfig(weight={"monster": 0.0}), str(tmp_path), G)  # weapons still at 1
+
+
+def test_each_subject_is_scaled_by_its_weight_and_a_subject_at_zero_is_never_judged(tmp_path: Path) -> None:
+    calls: list[Subject] = []
+
+    def judge(model: str, subject: Subject, request: str, a: Drawing, b: Drawing) -> float:
+        calls.append(subject)
+        return 0.5  # every comparison a coin flip: each bonus is exactly half its subject's weight
+
+    monsters = [_result(_drawing(q)) for q in range(1, G + 1)]
+    weapons = [_result(_drawing(q), task=WEAPON_TASK, subject="weapon") for q in range(1, G + 1)]
+    _reward(tmp_path / "a", judge=judge, weight={"monster": 1.0, "weapon": 0.25}).apply(monsters + weapons, step=0)
+    assert [r.metrics[REWARD_COMPONENT] for r in monsters] == pytest.approx([0.5] * G)
+    assert [r.metrics[REWARD_COMPONENT] for r in weapons] == pytest.approx([0.125] * G)
+    calls.clear()
+    monsters = [_result(_drawing(q)) for q in range(1, G + 1)]
+    weapons = [_result(_drawing(q), task=WEAPON_TASK, subject="weapon") for q in range(1, G + 1)]
+    reward = _reward(tmp_path / "b", judge=judge, weight={"weapon": 0.0})
+    reward.apply(monsters + weapons, step=0)
+    assert set(calls) == {"monster"}
+    assert all(REWARD_COMPONENT not in w.metrics and w.total_reward == 1.0 for w in weapons)
+    assert len(reward.bank.sheets("new_weapons-crossbow")) == G  # its solved sheets still join the bank
 
 
 def test_the_drawing_the_env_attaches_is_what_the_judges_get() -> None:

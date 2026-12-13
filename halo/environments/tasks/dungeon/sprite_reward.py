@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import get_args
+from typing import Any, get_args
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -46,36 +46,46 @@ API_KEY_VARIABLE = HOSTED_API_KEY_VARIABLES["openrouter.ai"]
 Judge = Callable[[str, Subject, str, Drawing, Drawing], float | None]
 
 
+def _per_subject(key: str, value: Any, default: Any) -> dict[Subject, Any]:
+    """``value`` for every subject: one value for all, or a mapping of subject to value in which a subject left out
+    gets ``default``. Raises on a subject the judges do not know."""
+    subjects = get_args(Subject)
+    given = value if isinstance(value, Mapping) else dict.fromkeys(subjects, value)
+    unknown = set(given) - set(subjects)
+    if unknown:
+        raise ValueError(f"sprite_reward.{key} names unknown subjects {sorted(unknown)}; known: {list(subjects)}")
+    return {subject: given.get(subject, default) for subject in subjects}
+
+
 @dataclass(frozen=True)
 class SpriteRewardConfig:
-    """``environment_kwargs.sprite_reward``: the judges averaged for each subject, the bank references each rollout
-    meets, the reward's weight and the judge calls in flight. ``judges`` is one list for every subject, or a mapping
-    of subject to list in which a subject left out gets ``REWARD_JUDGES``; it is normalized to the mapping."""
+    """``environment_kwargs.sprite_reward``: the judges averaged and the reward's weight for each subject, the bank
+    references each rollout meets and the judge calls in flight. ``judges`` and ``weight`` are each one value for
+    every subject or a mapping of subject to value, a subject left out getting the default; both are normalized to
+    the mapping. A subject at weight 0 is never judged."""
 
     judges: Sequence[str] | Mapping[str, Sequence[str]] = REWARD_JUDGES
     references: int = 2
-    weight: float = 1.0
+    weight: float | Mapping[str, float] = 1.0
     concurrency: int = 16
 
     def __post_init__(self) -> None:
-        subjects = get_args(Subject)
-        given = self.judges if isinstance(self.judges, Mapping) else dict.fromkeys(subjects, self.judges)
-        unknown = set(given) - set(subjects)
-        if unknown:
-            raise ValueError(f"sprite_reward.judges names unknown subjects {sorted(unknown)}; known: {list(subjects)}")
-        if any(isinstance(models, str) for models in given.values()):
+        judges = _per_subject("judges", self.judges, REWARD_JUDGES)
+        if any(isinstance(models, str) for models in judges.values()):
             raise TypeError("sprite_reward.judges takes lists of model ids, not a bare string")
-        judges = {subject: tuple(given.get(subject, REWARD_JUDGES)) for subject in subjects}
-        object.__setattr__(self, "judges", judges)
+        judges = {subject: tuple(models) for subject, models in judges.items()}
         if not all(judges.values()):
             raise ValueError(f"sprite_reward.judges names no judge for a subject: {judges}")
+        weight = _per_subject("weight", self.weight, 1.0)
+        if not all(isinstance(w, int | float) and math.isfinite(w) and w >= 0 for w in weight.values()):
+            raise ValueError(f"sprite_reward.weight must be finite and non-negative, got {self.weight}")
+        object.__setattr__(self, "judges", judges)
+        object.__setattr__(self, "weight", {subject: float(w) for subject, w in weight.items()})
         if self.references < 0 or self.concurrency < 1:
             raise ValueError(
                 f"sprite_reward needs references >= 0 and concurrency >= 1, got {self.references} and "
                 f"{self.concurrency}"
             )
-        if not math.isfinite(self.weight) or self.weight < 0:
-            raise ValueError(f"sprite_reward.weight must be finite and non-negative, got {self.weight}")
 
 
 @dataclass
@@ -192,11 +202,12 @@ class SpriteArtReward:
             subjects = {sheet[0] for sheet in solved if sheet is not None}
             if len(subjects) > 1:
                 raise ValueError(f"one group's sheets show {sorted(subjects)}: a group answers one task")
-            judged = task is not None and all(solved)
+            subject = next(iter(subjects), None)
+            judged = task is not None and subject is not None and all(solved) and self.config.weight[subject] > 0
             for member, (result, sheet) in enumerate(zip(group, solved, strict=True)):
                 if result.trajectory is not None:
                     result.metrics[JUDGED_METRIC] = 0.0
-                    for subject in subjects:
+                    if subject is not None:
                         result.metrics[SUBJECT_JUDGED_METRIC.format(subject=subject)] = 0.0
                 if sheet is not None and task is not None:
                     new_sheets.append(BankSheet(task.id, step, member, sheet[1].rows, sheet[1].sheet))
@@ -206,7 +217,7 @@ class SpriteArtReward:
             rng = random.Random(f"{step}:{task.id}:{start}")
             exclude = {sheet_digest(m.drawing.sheet) for m in members}
             references = self.bank.references(task.id, self.config.references, rng, exclude)
-            groups.append((members, subjects.pop(), request_line(task.prompt), references, _ring(size, rng)))
+            groups.append((members, subject, request_line(task.prompt), references, _ring(size, rng)))
         if groups:
             self._run_calls(groups, step)
         return new_sheets
@@ -245,7 +256,7 @@ class SpriteArtReward:
                 self._credit(m, subject)
 
     def _credit(self, member: _Member, subject: Subject) -> None:
-        bonus = self.config.weight * sum(member.wins) / len(member.wins)
+        bonus = self.config.weight[subject] * sum(member.wins) / len(member.wins)
         result = member.result
         result.total_reward += bonus
         result.trajectory.total_reward += bonus
@@ -258,9 +269,9 @@ class SpriteArtReward:
 
 
 def build_sprite_reward(config: SpriteRewardConfig, output_dir: str, group_size: int) -> SpriteArtReward | None:
-    """The reward ``config`` sets, judging through OpenRouter, its bank under ``output_dir/sprite_bank``; ``None`` at
-    weight 0, which makes no judge call and keeps no bank."""
-    if config.weight == 0:
+    """The reward ``config`` sets, judging through OpenRouter, its bank under ``output_dir/sprite_bank``; ``None`` when
+    every subject's weight is 0, which makes no judge call and keeps no bank."""
+    if not any(config.weight.values()):
         return None
     judge = build_openrouter_judge(config.concurrency)
     return SpriteArtReward(config, Path(output_dir) / "sprite_bank", group_size, judge)

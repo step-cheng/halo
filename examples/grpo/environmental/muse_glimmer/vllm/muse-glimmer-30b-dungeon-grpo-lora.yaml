@@ -41,8 +41,13 @@ environment_kwargs:
   tool_success_reward: 0.0    # reward is the 0/1 solve only: the defaults (+0.05 a call, -0.1 a failed one)
   tool_error_penalty: 0.0     # added ~3.5 a 70-turn episode and drowned the objective in smoke 7
   sprite_reward:              # comment out to not use.
+    judges:                   # weapon judges agree with hand picks on 69% of pairs, monster judges on ~85% of calls
+      monster: [microsoft/microsoft-decision-1.1, perplexity/pplx-decider-v1.2]
+      weapon: [google/gemini-decision-1, perplexity/pplx-decider-v1.2]
     references: 2             # bank sheets each rollout meets, beside its two ring neighbours: 3 calls per judge
-    weight: 1.0               # the bank starts empty: every solved rollout joins it, judged group or not. Set 0 to not use.
+    weight:                   # the bank starts empty: every solved rollout joins it, judged group or not. 0 skips a subject.
+      monster: 1.0
+      weapon: 0.25            # weapon verdicts are near chance, so they move the advantage a quarter as much
 
 # --- Rewards ---
 rewards:

@@ -51,8 +51,8 @@ for step in "$@"; do
         "${MODAL_EVAL[@]}" upload "${pairs[@]}" ;;
     merge) "${MODAL_EVAL[@]}" merge $(names) ;;
     eval)
-        "${MODAL_EVAL[@]}" eval $(names) --results "$RESULTS" --suffix "$SUFFIX" \
-            --num_samples "${NUM_SAMPLES:-1}" --num_examples "${NUM_EXAMPLES:-0}" --env_kwargs "${ENV_KWARGS:-}" ;;
+        "${MODAL_EVAL[@]}" eval $(names) --results "$RESULTS" --suffix="$SUFFIX" \
+            --num_samples "${NUM_SAMPLES:-1}" --num_examples "${NUM_EXAMPLES:-0}" --env_kwargs="${ENV_KWARGS:-}" ;;
     wait) "${MODAL_EVAL[@]}" wait $(runs) --results "$RESULTS" ;;
     fetch) "${MODAL_EVAL[@]}" fetch $(runs) --dest "$EVALS" ;;
     render) render $(for run in $(runs); do echo "$EVALS/$run"; done) ;;

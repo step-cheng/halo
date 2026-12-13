@@ -1,129 +1,54 @@
-"""Pairwise VLM judging of sprite sets: the judges of the sprite RL reward, checked against hand ratings.
+"""Checks the sprite judges (``sprite_judge``, which the RL reward calls) against hand ratings.
 
-A sprite set (one monster's sprites) becomes one PNG: a row per entry of its views' ``SPRITES``,
-stacked top to bottom with dark grey lines between them, frames side by side, 14x, over a
-transparency checkerboard. Two Decisions API judges on OpenRouter, ``REWARD_JUDGES``, each give
-P(A) and P(B) for which set better matches the requested look; the reward is their mean
-P(rollout wins). Per prompt the RL reward plans 24 comparisons, each judged once in a random order:
-the 8 rollouts in a cycle (i vs i+1), and each against the same 2 references from the prompt's
-sprite bank, which every rollout then joins. Here, each rollout pair of ``build_rollout_pairs.py``
-that ``labels.csv`` prefers a side of is judged in both orders, and the verdicts are compared with
-those picks. ``--chat`` judges through chat completions instead of the Decisions API.
+Each rollout pair of ``build_rollout_pairs.py`` that ``labels.csv`` prefers a side of is judged in both orders by
+every judge, and the verdicts are compared with those picks: agreement, position bias, mean P(hand-preferred) and
+cost. ``--chat`` judges through chat completions instead of the Decisions API.
 
-Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py [--pairs FOLDER]``.
+Run: ``set -a; source .env; set +a; python3 judge/judge_sprites.py [--pairs FOLDER] [--judges A,B]``.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import csv
 import json
 import logging
 import os
-import random
 import re
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
-from sprite_code import Row, load_rows
+from sprite_code import load_rows
 
 # isort: split
-from render_sprite import encode_png  # the game's tools/, which importing sprite_code puts on sys.path
+from sprite_judge import (  # Halo's dungeon package, which importing sprite_code puts on sys.path
+    REWARD_JUDGES,
+    TASK,
+    build_drawing,
+    build_state,
+    decide,
+    post_json,
+)
 
 HERE = Path(__file__).resolve().parent
 
 logger = logging.getLogger(__name__)
 
-RETRY_STATUS = {408, 409, 429, 500, 502, 503, 504}
-MAX_ATTEMPTS = 6
-REQUEST_SECONDS = 300
 BASE_URL = "https://openrouter.ai/api/v1"
-DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
-# chosen on the 40 labelled rollout pairs: 85% and 84% of calls agree, position shift -0.01 and +0.03
-REWARD_JUDGES = ("microsoft/microsoft-decision-1.1", "perplexity/pplx-decider-v1.2")
 OUT = HERE / "calibration"
-SCALE = 14  # image pixels per sprite pixel
-MARGIN = SCALE  # checkerboard around each animation, so no sprite touches a separator
-CHECKER_CELL = 8  # smaller than a sprite pixel, so the background never reads as part of the art
-CHECKER = ((255, 255, 255, 255), (204, 204, 204, 255))
-SEPARATOR = (88, 88, 88, 255)  # dark grey, apart from the near-black outline every sprite has
-SEPARATOR_PX = 4
-
-TASK = f"""\
-You are a judge for pixel art sprites.
-
-The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. \
-Each image is enlarged {SCALE}x, so one sprite pixel is a {SCALE}x{SCALE} block, and the white \
-and grey checkerboard behind the sprites marks transparent pixels. Judge them as small pixel art, \
-where a single pixel can be an eye or a claw, not as detailed illustrations, and do not mark them \
-down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
-
-You will be shown two drawings, A and B, of the same requested monster. Each drawing is one image \
-holding its sprites as rows, top to bottom, separated by dark grey lines, and the text before it \
-names each row: its name in the game's sprite table, whether it is the monster or a projectile the \
-monster fires, and how many frames it has. A row of several frames, side by side left to right, is \
-an animation the game plays in quick succession, such as two frames of a walk that together show the \
-legs moving. A row of one frame is a pose the game holds while it lasts, such as a wind-up or an \
-attack. Use the request and the row names to tell which pose or motion each row is meant to show.
-
-Decide which drawing better matches the requested description: its general shape, its colors and \
-its finer details, its poses and animations, and how good it looks as pixel art. Judge on visual quality and \
-adherence to the prompt. Simply having more sprites does not make one image better than the other. \
-You must pick one."""
-
-CRITERIA = {"A": "Drawing A is the better one.", "B": "Drawing B is the better one."}
-
 SYSTEM = f"""{TASK}
 Return your output as a json object with the single key "preferred", whose value is "A" or "B", \
 and nothing else."""
 
 
-def build_sheet(sprite_rows: list[Row]) -> list[list[tuple]]:
-    """The RGBA pixel rows of one sprite set's sheet: each sprite a row of its frames (one sprite
-    pixel apart), rows separated by dark grey lines, over a checkerboard where pixels are transparent."""
-    strips = []
-    for frames in (r.frames for r in sprite_rows):
-        width = (sum(len(f[0]) for f in frames) + len(frames) - 1) * SCALE
-        height = max(len(f) for f in frames) * SCALE
-        strips.append((frames, width, height))
-    width = max(w for _, w, _ in strips) + 2 * MARGIN
-    height = sum(h + 2 * MARGIN for _, _, h in strips) + SEPARATOR_PX * (len(strips) - 1)
-    pattern = [[CHECKER[(x // CHECKER_CELL + parity) % 2] for x in range(width)] for parity in (0, 1)]
-    rows = [list(pattern[(y // CHECKER_CELL) % 2]) for y in range(height)]
-    top = 0
-    for i, (frames, _, strip_h) in enumerate(strips):
-        if i:
-            rows[top : top + SEPARATOR_PX] = [[SEPARATOR] * width for _ in range(SEPARATOR_PX)]
-            top += SEPARATOR_PX
-        left = MARGIN
-        for frame in frames:
-            for sy, line in enumerate(frame):
-                for sx, color in enumerate(line):
-                    if not color[3]:
-                        continue
-                    a = color[3] / 255
-                    for y in range(top + MARGIN + sy * SCALE, top + MARGIN + (sy + 1) * SCALE):
-                        for x in range(left + sx * SCALE, left + (sx + 1) * SCALE):
-                            under = rows[y][x]
-                            rows[y][x] = (
-                                *(round(c * a + u * (1 - a)) for c, u in zip(color[:3], under[:3], strict=True)),
-                                255,
-                            )
-            left += (len(frame[0]) + 1) * SCALE
-        top += strip_h + 2 * MARGIN
-    return rows
-
-
-def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str, str], dict[str, bytes]]:
+def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str, str]]:
     """The pairs of ``build_rollout_pairs.py`` in ``folder`` that ``labels.csv`` prefers a side of, as
-    (A, B) with score 1 on the preferred side; the request of each kind; each rollout's sheet."""
+    (A, B) with score 1 on the preferred side, each side with its drawing; the request of each kind."""
     with (folder / "labels.csv").open() as f:
         labels = {row["pair"]: row["preferred"].strip().upper() for row in csv.DictReader(f)}
-    pairs, looks, sheets = [], {}, {}
+    pairs, looks = [], {}
     for row in map(json.loads, (folder / "pairs.jsonl").read_text().splitlines()):
         if labels.get(row["pair"]) not in ("A", "B"):
             continue
@@ -131,52 +56,19 @@ def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str
         sides = []
         for side, label in (("a", "A"), ("b", "B")):
             sprite_rows = load_rows((folder / row[f"{side}_dir"] / "sprites.py").read_text(), row[side])
-            sheets[row[side]] = encode_png(build_sheet(sprite_rows))
             score = int(labels[row["pair"]] == label)
-            sides.append({"folder": row[side], "kind": row["kind"], "score": score, "rows": sprite_rows})
+            sides.append(
+                {"folder": row[side], "kind": row["kind"], "score": score, "drawing": build_drawing(sprite_rows)}
+            )
         pairs.append(tuple(sides))
-    return pairs, looks, sheets
+    return pairs, looks
 
 
-def _rows_text(sprite_rows: list[Row]) -> str:
-    """The rows of a sheet top to bottom, each by its ``SPRITES`` key, its view and its frame count."""
-    names = []
-    for i, row in enumerate(sprite_rows, 1):
-        count = f"{len(row.frames)} frames" if len(row.frames) > 1 else "1 frame"
-        names.append(f"{i}. {row.name} ({row.role}, {count})")
-    return "; ".join(names)
-
-
-def _messages(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list[dict]:
-    parts: list[dict] = [{"type": "text", "text": f"Requested: {looks[pair[0]['kind']]}"}]
-    for label, ex in (("A", pair[0]), ("B", pair[1])):
-        rows = _rows_text(ex["rows"])
-        parts.append({"type": "text", "text": f"Drawing {label}, rows top to bottom: {rows}."})
-        url = f"data:image/png;base64,{base64.b64encode(sheets[ex['folder']]).decode()}"
-        parts.append({"type": "image_url", "image_url": {"url": url}})
+def _messages(pair: tuple[dict, dict], looks: dict) -> list[dict]:
+    """The chat form of ``build_state``: the same text and images, after the instructions as a system turn."""
+    state = build_state(looks[pair[0]["kind"]], pair[0]["drawing"], pair[1]["drawing"])
+    parts = [{"type": "text", "text": part} if isinstance(part, str) else part for part in state]
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
-
-
-def _post(session: requests.Session, url: str, body: dict) -> dict:
-    """The JSON reply to ``body`` posted to ``url``, retried with backoff on rate limits, server errors
-    and dropped connections; raises RuntimeError on any other HTTP error or after ``MAX_ATTEMPTS``."""
-    for attempt in range(MAX_ATTEMPTS):
-        try:
-            resp = session.post(url, json=body, timeout=REQUEST_SECONDS)
-        except (requests.ConnectionError, requests.Timeout) as err:
-            error = repr(err)
-        else:
-            if resp.ok:
-                return resp.json()
-            if resp.status_code not in RETRY_STATUS:
-                raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
-            error = f"HTTP {resp.status_code}: {resp.text[:200]}"
-        if attempt == MAX_ATTEMPTS - 1:
-            break
-        delay = min(60.0, 2**attempt) * (1 + random.random())
-        logger.warning("attempt %d failed (%s); retrying in %.0fs", attempt + 1, error, delay)
-        time.sleep(delay)
-    raise RuntimeError(f"gave up after {MAX_ATTEMPTS} attempts: {error}")
 
 
 def _parse(content: str | None) -> str | None:
@@ -185,18 +77,18 @@ def _parse(content: str | None) -> str | None:
     return found[-1].upper() if found else None
 
 
-def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict, sheets: dict) -> dict:
+def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict) -> dict:
     """One judgement of ``pair`` shown as (A, B), with the judge's thinking turned off."""
     body = {
         "model": model,
-        "messages": _messages(pair, looks, sheets),
+        "messages": _messages(pair, looks),
         "temperature": 0.0,
         "top_p": 1.0,
         "max_tokens": 256,
         "reasoning": {"enabled": False},
     }
     try:
-        reply = _post(session, f"{BASE_URL}/chat/completions", body)
+        reply = post_json(session, f"{BASE_URL}/chat/completions", body)
     except RuntimeError as err:  # one refused request is recorded, not fatal to the run
         reply = {"error": str(err), "choices": [{"message": {}}]}
     content = reply["choices"][0]["message"].get("content")
@@ -213,49 +105,23 @@ def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], loo
     }
 
 
-def build_state(pair: tuple[dict, dict], looks: dict, sheets: dict[str, bytes]) -> list:
-    """The pair as a Decisions API ``state``: the request, then each drawing's rows and image."""
-    state: list = [f"Requested: {looks[pair[0]['kind']]}"]
-    for label, ex in (("A", pair[0]), ("B", pair[1])):
-        state.append(f"Drawing {label}, rows top to bottom: {_rows_text(ex['rows'])}.")
-        url = f"data:image/png;base64,{base64.b64encode(sheets[ex['folder']]).decode()}"
-        state.append({"type": "image_url", "image_url": {"url": url}})
-    return state
-
-
-def _decide(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict, sheets: dict) -> dict:
-    """One judgement of ``pair`` shown as (A, B) through the Decisions API: a choice between A and B
-    answered with a probability for each, retried with backoff on rate limits and server errors."""
-    body = {
-        "model": model,
-        "state": build_state(pair, looks, sheets),
-        "questions": {
-            "preferred": {
-                "type": "choice",
-                "instructions": TASK,
-                "criteria": CRITERIA,
-            }
-        },
-    }
-    try:
-        reply = _post(session, DECISIONS_URL, body)
-    except RuntimeError as err:  # one refused request is recorded, not fatal to the run
-        reply = {"error": str(err)}
-    answer = (reply.get("answers") or {}).get("preferred") or {}
-    probabilities = answer.get("probabilities") or {}
+def _decide(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict) -> dict:
+    """One judgement of ``pair`` shown as (A, B) through the Decisions API, as the reward makes it."""
+    verdict = decide(session, model, looks[pair[0]["kind"]], pair[0]["drawing"], pair[1]["drawing"])
     human = "A" if pair[0]["score"] > pair[1]["score"] else "B"
+    p_a = verdict["p_a"]
     return {
         "judge": model,
         "a": pair[0]["folder"],
         "b": pair[1]["folder"],
         "kind": pair[0]["kind"],
         "human": human,
-        "preferred": answer.get("choice") if answer.get("type") == "choice" else None,
-        "p_a": probabilities.get("A"),
-        "p_human": probabilities.get(human),
-        "answer": answer,
-        "usage": reply.get("usage"),
-        "error": reply.get("error"),
+        "preferred": verdict["choice"],
+        "p_a": p_a,
+        "p_human": None if p_a is None else (p_a if human == "A" else 1 - p_a),
+        "answer": verdict["answer"],
+        "usage": verdict["usage"],
+        "error": verdict["error"],
     }
 
 
@@ -316,7 +182,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    pairs, looks, sheets = _load_rollout_pairs(args.pairs)
+    pairs, looks = _load_rollout_pairs(args.pairs)
     if not pairs:
         sys.exit(f"no pair in {args.pairs / 'labels.csv'} prefers A or B")
     if "OPENROUTER_API_KEY" not in os.environ:
@@ -328,7 +194,7 @@ def main() -> None:
     session.headers["Authorization"] = f"Bearer {os.environ['OPENROUTER_API_KEY']}"
     with ThreadPoolExecutor(args.concurrency) as pool:
         judge = _compare if args.chat else _decide
-        results = list(pool.map(lambda job: judge(session, job[0], job[1], looks, sheets), jobs))
+        results = list(pool.map(lambda job: judge(session, job[0], job[1], looks), jobs))
     with (args.pairs / f"pairwise_{'openrouter' if args.chat else 'decisions'}.jsonl").open("w") as f:
         for r in results:
             f.write(json.dumps(r) + "\n")

@@ -5,7 +5,7 @@
 - Each episode's workspace starts as `game/` at `game_ref`, read from git, so the checkout's `.git` must be present at run time.
 - Every command the model and the grader run is confined to the workspace by Landlock (`landlock_exec.py`) unless `sandbox_backend` says otherwise.
 - The game's tests and the grader need pygame-ce, which the image lacks: `pydeps.py` unpacks it from the wheels in `game/vendor/` into the temp folder.
-- The episode's diff is kept in the trajectory info as `dungeon_patch`, beside `dungeon_grade` and `dungeon_base_commit`.
+- The episode's diff is kept in the trajectory info as `dungeon_patch`, beside `dungeon_grade` and `dungeon_base_commit`. A solved new monster's sprite sheet is kept as `dungeon_sprites`.
 
 ## Configuration
 
@@ -28,6 +28,7 @@ environment_kwargs:
 | `code_timeout` | `60.0` s | Wall-clock cap per tool call |
 | `grade_timeout` | `300.0` s | Wall-clock cap per grade |
 | `max_observation_chars` | `16384` | Tool output kept per turn |
+| `sprite_reward` | unset | The [sprite-art reward](#sprite-art-reward)'s settings; unset, there is none |
 
 `max_turns` defaults to the class's own budget, 20 ([registry](../README.md#registry)).
 
@@ -40,6 +41,24 @@ A row whose context carries a `task` (pass `context_fields: [task]`) is graded b
 3. **Collateral**: every behaviour the task did not ask to change must measure as on the unchanged game.
 
 A row without a `task` passes when the episode changed the game and every original test passes.
+
+## Sprite-art reward
+
+`sprite_reward` adds a trainer-side reward for how a new monster looks, on top of the task reward (`halo/environments/tasks/dungeon/sprite_reward.py`):
+
+- **What is judged.** The new-monsters probe prints the monster's sprites and those of any new projectile it fires, drawn as the game draws them. The environment renders them into one sheet (`sprite_judge.py`): a row per `SPRITES` entry, 14x, over a checkerboard.
+- **When.** Only a group whose every rollout solved its task. A group with any unsolved rollout keeps its task reward alone, so the model learns the monster's code first.
+- **How.** The judges (OpenRouter's Decisions API, `REWARD_JUDGES` by default) compare each rollout with its two neighbours in a shuffled ring of its group, and with `references` sheets of the task's bank, newer sheets likelier. Each comparison is one call per judge, sides at random. A rollout gains `weight` times its mean P(win) over its comparisons and the judges. A failed call drops out of the mean; a rollout left with no comparison leaves its whole group without the reward that step.
+- **The bank.** Every solved rollout's sheet joins its task's bank, whether or not its group was judged. Every rank holds the whole bank; global rank 0 keeps it in `output_dir/sprite_bank/` (`sprite_bank.py`). A new run starts with an empty bank, so a task's first judged group compares within the ring alone. A resumed run drops the sheets of the steps it trains again.
+
+| Key | Default | Effect |
+|---|---|---|
+| `judges` | `REWARD_JUDGES` | OpenRouter model ids, averaged |
+| `references` | `2` | Bank sheets each rollout is compared with |
+| `weight` | `1.0` | Scale of the mean P(win) |
+| `concurrency` | `16` | Judge calls in flight per rank |
+
+The trainer needs `OPENROUTER_API_KEY` in its environment. A rollout's row needs its `task` (`context_fields: [task]`). `judge/judge_sprites.py` checks the judges against hand-labelled rollout pairs from `judge/build_rollout_pairs.py`.
 
 ## Task areas
 
@@ -62,4 +81,4 @@ Each area is a package under `halo/environments/tasks/dungeon/` with its own gra
 
 ## Tests
 
-`tests/cpu/environments/dungeon/` holds the family checks on hand-built measurements and the task format. `test_grading.py` grades reference solutions on real game workspaces and runs only when `TASKS_GAME_PYTHON` names an interpreter with pytest and pygame-ce.
+`tests/cpu/environments/dungeon/` holds the family checks on hand-built measurements, the task format, and the sprite-art reward with a scripted judge (`test_sprite_reward.py`). `test_grading.py` grades reference solutions on real game workspaces and runs only when `TASKS_GAME_PYTHON` names an interpreter with pytest and pygame-ce.

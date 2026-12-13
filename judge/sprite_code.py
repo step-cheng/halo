@@ -2,7 +2,8 @@
 
 Sprite code is a module in the game's asset format: palettes, grids, one ``MonsterView`` subclass with
 ``SPRITES``, ``ANCHOR`` and ``POOF_COLOR``, and any ``ProjectileView`` subclasses with ``SPRITES`` and
-``PUFF_COLOR``. Importing this module puts the game's ``src`` and ``tools`` on ``sys.path``.
+``PUFF_COLOR``. Importing this module puts the game's ``src`` and the folder of Halo's ``sprite_judge`` on
+``sys.path``.
 """
 
 from __future__ import annotations
@@ -10,14 +11,13 @@ from __future__ import annotations
 import signal
 import sys
 import types
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
-GAME = Path(__file__).resolve().parents[1] / "game"
-sys.path[:0] = [str(GAME / "src"), str(GAME / "tools")]
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO / "game/src"), str(REPO / "halo/environments/tasks/dungeon")]
 from dungeon.render.assets.base import MonsterView, ProjectileView  # noqa: E402
 from dungeon.render.pixels import SpriteSpec, grid_pixels  # noqa: E402
+from sprite_judge import SpriteRow  # noqa: E402
 
 EXEC_SECONDS = 10
 
@@ -28,15 +28,6 @@ class Rejected(Exception):
     def __init__(self, reason: str, detail: str) -> None:
         super().__init__(f"{reason}: {detail}")
         self.reason = reason
-
-
-@dataclass(frozen=True)
-class Row:
-    """One entry of a view's ``SPRITES``: a row of a sheet, its frames side by side."""
-
-    name: str  # the entry's key
-    role: Literal["monster", "projectile"]
-    frames: list  # each frame's RGBA pixel rows
 
 
 def _timeout(signum: int, frame: object) -> None:
@@ -115,7 +106,7 @@ def _views(namespace: dict, module: str) -> tuple[type, list[type]]:
     return monster, projectiles
 
 
-def load_rows(code: str, module: str) -> list[Row]:
+def load_rows(code: str, module: str) -> list[SpriteRow]:
     """The sheet rows of sprite code run as ``module``: the monster's ``SPRITES`` in order, then each
     projectile's; raises ``Rejected`` if the game could not draw them."""
     monster, projectiles = _views(_execute(code, module), module)
@@ -129,5 +120,5 @@ def load_rows(code: str, module: str) -> list[Row]:
                 ]
             except ValueError as err:  # rows of unequal width, a letter missing from the palette
                 raise Rejected("grid", str(err)) from None
-            rows.append(Row(name, role, frames))
+            rows.append(SpriteRow(name, role, frames))
     return rows

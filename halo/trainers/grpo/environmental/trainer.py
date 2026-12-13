@@ -9,7 +9,7 @@ from trl.extras.profiling import profiling_context
 
 from halo.configs.grpo_environmental import AsyncRolloutConfig
 from halo.diagnostics.phase_timers import Phase
-from halo.environments.environment_base import EnvironmentBase
+from halo.environments.environment_base import EnvironmentBase, GroupReward
 from halo.environments.episodes.messages import task_prompt
 from halo.environments.episodes.reasoning_effort import resolve_reasoning_effort, stable_reasoning_effort
 from halo.environments.rollout_config import RANDOM_REASONING_EFFORT, resolve_rollout_stop_token_ids
@@ -117,6 +117,7 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
     _rollout_routing_replay = False
     _replay_row_spans = False
     _tool_call_watch: ToolCallParserWatch | None = None
+    _group_reward: GroupReward | None = None
 
     def __init__(self, *args, **kwargs):
         self.async_config = kwargs.pop("async_config", None) or AsyncRolloutConfig()
@@ -158,6 +159,9 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
         )
         reject_answerless_datasets(self._rollout_env, self.train_dataset, self.eval_dataset)
         reject_inert_reasoning_terms(self.async_config, self._rollout_env, self._level_reasoning_terms)
+        self._group_reward = self._rollout_env.build_group_reward(
+            output_dir=self.args.output_dir, group_size=self.num_generations
+        )
         self._configure_rollout_state()
         self._configure_importance_sampling()
         reject_unread_grpo_knobs(self.args)
@@ -285,6 +289,10 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
         if prefetches:
             self._submit_for_prefetch(expanded_prompts, expanded_contexts)
 
+        # Before any reward is read, so the degenerate-group drop and the advantages see it. Collective on every rank:
+        # a TP/ETP follower joins with no rollouts, and the broadcast below hands it the leader's rewarded ones.
+        if self._group_reward is not None and mode == "train":
+            self._group_reward.apply(rollout_results or [], step=self.state.global_step)
         # Every TP/ETP group rank tokenizes the leader's rollouts (a follower passes ``None``), or the in-forward
         # collectives deadlock.
         rollout_results = self._broadcast_object_from_tp_leader(rollout_results)

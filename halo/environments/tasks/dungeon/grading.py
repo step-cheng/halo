@@ -121,9 +121,13 @@ class Grade:
     gate: dict[str, Any]
     checks: list[Check] = field(default_factory=list)
     collateral: list[Check] = field(default_factory=list)
+    # The task's new sprites as the probe printed them (``Area.sprites``), kept out of the JSON verdict.
+    sprites: list[dict[str, Any]] | None = None
 
     def to_json(self) -> dict[str, Any]:
-        return asdict(self)
+        verdict = asdict(self)
+        del verdict["sprites"]
+        return verdict
 
 
 def _shell(session: Session, command: str) -> RunResult:
@@ -296,6 +300,7 @@ def grade_session(
     probe_errors = {a: raw["error"] for a, raw in raws.items() if "error" in raw}
     smoke_errors = {a: raw.get("smoke", {"error": "the probe did not run"}).get("error") for a, raw in raws.items()}
     smoke_errors = {a: e for a, e in smoke_errors.items() if e}
+    sprites = next((rows for a, raw in raws.items() if (read := get_area(a).sprites) and (rows := read(raw))), None)
     undefined: dict[str, Any] = {}
     for raw in raws.values():
         undefined.update(raw.get("lint", {}).get("undefined", {"?": ["the lint section did not run"]}))
@@ -313,7 +318,7 @@ def grade_session(
         "undefined_names": undefined,
     }
     if not all(gate[k] for k in ("untampered", "tests", "render", "probe", "names")):
-        return Grade(0.0, False, gate)
+        return Grade(0.0, False, gate, sprites=sprites)
     measured = {area: get_area(area).summarize(raw) for area, raw in raws.items()}
     checks = [check for c, family in changes for check in family.checks(c.params, measured[c.area], bases[c.area])]
     collateral = []
@@ -321,10 +326,10 @@ def grade_session(
         touched = set().union(*(family.touches(c.params) for c, family in changes if c.area == area))
         collateral += get_area(area).collateral(measured[area], bases[area], touched)
     if collateral and any(get_area(c.area).collateral_gates for c in task.changes):
-        return Grade(0.0, False, {**gate, "unchanged": False}, checks, collateral)
+        return Grade(0.0, False, {**gate, "unchanged": False}, checks, collateral, sprites)
     passed = sum(c.ok is True for c in checks) / len(checks)
     solved = all(c.ok is True for c in checks) and not collateral
-    return Grade(round(passed * COLLATERAL_FACTOR ** len(collateral), 4), solved, gate, checks, collateral)
+    return Grade(round(passed * COLLATERAL_FACTOR ** len(collateral), 4), solved, gate, checks, collateral, sprites)
 
 
 # --------------------------------------------------------------------------- grading patches on this machine

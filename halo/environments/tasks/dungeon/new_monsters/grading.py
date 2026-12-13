@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
-from halo.environments.tasks.dungeon.new_monsters.measure import RULES, TICK_S, close, collateral, summarize
+from halo.environments.tasks.dungeon.new_monsters.measure import RULES, TICK_S, close, collateral, sprites, summarize
 from halo.environments.tasks.dungeon.spec_checks import (
     INF,
     SPREADS,
@@ -107,6 +107,7 @@ AREA = register_area(
         verify_base,
         guards=("monsters", "weapons"),
         collateral_gates=True,
+        sprites=sprites,
     )
 ).name
 

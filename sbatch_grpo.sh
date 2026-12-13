@@ -45,6 +45,9 @@ done
 curl -sf "localhost:$PORT/health" >/dev/null || { echo "vLLM not healthy after 30 min; see $VLLM_LOG" >&2; exit 1; }
 echo "vLLM up at $(date +%T)"
 
+# The sprite reward's judges are on OpenRouter: the key goes in through apptainer's environment, never a command line.
+APPTAINERENV_OPENROUTER_API_KEY=$(set -a; [ -f "$MAIN/.env" ] && . "$MAIN/.env"; printf %s "${OPENROUTER_API_KEY:-}")
+export APPTAINERENV_OPENROUTER_API_KEY
 # DIST_NCCL_TIMEOUT_MINUTES must outlast episode_timeout (7200 s): ranks wait in a collective while a round rolls out.
 apptainer exec --nv --contain --workdir "$work" --no-mount cwd --cleanenv \
     --env CUDA_VISIBLE_DEVICES="$TRAIN_GPUS" --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env PYTHONPATH=/workspace \

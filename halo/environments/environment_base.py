@@ -7,7 +7,7 @@ import logging
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from typing import Any, final
+from typing import TYPE_CHECKING, Any, Protocol, final
 
 from halo.config_validation import present, require_bool, require_int
 from halo.environments.episodes.episode_keys import (
@@ -33,10 +33,20 @@ from halo.inference.response import ENGINE_CUT_FINISH_REASONS
 from halo.rewards.samples import CUT_TOOL_CALLS_KEY
 from halo.rewards.terms import RewardTerm
 
+if TYPE_CHECKING:
+    from halo.environments.rollouts.episode_loop import RolloutResult
+
 logger = logging.getLogger(__name__)
 
 # CJK ideographs, kana and hangul: what a Latin-script task's CoT drifts into under RL.
 _CJK_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
+
+
+class GroupReward(Protocol):
+    """A reward over each whole group of rollouts, which the trainer applies before it reads their rewards."""
+
+    def apply(self, results: list["RolloutResult"], step: int) -> None:
+        """COLLECTIVE on every rank: updates the rewards of ``results`` (whole groups, contiguous) in place."""
 
 
 class EnvironmentBase(ToolCallAccountingMixin, TurnRecoveryMixin, EffortProfilesMixin, EpisodeScoringMixin, ABC):
@@ -105,6 +115,11 @@ class EnvironmentBase(ToolCallAccountingMixin, TurnRecoveryMixin, EffortProfiles
         self._background_tasks: set[asyncio.Task] = set()
         self._trajectories: dict[int, Trajectory] = {}
         self._episode_ids = itertools.count()
+
+    def build_group_reward(self, *, output_dir: str, group_size: int) -> GroupReward | None:
+        """The trainer-side reward this environment's settings ask for over each group of ``group_size`` rollouts,
+        keeping any state under ``output_dir``; None (the default) when there is none."""
+        return None
 
     def reject_settings_without_thinking(self) -> None:
         """For a run that samples with no reasoning block (``rollout_thinking: false``): refuses ``carry_reasoning`` and

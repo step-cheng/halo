@@ -96,6 +96,9 @@ class Area:
     guards: tuple[str, ...] = ()
     # Whether any unrequested change fails the task (score 0) instead of halving its score.
     collateral_gates: bool = False
+    # The sprites the task's new monster draws, as the probe printed them (``SpriteRow.from_probe`` reads each), from
+    # the area's raw probe output; None where the area draws nothing new or the probe could not read them.
+    sprites: Callable[[dict[str, Any]], list[dict[str, Any]] | None] | None = None
 
 
 class Family:

@@ -2,7 +2,7 @@
 
 Half of ``--count`` pairs hold two ``--policy`` rollouts of one monster task, half a policy rollout and an
 ``--others`` rollout of it, each pair from a different monster where the rollouts allow. A rollout's sprites
-are extracted (``extract_episode``) and drawn as the judges see them (``build_sheet``); one that does not
+are extracted (``extract_episode``) and drawn as the judges see them (``build_drawing``); one that does not
 render is listed under ``skipped``, and a pair whose two sets are the same is not used. Each model is A in
 half its pairs. ``index.html`` shows the
 judges' instructions and each pair exactly as they get it (``build_state``: the request, then each drawing's
@@ -29,9 +29,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from judge_sprites import CRITERIA, OUT, TASK, build_sheet, build_state, encode_png
+from judge_sprites import OUT
 from rollout_sprites import extract_episode
 from sprite_code import Rejected, load_rows
+
+# isort: split
+from sprite_judge import CRITERIA, TASK, build_drawing, build_state, request_line  # on sys.path via sprite_code
 
 SEED = 0
 
@@ -48,7 +51,7 @@ def _monster_tasks(paths: list[Path]) -> dict[str, dict]:
             if prompts.setdefault(row["id"], row["prompt"]) != row["prompt"]:
                 raise ValueError(f"{row['id']}: {path} gives it a different prompt than an earlier tasks file")
             name = json.loads(row["task"])["changes"][0]["params"]["names"][0]
-            tasks[row["id"]] = {"id": row["id"], "name": name, "request": " ".join(row["prompt"].split())}
+            tasks[row["id"]] = {"id": row["id"], "name": name, "request": request_line(row["prompt"])}
     return tasks
 
 
@@ -231,15 +234,14 @@ def main() -> None:
             "match": match, "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
             "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
         })  # fmt: skip
-        sheets, files = {}, {}
+        drawings, files = [], {}
         for side, label in ((a, "A"), (b, "B")):  # named by pair and side, so no path gives the model away
-            sheets[side["id"]] = encode_png(build_sheet(side["rows"]))
-            (args.out / "sheets" / f"{pair}-{label}.png").write_bytes(sheets[side["id"]])
-            url = f"data:image/png;base64,{base64.b64encode(sheets[side['id']]).decode()}"
-            files[url] = f"sheets/{pair}-{label}.png"
-        kind = rows[-1]["kind"]
-        sides = tuple({"folder": side["id"], "kind": kind, "rows": side["rows"]} for side in (a, b))
-        state = build_state(sides, {kind: tasks[task_id]["request"]}, sheets)
+            drawings.append(build_drawing(side["rows"]))
+            (args.out / "sheets" / f"{pair}-{label}.png").write_bytes(drawings[-1].sheet)
+            files[f"data:image/png;base64,{base64.b64encode(drawings[-1].sheet).decode()}"] = (
+                f"sheets/{pair}-{label}.png"
+            )
+        state = build_state(tasks[task_id]["request"], *drawings)
         sections.append(SECTION.format(pair=pair, state=_judge_view(state, files)))
 
     (args.out / "pairs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))

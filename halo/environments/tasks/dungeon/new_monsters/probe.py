@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import random
+import string
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -22,6 +23,7 @@ from dungeon.geometry import Vec2  # noqa: E402
 from dungeon.input import InputState  # noqa: E402
 from dungeon.render.assets.base import DrawContext  # noqa: E402
 from dungeon.render.assets.registry import MONSTER_VIEWS, PROJECTILE_VIEWS  # noqa: E402
+from dungeon.render.pixels import grid_pixels  # noqa: E402
 from dungeon.sim.ai.registry import brain_for  # noqa: E402
 from dungeon.sim.combat import hero_hurtbox  # noqa: E402
 from dungeon.sim.events import AttackTelegraphStarted, Event, HeroHurt, MonsterHurt  # noqa: E402
@@ -41,6 +43,9 @@ from probe_lib import (  # noqa: E402
 CFG = DEFAULT_CONFIG
 DT = CFG.sim.dt
 SHIPPED = ("wolf", "troll")
+SHIPPED_PROJECTILES = ("bullet", "arrow")  # a new monster firing these drew none of them
+# One character per distinct colour of a sprite, for its frames' lines in the ``sprites`` measurement.
+PIXEL_KEYS = string.digits + string.ascii_letters + "!#$%&()*+,-./:;<=>?@[]^_{|}~"
 KINDS = sys.argv[1:] or [m.kind for m in CFG.monsters if m.kind not in SHIPPED]
 CENTER = Vec2(240.0, 100.0)  # open floor, midway between the pillars and above them
 FAR_HERO = Vec2(240.0, 280.0)
@@ -586,6 +591,32 @@ def phase_motion(kind: str, distance: float) -> dict[str, float | None]:
     return {phase: percentile(v, 0.5) for phase, v in speeds.items()}
 
 
+def sprites(kind: str, shot_kinds: list[str]) -> list[dict[str, Any]]:
+    """What the sprite judges see of ``kind``: its view's ``SPRITES`` in order, then those of each projectile it
+    fires that the shipped game lacks. Each frame is drawn as the game draws it (outline included) and written as
+    lines of keys into the sprite's ``palette`` of RGBA hex colours."""
+    views = [("monster", MONSTER_VIEWS[kind])]
+    views += [("projectile", PROJECTILE_VIEWS[k]) for k in shot_kinds if k not in SHIPPED_PROJECTILES]
+    rows = []
+    for role, view in views:
+        for name, spec in view.SPRITES.items():
+            keys: dict[tuple[int, ...], str] = {}
+            frames = []
+            for i, grid in enumerate(spec.frames):
+                lines = []
+                for pixel_row in grid_pixels(tuple(grid), spec.palette, f"{name}[{i}]", spec.outline):
+                    for px in pixel_row:
+                        if px not in keys:
+                            if len(keys) == len(PIXEL_KEYS):
+                                raise ValueError(f"{name} has more than {len(PIXEL_KEYS)} colours")
+                            keys[px] = PIXEL_KEYS[len(keys)]
+                    lines.append("".join(keys[px] for px in pixel_row))
+                frames.append(lines)
+            palette = {key: bytes(px).hex() for px, key in keys.items()}
+            rows.append({"name": name, "role": role, "palette": palette, "frames": frames})
+    return rows
+
+
 def guarded(fn: Any, *args: Any) -> Any:
     """``fn(*args)``, or the error it raised: one broken measurement must not hide the others."""
     try:
@@ -612,6 +643,9 @@ def measure(kind: str) -> dict[str, Any]:
         out["phase_moving"] = guarded(phase_motion, kind, distance)
         by_kind = out["cycle"].get("radius_by_kind", {}) if isinstance(out["cycle"], dict) else {}
         out["projectile_art"] = {k: guarded(projectile_art, k, r) for k, r in by_kind.items()}
+    cycle_ = out.get("cycle")
+    shot_kinds = (cycle_.get("shot_kinds") or []) if isinstance(cycle_, dict) else []
+    out["sprites"] = guarded(sprites, kind, shot_kinds)
     return out
 
 

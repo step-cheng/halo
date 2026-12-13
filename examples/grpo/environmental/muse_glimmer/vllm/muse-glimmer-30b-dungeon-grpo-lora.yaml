@@ -1,7 +1,9 @@
 # Environmental GRPO — Muse Glimmer 30B on the dungeon new_monsters tasks, LoRA over the merged SFT v2 policy.
 # Starts from dungeon SFT v2 epoch 3 (checkpoint-93) folded into the base by merge_peft_adapters.py --streaming,
 # so step 0 is the SFT policy and a fresh adapter (zero delta) trains on top of it.
-# Reward: the task grader's pass/fail (task_reward: binary), the eval's solve metric.
+# Reward: the task grader's pass/fail (task_reward: binary), the eval's solve metric, plus the sprite-art reward on a
+# group whose 8 rollouts all solved their task: the sprite judges compare each rollout's sheet with its neighbours in
+# the group and 2 sheets of the task's bank, and its mean P(win) is added (needs OPENROUTER_API_KEY in the trainer's env).
 # Environment, sampling and turn budget match muse-glimmer-30b-dungeon.yaml (the eval contract).
 # Serve the merged folder with start_vllm_for_halo.sh plus --weight-transfer-config '{"backend":"nccl"}';
 # train with torchrun on the other GPUs. Environment GRPO has no context parallelism: each episode trains whole
@@ -36,6 +38,9 @@ environment_kwargs:
   task_reward: binary
   tool_success_reward: 0.0    # reward is the 0/1 solve only: the defaults (+0.05 a call, -0.1 a failed one)
   tool_error_penalty: 0.0     # added ~3.5 a 70-turn episode and drowned the objective in smoke 7
+  sprite_reward:
+    references: 2             # bank sheets each rollout meets, beside its two ring neighbours: 3 calls per judge
+    weight: 1.0               # the bank starts empty: every solved rollout joins it, judged group or not
 
 # --- Rewards ---
 rewards:
@@ -63,6 +68,7 @@ rollout_reasoning_end_token: "<|eom|>"
 dataset:
 - prompts/grpo_monsters.jsonl
 prompt_field: prompt
+context_fields: [task]           # the task grader needs the row's task; without it an episode is graded by pytest alone
 max_prompt_length: null
 
 # --- GRPO objective (DAPO token-level mean, KL-free) ---

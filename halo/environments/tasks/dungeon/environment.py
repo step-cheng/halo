@@ -1,14 +1,17 @@
 """The dungeon game as a Halo SWE environment (``dungeon_swe``): each episode edits a copy of ``game/`` at
 ``game_ref`` under Landlock. A row with a ``task`` in its context is graded by the task grader (``grading``), reward
 per ``task_reward`` (``binary`` or ``partial``); any other row passes when it changed the game and the original tests
-pass. The episode's diff is kept as ``dungeon_patch``."""
+pass. The episode's diff is kept as ``dungeon_patch``, and a solved new monster's sprite sheet as ``dungeon_sprites``,
+for the sprite judges."""
 
+import base64
 import dataclasses
 import logging
 import shlex
 from collections.abc import Sequence
 from typing import Any
 
+from halo.environments.environment_base import GroupReward
 from halo.environments.episodes.episode_keys import COMPLETED_KEY, CONTEXT_KEY, SOLVE_RATE_KEY
 from halo.environments.episodes.episode_scoring import EpisodeGrade
 from halo.environments.episodes.messages import Message, Trajectory
@@ -21,6 +24,8 @@ from halo.environments.tasks.dungeon import (
     pydeps,
 )
 from halo.environments.tasks.dungeon.grading import grade_session, measure_base
+from halo.environments.tasks.dungeon.sprite_judge import SpriteRow, build_drawing
+from halo.environments.tasks.dungeon.sprite_reward import SPRITES_KEY, SpriteRewardConfig, build_sprite_reward
 from halo.environments.tasks.dungeon.task import Task
 from halo.environments.tasks.dungeon.workspace import (
     PROTECTED,
@@ -165,6 +170,7 @@ class DungeonSweEnvironment(SweEnvironment):
         max_observation_chars: int = MAX_OBSERVATION_CHARS,
         reasoning_history: str = "last",
         task_reward: str = "binary",
+        sprite_reward: dict[str, Any] | None = None,
         **kwargs: Any,
     ):
         if hint not in HINTS:
@@ -173,6 +179,8 @@ class DungeonSweEnvironment(SweEnvironment):
             raise ValueError(f"reasoning_history must be one of {REASONING_HISTORIES}, got {reasoning_history!r}")
         if task_reward not in TASK_REWARDS:
             raise ValueError(f"task_reward must be one of {TASK_REWARDS}, got {task_reward!r}")
+        # A bad key or value fails here, on the trainer's own instance, before any episode runs.
+        self.sprite_reward = SpriteRewardConfig(**sprite_reward) if sprite_reward is not None else None
         self.reasoning_history = reasoning_history
         self.task_reward = task_reward
         sandboxes = {LANDLOCK_BACKEND: LandlockSandbox, LOCAL_BACKEND: DungeonLocalSandbox}
@@ -194,6 +202,12 @@ class DungeonSweEnvironment(SweEnvironment):
             raise ValueError(
                 "reasoning_history='all' sends earlier turns' reasoning back, which needs carry_reasoning: true."
             )
+
+    def build_group_reward(self, *, output_dir: str, group_size: int) -> GroupReward | None:
+        """The sprite-art reward ``sprite_reward`` asks for, its bank under ``output_dir``."""
+        if self.sprite_reward is None:
+            return None
+        return build_sprite_reward(self.sprite_reward, output_dir, group_size)
 
     def observation_view(self, messages: Sequence[Message]) -> list[Message]:
         """Under ``reasoning_history="all"`` every assistant turn keeps its reasoning, so each request only appends to
@@ -217,7 +231,14 @@ class DungeonSweEnvironment(SweEnvironment):
         trajectory.info[PATCH_KEY] = patch
         task = (trajectory.info.get(CONTEXT_KEY) or {}).get(TASK_KEY)
         if patch:
-            trajectory.info[GRADE_KEY] = self._grade(self._session_for(trajectory), task)
+            verdict, sprites = self._grade(self._session_for(trajectory), task)
+            trajectory.info[GRADE_KEY] = verdict
+            if sprites and verdict["status"] == "passed":
+                drawing = build_drawing([SpriteRow.from_probe(row) for row in sprites])
+                trajectory.info[SPRITES_KEY] = {
+                    "rows": drawing.rows,
+                    "sheet": base64.b64encode(drawing.sheet).decode(),
+                }
         else:
             trajectory.info[GRADE_KEY] = {"status": "no_change"}
         grade = super()._grade_episode(trajectory, context)
@@ -243,7 +264,7 @@ class DungeonSweEnvironment(SweEnvironment):
             applied = session.run(f"git apply --whitespace=nowarn {PATCH_FILE}", language="bash")
             if applied.returncode != 0:
                 return {"status": "patch_failed", "output": (applied.stderr or "")[-2000:]}
-            return self._grade(session, task)
+            return self._grade(session, task)[0]
         finally:
             self.cleanup(ids)
 
@@ -271,8 +292,13 @@ class DungeonSweEnvironment(SweEnvironment):
                     files[path] = content
         return files
 
-    def _grade(self, session: SandboxSession, task: str | dict[str, Any] | None) -> dict[str, Any]:
-        return self._run_tests(session) if task is None else self._grade_task(session, Task.from_json(task))
+    def _grade(
+        self, session: SandboxSession, task: str | dict[str, Any] | None
+    ) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+        """The verdict, and the new monster's sprites as the probe printed them (a task row's grade only)."""
+        if task is None:
+            return self._run_tests(session), None
+        return self._grade_task(session, Task.from_json(task))
 
     def _run_tests(self, session: SandboxSession) -> dict[str, Any]:
         """Restore the protected folders (removing files the agent added there), then run pytest."""
@@ -299,17 +325,17 @@ class DungeonSweEnvironment(SweEnvironment):
         ok = summary["passed"] > 0 and not summary["failed"]
         return {"status": "passed" if ok else "failed", **summary, "restored": list(PROTECTED)}
 
-    def _grade_task(self, session: SandboxSession, task: Task) -> dict[str, Any]:
-        """The task grader's verdict on the workspace: ``passed`` only when every check passes and nothing else
-        changed; ``error`` when the grader itself could not run."""
+    def _grade_task(self, session: SandboxSession, task: Task) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+        """The task grader's verdict on the workspace (``passed`` only when every check passes and nothing else
+        changed; ``error`` when the grader itself could not run) and the sprites ``Grade.sprites`` read."""
         try:
             for area in task.areas:
                 if area not in self.task_bases:
                     self.task_bases[area] = self._measure_base(area)
             grade = grade_session(task, session, self.game_files, self.task_bases, self._site())
         except RuntimeError as exc:
-            return {"status": "error", "task_id": task.id, "error": str(exc)}
-        return {"status": "passed" if grade.solved else "failed", "task_id": task.id, **grade.to_json()}
+            return {"status": "error", "task_id": task.id, "error": str(exc)}, None
+        return {"status": "passed" if grade.solved else "failed", "task_id": task.id, **grade.to_json()}, grade.sprites
 
     def _measure_base(self, area: str) -> dict[str, Any]:
         """``area``'s measurements of the unchanged game, taken in a sandbox like the ones episodes are graded in."""

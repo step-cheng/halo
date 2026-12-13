@@ -5,6 +5,7 @@ An environment is the multi-turn task an [Async GRPO with Environments](../READM
 - `reset(prompts, contexts)` opens one episode per prompt.
 - `step(episode_ids, actions, contexts)` executes a model turn and returns the next observation.
 - `get_trajectories(episode_ids)` hands back the messages and the final reward.
+- `build_group_reward(output_dir=, group_size=)` returns a reward over each whole group of rollouts, or `None` (the default). The trainer builds it from its own environment instance and applies it to every training round before it reads any reward, so the degenerate-group drop and the advantages see it. `apply` is collective on every rank; under TP or ETP only the group leader's rollouts are passed. The [dungeon environment](tasks/dungeon.md#sprite-art-reward) returns one.
 
 An episode ends when the environment reports it done, or at `max_turns`.
 

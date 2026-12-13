@@ -49,6 +49,16 @@ def summarize(raw: dict[str, Any]) -> dict[str, Any]:
     return s
 
 
+def sprites(raw: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The new monster's sprite rows, when the game has exactly one new monster kind and the probe read them."""
+    new = raw.get("new")
+    kinds = new.get("kinds") if isinstance(new, dict) else None
+    if not isinstance(kinds, list) or len(kinds) != 1:
+        return None
+    rows = ((new.get("monsters") or {}).get(kinds[0]) or {}).get("sprites")
+    return rows if isinstance(rows, list) else None
+
+
 def close(got: Any, want: Any, rule: Rule) -> bool:
     """``got`` matches ``want`` under ``rule``, recursing into lists and dicts. None matches only None."""
     if got is None or want is None:

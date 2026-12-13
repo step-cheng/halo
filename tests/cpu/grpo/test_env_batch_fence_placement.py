@@ -104,5 +104,47 @@ def test_a_row_failure_is_raised_before_the_recompute_forward():
     assert events == ["fence", "fence", "rollout", "tokenize", "fence"]
 
 
+def _with_group_reward(host, events: list[str], calls: list[tuple[int, int]]):
+    """A group reward that adds 0.5 to the first rollout it gets, and a reward read that logs what it reads."""
+
+    def apply(results, step):
+        events.append("group reward")
+        calls.append((len(results), step))
+        if results:
+            results[0].total_reward += 0.5
+
+    host._group_reward = SimpleNamespace(apply=apply)
+    read = host._build_rollout_rewards
+
+    def read_rewards(results, *args, **kwargs):
+        events.append(f"rewards read {results[0].total_reward}")
+        return read(results, *args, **kwargs)
+
+    host._build_rollout_rewards = read_rewards
+    return host
+
+
+def test_the_group_reward_changes_a_train_round_before_any_reward_is_read():
+    """Before the reward read, so the degenerate-group drop and the advantages see it."""
+    events, calls = [], []
+    host = _with_group_reward(_round(events), events, calls)
+    host._collect_and_score_rollouts(_TASKS)
+    assert calls == [(2, 1)]  # the round's rollouts, at the step being trained
+    assert events.index("rollout") < events.index("group reward") < events.index("tokenize")
+    assert "rewards read 1.5" in events
+
+
+def test_a_tp_follower_joins_the_group_reward_with_no_rollouts_and_reads_the_leaders():
+    """Collective on every rank, but only the leader's rollouts are judged; the broadcast hands its rewards over."""
+    events, calls = [], []
+    host = _with_group_reward(_round(events), events, calls)
+    host._is_tp_follower = lambda: True
+    leader = [episode(1.5), episode(0.0)]
+    host._broadcast_object_from_tp_leader = lambda results: leader if results is None else results
+    host._collect_and_score_rollouts(_TASKS)
+    assert calls == [(0, 1)] and "rollout" not in events
+    assert "rewards read 1.5" in events
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

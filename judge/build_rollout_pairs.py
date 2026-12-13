@@ -34,11 +34,11 @@ import tempfile
 from pathlib import Path
 
 from judge_sprites import OUT
-from rollout_sprites import extract_episode, probe_episode, registered_weapon_rows
-from sprite_code import Rejected, load_rows
+from rollout_sprites import sheet_rows
+from sprite_code import Rejected
 
 # isort: split
-from sprite_judge import CRITERIA, TASKS, SpriteRow, build_drawing, build_state, request_line  # via sprite_code
+from sprite_judge import CRITERIA, TASKS, build_drawing, build_state, request_line  # via sprite_code
 
 SEED = 0
 SUBJECTS = {"new_monsters": "monster", "new_weapons": "weapon"}  # the judges' subject of each area's sprites
@@ -87,27 +87,11 @@ def _extract(work: Path, episode: Path, area: str, out: Path) -> dict:
     """The rollout's sheet rows, and what they came from written to ``out``: a new monster's sprite code
     (``sprites.py``), a new weapon's probe rows (``rows.json``). Raises if it does not render."""
     out.mkdir(parents=True, exist_ok=True)
-    if area == "new_monsters":
-        code = extract_episode(work, episode)
-        rows = load_rows(code, _rollout_id(episode))
-        (out / "sprites.py").write_text(code)
-    else:
-        printed = (probe_episode(work, episode, area).get("weapon") or {}).get("sprites")
-        equipped = printed != []
-        if not equipped:  # the hero still holds the pistol: draw the weapon the rollout registered
-            printed = registered_weapon_rows(work, episode)
-        if not isinstance(printed, list) or not printed:
-            raise RuntimeError(f"the probe read no new weapon sprites: {printed}")
-        rows = [SpriteRow.from_probe(row) for row in printed]
-        (out / "rows.json").write_text(json.dumps(printed))
-        return {
-            "id": _rollout_id(episode),
-            "dir": out,
-            "rows": rows,
-            "success": _solved(episode),
-            "equipped": equipped,
-        }
-    return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": _solved(episode)}
+    rows, files, equipped = sheet_rows(work, episode, area, _rollout_id(episode))
+    for name, text in files.items():
+        (out / name).write_text(text)
+    rendered = {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": _solved(episode)}
+    return rendered if area == "new_monsters" else {**rendered, "equipped": equipped}
 
 
 INDEX = """<!DOCTYPE html>

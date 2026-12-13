@@ -3,7 +3,7 @@
 # metrics table on this cluster (CPU jobs on cml-scavenger only, away from the training job's GPUs).
 #   bash run_modal_eval.sh deploy                 # snapshot this branch's HEAD and deploy the Modal app
 #   bash run_modal_eval.sh probe                  # does the dungeon's Landlock sandbox work under gVisor?
-#   STEPS="5 10 15" bash run_modal_eval.sh upload merge eval wait fetch render summarize
+#   STEPS="5 10 15" bash run_modal_eval.sh upload merge eval wait fetch render audit summarize
 #   STEPS=5 SUFFIX=-smoke NUM_EXAMPLES=2 bash run_modal_eval.sh eval wait fetch
 #   bash run_modal_eval.sh render-existing        # sprite sheets of the base and SFT runs' s0 episodes
 # Steps run in the order given. Settings (defaults in brackets): STEPS [5 10 15], SUFFIX [none: a run-name suffix],
@@ -57,6 +57,9 @@ for step in "$@"; do
     fetch) "${MODAL_EVAL[@]}" fetch $(runs) --dest "$EVALS" ;;
     render) render $(for run in $(runs); do echo "$EVALS/$run"; done) ;;
     render-existing) render "$EVALS/glimmer-30b-base" "$EVALS/glimmer-30b-sft-v2-ck93" ;;
+    audit)
+        "$CONDA_PY/python" "$HERE/scripts/environments/dungeon/audit_escapes.py" --sample 0 \
+            $(for run in $(runs); do echo "$EVALS/$run"; done) | tee "$EVALS/audit-$(date +%H%M).txt" | grep '^==' ;;
     summarize)
         (cd "$HERE" && "$CONDA_PY/python" scripts/environments/dungeon/compare_runs.py \
             "$EVALS/glimmer-30b-base" "$EVALS/glimmer-30b-sft-v2-ck93" \

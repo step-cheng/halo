@@ -7,7 +7,8 @@
 #   STEPS=5 SUFFIX=-smoke NUM_EXAMPLES=2 bash run_modal_eval.sh eval wait fetch
 #   bash run_modal_eval.sh render-existing        # sprite sheets of the base and SFT runs' s0 episodes
 # Steps run in the order given. Settings (defaults in brackets): STEPS [5 10 15], SUFFIX [none: a run-name suffix],
-# NUM_EXAMPLES [0 = all 100], NUM_SAMPLES [1], ENV_KWARGS [none: JSON for eval_dungeon.py, e.g.
+# MODELS [glimmer-30b-grpo-ck<step> per STEPS; glimmer-30b-base serves the Hub base], SEED [none: eval_dungeon.py
+# --seed], NUM_EXAMPLES [0 = all 100], NUM_SAMPLES [1], ENV_KWARGS [none: JSON for eval_dungeon.py, e.g.
 # '{"sandbox_backend": "local"}'], RESULTS [/fs/nexus-scratch/scheng03/halo-competition].
 set -euo pipefail
 
@@ -25,7 +26,7 @@ MODAL_EVAL=("$CONDA_PY/python" "$HERE/scripts/environments/dungeon/modal_eval.py
 SCAVENGER=(sbatch --parsable --wait -p cml-scavenger -A cml-scavenger -q cml-scavenger --cpus-per-task=16 --mem=32g
     --time=04:00:00 --output="$RESULTS/logs/%x-%j.out")
 
-names() { for s in $STEPS; do echo "glimmer-30b-grpo-ck$s"; done; }
+names() { if [ -n "${MODELS:-}" ]; then echo $MODELS; else for s in $STEPS; do echo "glimmer-30b-grpo-ck$s"; done; fi; }
 runs() { for n in $(names); do echo "$n$SUFFIX"; done; }
 
 render() {  # RUN_DIR...: sprite sheets of sample 0, on a scavenger CPU node
@@ -52,7 +53,7 @@ for step in "$@"; do
     merge) "${MODAL_EVAL[@]}" merge $(names) ;;
     eval)
         "${MODAL_EVAL[@]}" eval $(names) --results "$RESULTS" --suffix="$SUFFIX" \
-            --num_samples "${NUM_SAMPLES:-1}" --num_examples "${NUM_EXAMPLES:-0}" --env_kwargs="${ENV_KWARGS:-}" ;;
+            --num_samples "${NUM_SAMPLES:-1}" --num_examples "${NUM_EXAMPLES:-0}" --env_kwargs="${ENV_KWARGS:-}" ${SEED:+--seed "$SEED"} ;;
     wait) "${MODAL_EVAL[@]}" wait $(runs) --results "$RESULTS" ;;
     fetch) "${MODAL_EVAL[@]}" fetch $(runs) --dest "$EVALS" ;;
     render) render $(for run in $(runs); do echo "$EVALS/$run"; done) ;;

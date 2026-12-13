@@ -28,6 +28,7 @@ VOLUME_NAME = "halo-dungeon-eval"
 VOL = Path("/vol")
 REPO = Path("/workspace")  # where the image installs Halo (editable): the snapshot replaces its tree
 BASE_MODEL = "meta-models/Muse-Glimmer-30B"
+BASE_NAME = "glimmer-30b-base"  # the model name that serves BASE_MODEL from the Hub cache, not models/<name>
 BASE_REVISION = "1297fd7dfeac4598948a5d15886968435c81c2b7"  # the revision every local merge and eval used
 SFT_ADAPTER = "glimmer-30b-sft-v2-ck93"  # the GRPO run's starting point, folded into the base
 EVAL_CONFIG = "examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon.yaml"
@@ -158,7 +159,7 @@ def merge(adapter: str, base: str, out: str) -> str:
 
 @app.function(image=halo_image, cpu=32, memory=131072, timeout=6 * 3600, volumes={str(VOL): volume})
 def harness(base_url: str, api_key: str, model: str, run: str, num_samples: int, num_examples: int,
-            env_kwargs: str) -> int:  # fmt: skip
+            env_kwargs: str, seed: int | None) -> int:  # fmt: skip
     """``eval_dungeon.py`` over the eval tasks against ``base_url``, under the eval contract's config, into
     ``runs/<run>``; returns its exit code."""
     out = VOL / "runs" / run
@@ -170,6 +171,8 @@ def harness(base_url: str, api_key: str, model: str, run: str, num_samples: int,
                "--patch_dir", str(out)]  # fmt: skip
     if env_kwargs:
         command += ["--env_kwargs", env_kwargs]
+    if seed is not None:
+        command += ["--seed", str(seed)]
     stop = threading.Event()
     threading.Thread(target=_committer, args=(stop,), daemon=True).start()
     env = {**os.environ, "VLLM_API_KEY": api_key, "HF_HOME": "/tmp/hf"}
@@ -181,19 +184,22 @@ def harness(base_url: str, api_key: str, model: str, run: str, num_samples: int,
 
 
 @app.function(image=vllm_image, gpu="H200:2", cpu=8, memory=65536, timeout=7 * 3600, volumes={str(VOL): volume})
-def serve_and_eval(model: str, run: str, num_samples: int = 1, num_examples: int = 0, env_kwargs: str = "") -> int:
+def serve_and_eval(
+    model: str, run: str, num_samples: int = 1, num_examples: int = 0, env_kwargs: str = "", seed: int | None = None
+) -> int:
     """Serves ``models/<model>`` as ``start_vllm_for_halo.sh`` does (one engine copy per GPU) and runs ``harness``
     against it through a tunnel; returns the harness's exit code."""
     api_key = secrets.token_urlsafe(24)
-    log = (VOL / "runs" / run).with_suffix(".vllm.log")
+    source = [BASE_MODEL, "--revision", BASE_REVISION] if model == BASE_NAME else [str(VOL / "models" / model)]
+    log = VOL / "runs" / f"{run}.vllm.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     server = subprocess.Popen(
-        ["vllm", "serve", str(VOL / "models" / model), "--port", str(VLLM_PORT), "--served-model-name", model,
+        ["vllm", "serve", *source, "--port", str(VLLM_PORT), "--served-model-name", model,
          "--api-key", api_key, "--max-model-len", "131072", "--data-parallel-size", "2", "--moe-backend", "triton",
          "--return-tokens-as-token-ids", "--logprobs-mode", "processed_logprobs", "--enable-prefix-caching",
          "--enable-auto-tool-choice", "--tool-call-parser", "muse_glimmer", "--reasoning-parser", "muse_glimmer",
          "--chat-template", TEMPLATE_PATH],
-        stdout=log.open("w"), stderr=subprocess.STDOUT,
+        stdout=log.open("w"), stderr=subprocess.STDOUT, env={**os.environ, "HF_HOME": str(VOL / "hf")},
     )  # fmt: skip
     try:
         deadline = time.monotonic() + 1800
@@ -203,7 +209,7 @@ def serve_and_eval(model: str, run: str, num_samples: int = 1, num_examples: int
                 raise RuntimeError(f"vLLM did not come up; see runs/{log.name} on the Volume")
             time.sleep(10)
         with modal.forward(VLLM_PORT) as tunnel:
-            return harness.remote(tunnel.url, api_key, model, run, num_samples, num_examples, env_kwargs)
+            return harness.remote(tunnel.url, api_key, model, run, num_samples, num_examples, env_kwargs, seed)
     finally:
         server.terminate()
         server.wait(60)
@@ -235,6 +241,7 @@ def main() -> None:
             p.add_argument("--num_examples", type=int, default=0)
             p.add_argument("--env_kwargs", default="", help="JSON passed to eval_dungeon.py, e.g. a sandbox_backend")
             p.add_argument("--suffix", default="", help="appended to the run name, e.g. -smoke")
+            p.add_argument("--seed", type=int, default=None, help="eval_dungeon.py --seed: every request seeded")
     args = parser.parse_args()
 
     if args.command == "upload":
@@ -261,7 +268,7 @@ def main() -> None:
         fn = deployed(APP_NAME, "serve_and_eval")
         for name in args.names:
             run = name + args.suffix
-            call = fn.spawn(name, run, args.num_samples, args.num_examples, args.env_kwargs)
+            call = fn.spawn(name, run, args.num_samples, args.num_examples, args.env_kwargs, args.seed)
             calls[run] = call.object_id
             print(f"{run}: spawned {call.object_id}")
         calls_file.parent.mkdir(parents=True, exist_ok=True)

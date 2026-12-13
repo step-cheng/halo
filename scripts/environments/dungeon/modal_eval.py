@@ -3,7 +3,7 @@
 The Volume ``halo-dungeon-eval`` holds ``adapters/<name>``, ``models/<name>`` (merged), ``hf/`` (the Hub cache) and
 ``runs/<run>`` (what ``eval_dungeon.py --patch_dir`` writes). An eval serves a merged model with vLLM on 2 H200s and
 runs the harness, in the Halo image, on CPUs against it through a tunnel. The code the jobs run is a shallow clone of
-one branch of this repo (``REPO_SNAPSHOT``), baked into the image, so the game commit recorded matches a local one.
+one branch of this repo (``REPO_SNAPSHOT``), baked into the image in place of its Halo, so the game commit recorded matches a local one.
     REPO_SNAPSHOT=<clone> modal deploy scripts/environments/dungeon/modal_eval.py
     python scripts/environments/dungeon/modal_eval.py upload|probe|merge|eval|wait|fetch ...   (see run_modal_eval.sh)
 """
@@ -26,7 +26,7 @@ import modal
 APP_NAME = "halo-dungeon-eval"
 VOLUME_NAME = "halo-dungeon-eval"
 VOL = Path("/vol")
-REPO = Path("/repo")
+REPO = Path("/workspace")  # where the image installs Halo (editable): the snapshot replaces its tree
 BASE_MODEL = "meta-models/Muse-Glimmer-30B"
 BASE_REVISION = "1297fd7dfeac4598948a5d15886968435c81c2b7"  # the revision every local merge and eval used
 SFT_ADAPTER = "glimmer-30b-sft-v2-ck93"  # the GRPO run's starting point, folded into the base
@@ -47,6 +47,7 @@ def _halo_image() -> modal.Image:
     image = (
         modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
         .entrypoint([])
+        .run_commands(f"rm -rf {REPO} && mkdir {REPO}")
         .env({"PYTHONPATH": str(REPO), "HALO_IN_CONTAINER": "1", "PYTHONNOUSERSITE": "1", "HF_HOME": str(VOL / "hf")})
     )
     if modal.is_local():

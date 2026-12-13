@@ -24,7 +24,7 @@ TRAIN_IMAGE=public.ecr.aws/whitecircle/halo:hopper-1.3.0
 
 [ -z "$(git status --porcelain -- halo scripts prompts jinja-templates game "$CONFIG")" ] ||
     { echo "uncommitted changes under the code the jobs run: commit first" >&2; exit 1; }
-if ! hf buckets ls "hf://buckets/$BUCKET/$CODE" >/dev/null 2>&1; then
+if ! hf buckets ls "hf://buckets/$BUCKET/$CODE" 2>/dev/null | grep -qF "$CODE"; then   # ls succeeds on a missing path
     tmp=$(mktemp --suffix=.tgz); git archive --format=tar.gz -o "$tmp" HEAD
     hf buckets cp "$tmp" "hf://buckets/$BUCKET/$CODE"; rm -f "$tmp"
 fi

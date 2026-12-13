@@ -22,7 +22,7 @@ CONFIG=examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon-gr
 VLLM_IMAGE=public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0
 TRAIN_IMAGE=public.ecr.aws/whitecircle/halo:hopper-1.3.0
 
-[ -z "$(git status --porcelain -- halo scripts examples prompts jinja-templates game)" ] ||
+[ -z "$(git status --porcelain -- halo scripts prompts jinja-templates game "$CONFIG")" ] ||
     { echo "uncommitted changes under the code the jobs run: commit first" >&2; exit 1; }
 if ! hf buckets ls "hf://buckets/$BUCKET/$CODE" >/dev/null 2>&1; then
     tmp=$(mktemp --suffix=.tgz); git archive --format=tar.gz -o "$tmp" HEAD

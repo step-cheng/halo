@@ -55,7 +55,7 @@ A row without a `task` passes when the episode changed the game and every origin
 |---|---|---|
 | `judges` | `REWARD_JUDGES` | OpenRouter model ids, averaged |
 | `references` | `2` | Bank sheets each rollout is compared with |
-| `weight` | `1.0` | Scale of the mean P(win) |
+| `weight` | `1.0` | Scale of the mean P(win); `0` turns the reward off: no judge call, no bank |
 | `concurrency` | `16` | Judge calls in flight per rank |
 
 The trainer needs `OPENROUTER_API_KEY` in its environment. A rollout's row needs its `task` (`context_fields: [task]`). `judge/judge_sprites.py` checks the judges against hand-labelled rollout pairs from `judge/build_rollout_pairs.py`.

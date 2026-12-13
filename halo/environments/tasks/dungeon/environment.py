@@ -204,7 +204,7 @@ class DungeonSweEnvironment(SweEnvironment):
             )
 
     def build_group_reward(self, *, output_dir: str, group_size: int) -> GroupReward | None:
-        """The sprite-art reward ``sprite_reward`` asks for, its bank under ``output_dir``."""
+        """The sprite-art reward ``sprite_reward`` asks for, its bank under ``output_dir``; none at weight 0."""
         if self.sprite_reward is None:
             return None
         return build_sprite_reward(self.sprite_reward, output_dir, group_size)

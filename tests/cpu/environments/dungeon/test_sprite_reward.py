@@ -29,12 +29,14 @@ from halo.environments.tasks.dungeon.sprite_judge import (
     encode_png,
 )
 from halo.environments.tasks.dungeon.sprite_reward import (
+    API_KEY_VARIABLE,
     FAILED_CALLS_METRIC,
     JUDGED_METRIC,
     REWARD_COMPONENT,
     SPRITES_KEY,
     SpriteArtReward,
     SpriteRewardConfig,
+    build_sprite_reward,
 )
 
 G = 8  # the recipe's num_generations
@@ -239,6 +241,14 @@ def test_a_resumed_run_drops_the_bank_sheets_of_the_steps_it_trains_again(tmp_pa
 def test_a_bad_sprite_reward_setting_is_refused(config: dict) -> None:
     with pytest.raises((ValueError, TypeError)):
         SpriteRewardConfig(**config)
+
+
+def test_weight_zero_builds_no_reward_and_needs_no_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    assert build_sprite_reward(SpriteRewardConfig(weight=0.0), str(tmp_path), G) is None
+    assert not (tmp_path / "sprite_bank").exists()
+    with pytest.raises(RuntimeError, match=API_KEY_VARIABLE):
+        build_sprite_reward(SpriteRewardConfig(weight=1.0), str(tmp_path), G)
 
 
 def test_the_drawing_the_env_attaches_is_what_the_judges_get() -> None:

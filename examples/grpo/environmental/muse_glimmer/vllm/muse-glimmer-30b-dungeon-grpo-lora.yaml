@@ -38,9 +38,9 @@ environment_kwargs:
   task_reward: binary
   tool_success_reward: 0.0    # reward is the 0/1 solve only: the defaults (+0.05 a call, -0.1 a failed one)
   tool_error_penalty: 0.0     # added ~3.5 a 70-turn episode and drowned the objective in smoke 7
-  sprite_reward:
+  sprite_reward:              # comment out to not use.
     references: 2             # bank sheets each rollout meets, beside its two ring neighbours: 3 calls per judge
-    weight: 1.0               # the bank starts empty: every solved rollout joins it, judged group or not
+    weight: 1.0               # the bank starts empty: every solved rollout joins it, judged group or not. Set 0 to not use.
 
 # --- Rewards ---
 rewards:

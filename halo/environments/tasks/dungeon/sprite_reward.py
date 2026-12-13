@@ -235,7 +235,10 @@ class SpriteArtReward:
         result.metrics[FAILED_CALLS_METRIC] = 1.0 - len(member.wins) / member.calls
 
 
-def build_sprite_reward(config: SpriteRewardConfig, output_dir: str, group_size: int) -> SpriteArtReward:
-    """The reward ``config`` sets, judging through OpenRouter, its bank under ``output_dir/sprite_bank``."""
+def build_sprite_reward(config: SpriteRewardConfig, output_dir: str, group_size: int) -> SpriteArtReward | None:
+    """The reward ``config`` sets, judging through OpenRouter, its bank under ``output_dir/sprite_bank``; ``None`` at
+    weight 0, which makes no judge call and keeps no bank."""
+    if config.weight == 0:
+        return None
     judge = build_openrouter_judge(config.concurrency)
     return SpriteArtReward(config, Path(output_dir) / "sprite_bank", group_size, judge)

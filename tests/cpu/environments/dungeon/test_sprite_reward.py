@@ -280,10 +280,14 @@ def test_a_mixed_batch_judges_each_group_under_its_subject_and_its_judges(tmp_pa
     assert {s.task_id for s in reward.bank.sheets()} == {"new_monsters-imp", "new_weapons-crossbow"}
 
 
-def test_a_group_whose_sheets_show_two_subjects_is_refused(tmp_path: Path) -> None:
+def test_a_group_whose_sheets_show_two_subjects_is_skipped_not_judged_or_banked(tmp_path: Path) -> None:
     results = [_result(_drawing(q), subject="weapon" if q == 1 else "monster") for q in range(1, G + 1)]
-    with pytest.raises(RuntimeError, match="a group answers one task"):
-        _reward(tmp_path).apply(results, step=0)
+    before = [r.total_reward for r in results]
+    reward = _reward(tmp_path)
+    reward.apply(results, step=0)
+    assert [r.total_reward for r in results] == before
+    assert all(r.metrics[JUDGED_METRIC] == 0.0 for r in results)
+    assert len(reward.bank) == 0
 
 
 def test_judges_are_given_per_subject_and_a_subject_left_out_gets_the_reward_judges() -> None:

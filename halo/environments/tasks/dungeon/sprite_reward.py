@@ -201,7 +201,17 @@ class SpriteArtReward:
             solved = [_solved_sheet(r) for r in group]
             subjects = {sheet[0] for sheet in solved if sheet is not None}
             if len(subjects) > 1:
-                raise ValueError(f"one group's sheets show {sorted(subjects)}: a group answers one task")
+                # A rollout that also built what another area probes (a weapon task's rollout adding one monster)
+                # shows the wrong subject: its group keeps the task reward alone and banks none of its sheets.
+                logger.warning(
+                    "task %s: one group's sheets show %s; the group is not judged or banked",
+                    task.id if task else "?",
+                    sorted(subjects),
+                )
+                for result in group:
+                    if result.trajectory is not None:
+                        result.metrics[JUDGED_METRIC] = 0.0
+                continue
             subject = next(iter(subjects), None)
             judged = task is not None and subject is not None and all(solved) and self.config.weight[subject] > 0
             for member, (result, sheet) in enumerate(zip(group, solved, strict=True)):

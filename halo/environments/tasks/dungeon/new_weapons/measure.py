@@ -125,6 +125,13 @@ def summarize(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def sprites(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """The new weapon's sprite rows (its gun, then the new projectiles it fires), when the probe read any."""
+    weapon = raw.get("weapon")
+    rows = weapon.get("sprites") if isinstance(weapon, dict) else None
+    return {"subject": "weapon", "rows": rows} if isinstance(rows, list) and rows else None
+
+
 def collateral(m: dict[str, Any], base: dict[str, Any], touched: set[str]) -> list[Check]:
     """None: a new weapon replaces the pistol, so nothing this area measures has to stay as it was. The hero, the
     room and the monsters are held by the guarded areas."""

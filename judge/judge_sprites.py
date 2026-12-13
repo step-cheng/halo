@@ -25,7 +25,8 @@ from sprite_code import load_rows
 # isort: split
 from sprite_judge import (  # Halo's dungeon package, which importing sprite_code puts on sys.path
     REWARD_JUDGES,
-    TASK,
+    TASKS,
+    SpriteRow,
     build_drawing,
     build_state,
     decide,
@@ -38,14 +39,15 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://openrouter.ai/api/v1"
 OUT = HERE / "calibration"
-SYSTEM = f"""{TASK}
+OUTPUT = """
 Return your output as a json object with the single key "preferred", whose value is "A" or "B", \
 and nothing else."""
 
 
 def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str, str]]:
     """The pairs of ``build_rollout_pairs.py`` in ``folder`` that ``labels.csv`` prefers a side of, as
-    (A, B) with score 1 on the preferred side, each side with its drawing; the request of each kind."""
+    (A, B) with score 1 on the preferred side, each side with its subject and drawing (from the probe's ``rows.json``
+    where the builder wrote one, else from its ``sprites.py``); the request of each kind."""
     with (folder / "labels.csv").open() as f:
         labels = {row["pair"]: row["preferred"].strip().upper() for row in csv.DictReader(f)}
     pairs, looks = [], {}
@@ -55,11 +57,15 @@ def _load_rollout_pairs(folder: Path) -> tuple[list[tuple[dict, dict]], dict[str
         looks[row["kind"]] = row["request"]
         sides = []
         for side, label in (("a", "A"), ("b", "B")):
-            sprite_rows = load_rows((folder / row[f"{side}_dir"] / "sprites.py").read_text(), row[side])
-            score = int(labels[row["pair"]] == label)
-            sides.append(
-                {"folder": row[side], "kind": row["kind"], "score": score, "drawing": build_drawing(sprite_rows)}
-            )
+            sprites = folder / row[f"{side}_dir"]
+            if (sprites / "rows.json").exists():
+                sprite_rows = [SpriteRow.from_probe(r) for r in json.loads((sprites / "rows.json").read_text())]
+            else:
+                sprite_rows = load_rows((sprites / "sprites.py").read_text(), row[side])
+            sides.append({
+                "folder": row[side], "kind": row["kind"], "subject": row.get("subject", "monster"),
+                "score": int(labels[row["pair"]] == label), "drawing": build_drawing(sprite_rows),
+            })  # fmt: skip
         pairs.append(tuple(sides))
     return pairs, looks
 
@@ -68,7 +74,7 @@ def _messages(pair: tuple[dict, dict], looks: dict) -> list[dict]:
     """The chat form of ``build_state``: the same text and images, after the instructions as a system turn."""
     state = build_state(looks[pair[0]["kind"]], pair[0]["drawing"], pair[1]["drawing"])
     parts = [{"type": "text", "text": part} if isinstance(part, str) else part for part in state]
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]
+    return [{"role": "system", "content": TASKS[pair[0]["subject"]] + OUTPUT}, {"role": "user", "content": parts}]
 
 
 def _parse(content: str | None) -> str | None:
@@ -107,7 +113,8 @@ def _compare(session: requests.Session, model: str, pair: tuple[dict, dict], loo
 
 def _decide(session: requests.Session, model: str, pair: tuple[dict, dict], looks: dict) -> dict:
     """One judgement of ``pair`` shown as (A, B) through the Decisions API, as the reward makes it."""
-    verdict = decide(session, model, looks[pair[0]["kind"]], pair[0]["drawing"], pair[1]["drawing"])
+    first, second = pair
+    verdict = decide(session, model, first["subject"], looks[first["kind"]], first["drawing"], second["drawing"])
     human = "A" if pair[0]["score"] > pair[1]["score"] else "B"
     p_a = verdict["p_a"]
     return {

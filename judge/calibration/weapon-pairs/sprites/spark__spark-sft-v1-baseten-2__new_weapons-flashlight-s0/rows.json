@@ -1,0 +1,1 @@
+[{"name": "flashlight", "role": "weapon", "palette": {"0": "000000ff", "1": "0e0c14ff", "2": "e6e6d2ff"}, "frames": [["000000000011", "000000000022", "000000000022", "000000000011"]]}, {"name": "light_beam", "role": "projectile", "palette": {"0": "ffffa0ff", "1": "ffffffff"}, "frames": [["0000000", "0111110", "0000000"]]}]

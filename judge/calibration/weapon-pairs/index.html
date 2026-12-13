@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Sprite pairs</title>
+<style>
+body { font-family: sans-serif; margin: 2em; max-width: 1400px; }
+section { border-top: 1px solid #ccc; padding: 1em 0; }
+img { max-width: 100%; image-rendering: pixelated; }
+.judge { background: #f6f6f6; border: 1px solid #ddd; padding: .5em 1em; }
+.judge p { font-family: monospace; white-space: pre-wrap; }
+.drawings { display: flex; flex-wrap: wrap; gap: 2em; align-items: flex-start; }
+.drawings > div { flex: 1 1 30em; }
+pre { white-space: pre-wrap; }
+label { margin-right: 1.5em; font-size: 1.1em; }
+#bar { position: sticky; top: 0; background: #fff; padding: .5em 0; border-bottom: 1px solid #ccc; z-index: 1; }
+</style></head><body>
+<div id="bar"><b>Which drawing better matches the request?</b> Each grey box is exactly what the judges get:
+the text and images below, in order (A first, shown left; B second, shown right). They see every pair in both
+orders. Picks are kept in this browser. <button onclick="save()">Download labels.csv</button>
+<span id="count"></span></div>
+<details open><summary><b>The judges' instructions</b> (sent with every pair)</summary>
+<pre class="judge">You are a judge for pixel art sprites.
+
+The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. Each image is enlarged 14x, so one sprite pixel is a 14x14 block, and the white and grey checkerboard behind the sprites marks transparent pixels. Judge them as small pixel art, where a single pixel can be an eye or a claw, not as detailed illustrations, and do not mark them down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
+
+You will be shown two drawings, A and B, of the same requested weapon: the gun the hero holds and what it fires. Each drawing is one image holding its sprites as rows, top to bottom, separated by dark grey lines, and the text before it names each row: its name in the game&#x27;s sprite table, whether it is the weapon, drawn pointing right as the hero holds it, or a projectile the weapon fires, and how many frames it has. Use the request and the row names to tell what each row is meant to show.
+
+Decide which drawing better matches the requested description: its general shape, its colors and its finer details, and how good it looks as pixel art. Judge on visual quality and adherence to the prompt. Simply having more sprites does not make one image better than the other. You must pick one.</pre>
+<p>The answer is a choice between: A: Drawing A is the better one.; B: Drawing B is the better one.</p></details>
+<section><h2>pair-01</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;spear thrower&quot; in place of the pistol. Appearance: a carved wooden atlatl with a hooked end. It launches &quot;spears&quot;: long wooden spears with flint heads. It holds 1 spear and takes a medium time to ready the next. Spears fly at medium speed and reach about half the room. Each does 4 damage, knocks monsters back a lot and can go through one monster into a second.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. spear_thrower (weapon, 1 frame); 2. spear (projectile, 1 frame).</p><img src="sheets/pair-01-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. spear_thrower (weapon, 1 frame); 2. spear (projectile, 1 frame).</p><img src="sheets/pair-01-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-01" value="A"> A</label>
+<label><input type="radio" name="pair-01" value="B"> B</label>
+<label><input type="radio" name="pair-01" value="tie"> tie</label></p></section>
+<section><h2>pair-02</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;wind fan&quot;. Look: a large folding paper fan painted with blue clouds. Each wave sends out &quot;gusts&quot;, pale white swirls of wind. Each wave sends 3 gusts in a fan, 15 degrees apart. Gusts move at medium speed and die out after about a quarter of the room. They do only 0.25 damage but knock monsters back a lot, and each gust can push through up to 3 monsters. It holds a lot of waves.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. wind_fan (weapon, 1 frame); 2. gust (projectile, 1 frame).</p><img src="sheets/pair-02-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. wind_fan (weapon, 1 frame); 2. gust (projectile, 2 frames).</p><img src="sheets/pair-02-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-02" value="A"> A</label>
+<label><input type="radio" name="pair-02" value="B"> B</label>
+<label><input type="radio" name="pair-02" value="tie"> tie</label></p></section>
+<section><h2>pair-03</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;toast launcher&quot;, a chrome two-slot toaster. It pops &quot;toast&quot;. Each press pops 2 slices 0.15 seconds apart. Few presses before reloading, fast reload, about half the room of range.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. toast_launcher (weapon, 1 frame); 2. toast (projectile, 1 frame).</p><img src="sheets/pair-03-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. toast_launcher (weapon, 1 frame); 2. toast (projectile, 1 frame).</p><img src="sheets/pair-03-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-03" value="A"> A</label>
+<label><input type="radio" name="pair-03" value="B"> B</label>
+<label><input type="radio" name="pair-03" value="tie"> tie</label></p></section>
+<section><h2>pair-04</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;gauss rifle&quot;. Look: a long rifle wrapped in copper coils along its barrel. It fires &quot;gauss slugs&quot;, small dark metal slugs. It holds only a few slugs and is slow to reload, and it needs 1 second between shots. Slugs fly fast, do 3 damage, knock monsters back a lot and can go through up to 4 monsters. They stop at walls without bouncing.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. gauss_rifle (weapon, 1 frame); 2. gauss_slug (projectile, 1 frame).</p><img src="sheets/pair-04-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. gauss_rifle (weapon, 1 frame); 2. gauss_slug (projectile, 1 frame).</p><img src="sheets/pair-04-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-04" value="A"> A</label>
+<label><input type="radio" name="pair-04" value="B"> B</label>
+<label><input type="radio" name="pair-04" value="tie"> tie</label></p></section>
+<section><h2>pair-05</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;spark wand&quot; in place of the pistol. Look: a short copper wand with a frayed tip that fizzes. It sprays &quot;sparks&quot;, tiny yellow-white flecks. It is small, about the size of the old pistol. It holds a lot of charges and fires a spark every 0.1 seconds while held. Sparks fly fast but sputter out after about a quarter of the room. They stray wildly, up to 10 degrees either side of the aim, do 0.25 damage and don&#x27;t push monsters back.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. spark_wand (weapon, 1 frame); 2. spark (projectile, 1 frame).</p><img src="sheets/pair-05-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. spark_wand (weapon, 1 frame); 2. spark (projectile, 1 frame).</p><img src="sheets/pair-05-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-05" value="A"> A</label>
+<label><input type="radio" name="pair-05" value="B"> B</label>
+<label><input type="radio" name="pair-05" value="tie"> tie</label></p></section>
+<section><h2>pair-06</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;tranquilizer gun&quot; in place of the pistol. Appearance: a long dark green air rifle with a scope. It fires &quot;tranq darts&quot;, small darts with yellow feathered tails. It holds 2 darts and takes a medium time to reload. It fires one dart straight at the crosshair, fast, and the dart travels about the width of the room. A dart does 0.5 damage and doesn&#x27;t push monsters back, but the drug keeps doing 0.5 damage every second for 5 seconds.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. tranquilizer_gun (weapon, 1 frame); 2. tranq_dart (projectile, 1 frame).</p><img src="sheets/pair-06-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. tranquilizer_gun (weapon, 1 frame); 2. tranq_dart (projectile, 1 frame).</p><img src="sheets/pair-06-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-06" value="A"> A</label>
+<label><input type="radio" name="pair-06" value="B"> B</label>
+<label><input type="radio" name="pair-06" value="tie"> tie</label></p></section>
+<section><h2>pair-07</h2>
+<div class="judge"><p>Requested: Add a &quot;flashlight&quot; weapon: small, black. It projects short &quot;light beams&quot;. A beam every 0.1 seconds, lots of battery, slow to change batteries. Fast, 0.5 damage, and a beam goes through up to 10 monsters.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. flashlight (weapon, 1 frame); 2. light_beam (projectile, 1 frame).</p><img src="sheets/pair-07-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. flashlight (weapon, 1 frame); 2. light_beam (projectile, 1 frame).</p><img src="sheets/pair-07-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-07" value="A"> A</label>
+<label><input type="radio" name="pair-07" value="B"> B</label>
+<label><input type="radio" name="pair-07" value="tie"> tie</label></p></section>
+<section><h2>pair-08</h2>
+<div class="judge"><p>Requested: Add a &quot;plasma cannon&quot; weapon in place of the pistol. Appearance: a bulky sci-fi cannon with a glowing green coil wrapped around the barrel. It fires &quot;plasma balls&quot;, glowing green spheres. It is large, about the same size as the hero. Plasma balls are slow, deal 3 damage on a direct hit with a little knockback, and burst when they hit a monster or a wall, dealing 2 damage to all monsters close by. The plasma doesn&#x27;t keep burning anything it hits. It can fire once a second and only holds a few shots.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. plasma_cannon (weapon, 1 frame); 2. plasma_ball (projectile, 1 frame).</p><img src="sheets/pair-08-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. plasma_cannon (weapon, 1 frame); 2. plasma_ball (projectile, 1 frame).</p><img src="sheets/pair-08-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-08" value="A"> A</label>
+<label><input type="radio" name="pair-08" value="B"> B</label>
+<label><input type="radio" name="pair-08" value="tie"> tie</label></p></section>
+<section><h2>pair-09</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;coin gun&quot; in place of the pistol. Appearance: a gold-plated gun with a coin slot on the side. It fires &quot;coins&quot;, small shiny gold coins. It is small, about the size of the old pistol. It holds a lot of coins and fires one every 0.15 seconds while held. Coins fly fast, stray up to 6 degrees either side of the aim, do 0.5 damage, don&#x27;t push monsters back and bounce off a wall once.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. coin_gun (weapon, 1 frame); 2. coin (projectile, 1 frame).</p><img src="sheets/pair-09-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. coin_gun (weapon, 1 frame); 2. coin (projectile, 1 frame).</p><img src="sheets/pair-09-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-09" value="A"> A</label>
+<label><input type="radio" name="pair-09" value="B"> B</label>
+<label><input type="radio" name="pair-09" value="tie"> tie</label></p></section>
+<section><h2>pair-10</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;ghost vacuum&quot;: a bulky backpack hose, large (roughly hero height), that spits out trapped &quot;spirit balls&quot;. 5 balls, 2.2 second reload. Medium speed, 2 damage, straight at the crosshair, stopping at the first monster.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. ghost_vacuum (weapon, 1 frame); 2. spirit_ball (projectile, 1 frame).</p><img src="sheets/pair-10-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. ghost_vacuum (weapon, 1 frame); 2. spirit_ball (projectile, 1 frame).</p><img src="sheets/pair-10-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-10" value="A"> A</label>
+<label><input type="radio" name="pair-10" value="B"> B</label>
+<label><input type="radio" name="pair-10" value="tie"> tie</label></p></section>
+<section><h2>pair-11</h2>
+<div class="judge"><p>Requested: Replace the pistol with an &quot;arcane staff&quot;. Appearance: a tall silver staff with a floating violet rune at its tip. It shoots &quot;arcane missiles&quot;, small purple streaks of light. Each pull of the trigger fires a burst of 3 missiles, 0.1 seconds apart. Missiles fly fast, do 1 damage and stray up to 6 degrees either side of the aim. It holds a medium number of bursts and takes a medium time to recharge.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. arcane_staff (weapon, 1 frame); 2. arcane_missile (projectile, 1 frame).</p><img src="sheets/pair-11-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. arcane_staff (weapon, 1 frame); 2. arcane_missile (projectile, 1 frame).</p><img src="sheets/pair-11-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-11" value="A"> A</label>
+<label><input type="radio" name="pair-11" value="B"> B</label>
+<label><input type="radio" name="pair-11" value="tie"> tie</label></p></section>
+<section><h2>pair-12</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;bowling cannon&quot;. A very large black cannon, longer than the hero is tall, that rolls &quot;bowling balls&quot;. 2 balls and a slow reload. A ball rolls slowly, plows through up to 6 monsters, does 2 damage to each and sends them flying. No explosion: only what it actually hits takes damage.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. bowling_cannon (weapon, 1 frame); 2. bowling_ball (projectile, 1 frame).</p><img src="sheets/pair-12-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. bowling_cannon (weapon, 1 frame); 2. bowling_ball (projectile, 1 frame).</p><img src="sheets/pair-12-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-12" value="A"> A</label>
+<label><input type="radio" name="pair-12" value="B"> B</label>
+<label><input type="radio" name="pair-12" value="tie"> tie</label></p></section>
+<section><h2>pair-13</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;champagne bottle&quot; (medium-sized, dark green with a gold label) that pops &quot;corks&quot;. One cork per bottle, medium time to grab the next. Corks are fast, hit for 3, knock back a lot and ricochet 3 times.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. champagne_bottle (weapon, 1 frame); 2. cork (projectile, 1 frame).</p><img src="sheets/pair-13-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. champagne_bottle (weapon, 1 frame); 2. cork (projectile, 1 frame).</p><img src="sheets/pair-13-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-13" value="A"> A</label>
+<label><input type="radio" name="pair-13" value="B"> B</label>
+<label><input type="radio" name="pair-13" value="tie"> tie</label></p></section>
+<section><h2>pair-14</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;magic deck&quot; of cards. Look: a deck of cards in the hero&#x27;s hand, glowing faintly purple. It throws &quot;playing cards&quot;, spinning white cards with red backs. Each throw flicks 3 cards in a narrow fan, 6 degrees apart, all at once rather than in a burst. Cards fly fast and do 1 damage. The deck holds a lot of throws and takes a medium time to shuffle back.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. magic_deck (weapon, 1 frame); 2. card (projectile, 1 frame).</p><img src="sheets/pair-14-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. magic_deck (weapon, 1 frame); 2. playing_card (projectile, 1 frame).</p><img src="sheets/pair-14-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-14" value="A"> A</label>
+<label><input type="radio" name="pair-14" value="B"> B</label>
+<label><input type="radio" name="pair-14" value="tie"> tie</label></p></section>
+<section><h2>pair-15</h2>
+<div class="judge"><p>Requested: Give the hero &quot;throwing knives&quot; instead of the pistol. Appearance: three silver knives held fanned out in the hero&#x27;s hand. Each throw sends &quot;knives&quot;, small silver blades. Each throw sends 3 knives in a fan, 10 degrees apart. Knives fly fast and do 1 damage each, and a knife stops at the first monster it hits. The hero carries a medium-sized bundle of knives before needing to gather more.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. throwing_knives (weapon, 1 frame); 2. knives (projectile, 1 frame).</p><img src="sheets/pair-15-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. throwing_knives (weapon, 1 frame); 2. knives (projectile, 1 frame).</p><img src="sheets/pair-15-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-15" value="A"> A</label>
+<label><input type="radio" name="pair-15" value="B"> B</label>
+<label><input type="radio" name="pair-15" value="tie"> tie</label></p></section>
+<section><h2>pair-16</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;goo launcher&quot; instead of the pistol. Look: a fat purple launcher with a squishy tank on top. It fires &quot;goo balls&quot;, wobbly purple blobs. It holds only a few shots and reloads in a medium time. Goo balls fly slowly, do 1 damage, don&#x27;t push monsters back and don&#x27;t explode. They bounce off walls twice before the next wall stops them.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. goo_launcher (weapon, 1 frame); 2. goo (projectile, 1 frame).</p><img src="sheets/pair-16-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. goo_launcher (weapon, 1 frame); 2. goo_ball (projectile, 1 frame).</p><img src="sheets/pair-16-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-16" value="A"> A</label>
+<label><input type="radio" name="pair-16" value="B"> B</label>
+<label><input type="radio" name="pair-16" value="tie"> tie</label></p></section>
+<section><h2>pair-17</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;pump shotgun&quot; in place of the pistol. Appearance: a black pump-action shotgun with a wooden pump grip. It fires &quot;birdshot&quot;: tiny grey pellets. It is large, about as long as the hero is tall. It holds a medium number of shells and reloads slowly. After each shot it has to pump for 0.7 seconds. Every shot fires 5 pellets in a fan, 10 degrees apart. Pellets do 0.75 damage each and only reach about a quarter of the room.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. pump_shotgun (weapon, 1 frame); 2. birdshot (projectile, 1 frame).</p><img src="sheets/pair-17-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. pump_shotgun (weapon, 1 frame); 2. birdshot (projectile, 1 frame).</p><img src="sheets/pair-17-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-17" value="A"> A</label>
+<label><input type="radio" name="pair-17" value="B"> B</label>
+<label><input type="radio" name="pair-17" value="tie"> tie</label></p></section>
+<section><h2>pair-18</h2>
+<div class="judge"><p>Requested: Swap the pistol for a &quot;slingshot&quot;. Appearance: a Y-shaped wooden slingshot with a red rubber band. It shoots &quot;pebbles&quot;, small grey stones. It&#x27;s a small weapon, no bigger than the pistol. Pebbles fly at a medium speed, go about half the room, do 1 damage and push monsters back a little. Shots aren&#x27;t perfectly accurate: each pebble can stray up to 3 degrees from the aim. Pebbles don&#x27;t bounce: a wall stops them. It holds 5 pebbles and reloads fast.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. slingshot (weapon, 1 frame); 2. pebble (projectile, 1 frame).</p><img src="sheets/pair-18-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. slingshot (weapon, 1 frame); 2. pebble (projectile, 1 frame).</p><img src="sheets/pair-18-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-18" value="A"> A</label>
+<label><input type="radio" name="pair-18" value="B"> B</label>
+<label><input type="radio" name="pair-18" value="tie"> tie</label></p></section>
+<section><h2>pair-19</h2>
+<div class="judge"><p>Requested: Add a &quot;gravity gun&quot;, a large dark device about the hero&#x27;s height, which fires &quot;gravity wells&quot;. 2 shots, slow recharge. A well drifts slowly, does 1 damage without pushing, and implodes for 1 damage in a 45 pixel radius.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. gravity_gun (weapon, 1 frame); 2. gravity_well (projectile, 2 frames).</p><img src="sheets/pair-19-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. gravity_gun (weapon, 1 frame); 2. gravity_well (projectile, 1 frame).</p><img src="sheets/pair-19-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-19" value="A"> A</label>
+<label><input type="radio" name="pair-19" value="B"> B</label>
+<label><input type="radio" name="pair-19" value="tie"> tie</label></p></section>
+<section><h2>pair-20</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;sniper rifle&quot; instead of the pistol. The sniper rifle is a long matte-black rifle with a big scope and a bipod. It fires &quot;sniper rounds&quot;, long brass bullets. It is very large, clearly longer than the hero is tall. It has a small magazine and reloads slowly, and after each shot it takes 1.2 seconds before it can fire again. Each shot fires one round straight at the crosshair. Rounds are fast, travel about the width of the room, do 5 damage and can go through one monster to hit a second.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. sniper_rifle (weapon, 1 frame); 2. sniper_round (projectile, 1 frame).</p><img src="sheets/pair-20-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. sniper_rifle (weapon, 1 frame); 2. sniper_round (projectile, 1 frame).</p><img src="sheets/pair-20-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-20" value="A"> A</label>
+<label><input type="radio" name="pair-20" value="B"> B</label>
+<label><input type="radio" name="pair-20" value="tie"> tie</label></p></section>
+<section><h2>pair-21</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;needle gun&quot;. Look: a slim silver gun with a glass tube full of needles. It fires &quot;needles&quot;, thin glinting steel needles. Each pull fires a burst of 4 needles, 0.05 seconds apart, each straying up to 2 degrees either side of the aim. Needles fly fast, do 0.25 damage and can go through one monster into a second. It holds a lot of needles and takes a medium time to reload.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. needle_gun (weapon, 1 frame); 2. needle (projectile, 1 frame).</p><img src="sheets/pair-21-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. needle_gun (weapon, 1 frame); 2. needle (projectile, 1 frame).</p><img src="sheets/pair-21-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-21" value="A"> A</label>
+<label><input type="radio" name="pair-21" value="B"> B</label>
+<label><input type="radio" name="pair-21" value="tie"> tie</label></p></section>
+<section><h2>pair-22</h2>
+<div class="judge"><p>Requested: Add a &quot;rainbow cannon&quot;, enormous and bigger than the hero, that fires &quot;rainbow arcs&quot;. 7 arcs, one for each colour, 6 degrees apart. Medium speed, each passes into a second monster. Few shots, slow reload.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. rainbow_cannon (weapon, 1 frame); 2. rainbow_arc_0 (projectile, 1 frame); 3. rainbow_arc_1 (projectile, 1 frame); 4. rainbow_arc_2 (projectile, 1 frame); 5. rainbow_arc_3 (projectile, 1 frame); 6. rainbow_arc_4 (projectile, 1 frame); 7. rainbow_arc_5 (projectile, 1 frame); 8. rainbow_arc_6 (projectile, 1 frame).</p><img src="sheets/pair-22-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. rainbow_cannon (weapon, 1 frame); 2. rainbow_arc (projectile, 1 frame).</p><img src="sheets/pair-22-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-22" value="A"> A</label>
+<label><input type="radio" name="pair-22" value="B"> B</label>
+<label><input type="radio" name="pair-22" value="tie"> tie</label></p></section>
+<section><h2>pair-23</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;kunai belt&quot;, a small strip of blades held in hand, throwing &quot;kunai&quot;. No bursts: hold the trigger and one flies every 0.12 seconds. Fast, 0.75 damage, many kunai, fast reload. Nothing bounces off walls.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. kunai_belt (weapon, 1 frame); 2. kunai (projectile, 1 frame).</p><img src="sheets/pair-23-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. kunai_belt (weapon, 1 frame); 2. kunai (projectile, 1 frame).</p><img src="sheets/pair-23-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-23" value="A"> A</label>
+<label><input type="radio" name="pair-23" value="B"> B</label>
+<label><input type="radio" name="pair-23" value="tie"> tie</label></p></section>
+<section><h2>pair-24</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;revolver&quot;. Appearance: a classic six-shooter revolver with a long silver barrel and a brown wooden grip. It fires &quot;revolver bullets&quot;, small brass bullets. It&#x27;s a medium-sized weapon, somewhat shorter than the hero. It holds 6 bullets and is slow to reload. Each pull of the trigger fires one bullet, and it can fire every 0.4 seconds. Each bullet does 2 damage, pushes monsters back a little and travels about the width of the room.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. revolver (weapon, 1 frame); 2. revolver_bullet (projectile, 1 frame).</p><img src="sheets/pair-24-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. revolver (weapon, 1 frame); 2. revolver_bullet (projectile, 1 frame).</p><img src="sheets/pair-24-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-24" value="A"> A</label>
+<label><input type="radio" name="pair-24" value="B"> B</label>
+<label><input type="radio" name="pair-24" value="tie"> tie</label></p></section>
+<section><h2>pair-25</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;missile pod&quot; in place of the pistol. Appearance: a boxy grey launcher with a grid of six small tubes. It fires &quot;mini missiles&quot;, little white rockets. Each trigger pull fires a burst of 6 mini missiles, 0.1 seconds apart, each straying up to 4 degrees either side of the aim. Missiles fly at medium speed and do 1 damage, and wherever one hits a monster or a wall it explodes for 1 damage to every monster nearby. It holds a few bursts and reloads slowly.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. missile_pod (weapon, 1 frame); 2. mini_missile (projectile, 1 frame).</p><img src="sheets/pair-25-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. missile_pod (weapon, 1 frame); 2. mini_missile (projectile, 1 frame).</p><img src="sheets/pair-25-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-25" value="A"> A</label>
+<label><input type="radio" name="pair-25" value="B"> B</label>
+<label><input type="radio" name="pair-25" value="tie"> tie</label></p></section>
+<section><h2>pair-26</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;laser pointer&quot;, tiny. It shoots &quot;red dots&quot;. One every 0.06 seconds at 1000 pixels per second, across the whole width of the room. 0.25 damage, no knockback, lots of battery. The dots don&#x27;t burn: no damage over time.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. laser_pointer (weapon, 1 frame); 2. red_dot (projectile, 1 frame).</p><img src="sheets/pair-26-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. laser_pointer (weapon, 1 frame); 2. red_dot (projectile, 1 frame).</p><img src="sheets/pair-26-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-26" value="A"> A</label>
+<label><input type="radio" name="pair-26" value="B"> B</label>
+<label><input type="radio" name="pair-26" value="tie"> tie</label></p></section>
+<section><h2>pair-27</h2>
+<div class="judge"><p>Requested: Swap the pistol for a &quot;derringer&quot;. Appearance: a tiny two-barrel pocket pistol with a pearl grip. It fires &quot;derringer bullets&quot;, small silver bullets. It is small, about the size of the old pistol. It holds 2 shots and reloads quickly. Bullets fly at medium speed and only reach about half the room. Each does 2 damage and pushes monsters back a little.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. derringer (weapon, 1 frame); 2. derringer_bullet (projectile, 1 frame).</p><img src="sheets/pair-27-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. derringer (weapon, 1 frame); 2. derringer_bullet (projectile, 1 frame).</p><img src="sheets/pair-27-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-27" value="A"> A</label>
+<label><input type="radio" name="pair-27" value="B"> B</label>
+<label><input type="radio" name="pair-27" value="tie"> tie</label></p></section>
+<section><h2>pair-28</h2>
+<div class="judge"><p>Requested: Add a &quot;boot catapult&quot; that flings &quot;old boots&quot;. One boot, quick to load another. Slow, 1.5 damage, and a real kick: large knockback. Shots are not perfectly accurate: each strays randomly up to 10 degrees to either side.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. boot_catapult (weapon, 1 frame); 2. old_boot (projectile, 1 frame).</p><img src="sheets/pair-28-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. boot_catapult (weapon, 1 frame); 2. old_boot (projectile, 1 frame).</p><img src="sheets/pair-28-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-28" value="A"> A</label>
+<label><input type="radio" name="pair-28" value="B"> B</label>
+<label><input type="radio" name="pair-28" value="tie"> tie</label></p></section>
+<section><h2>pair-29</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;fireball staff&quot;. Look: a red wooden staff topped with a burning orange gem. It casts &quot;fireballs&quot;, round balls of orange flame. It is large, about as long as the hero is tall. It has a medium number of charges and recharges in a medium time. Fireballs fly slowly and do 1 damage. Where a fireball hits a monster or a wall it explodes, dealing 2 damage to every monster nearby, and a monster the fireball hits burns for 0.5 damage every second for 2 seconds.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. fireball_staff (weapon, 1 frame); 2. fireball (projectile, 1 frame).</p><img src="sheets/pair-29-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. fireball_staff (weapon, 1 frame); 2. fireball (projectile, 1 frame).</p><img src="sheets/pair-29-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-29" value="A"> A</label>
+<label><input type="radio" name="pair-29" value="B"> B</label>
+<label><input type="radio" name="pair-29" value="tie"> tie</label></p></section>
+<section><h2>pair-30</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;bone boomerang&quot; that hurls a &quot;bone&quot;. One throw, 0.8 seconds to ready the next. 2 damage, bounces off walls 3 times, travels about the width of the room.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. bone_boomerang (weapon, 1 frame); 2. bone (projectile, 1 frame).</p><img src="sheets/pair-30-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. bone_boomerang (weapon, 1 frame); 2. bone (projectile, 1 frame).</p><img src="sheets/pair-30-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-30" value="A"> A</label>
+<label><input type="radio" name="pair-30" value="B"> B</label>
+<label><input type="radio" name="pair-30" value="tie"> tie</label></p></section>
+<section><h2>pair-31</h2>
+<div class="judge"><p>Requested: Add a &quot;fire extinguisher&quot; (medium-sized, red) as a weapon. It sprays &quot;foam puffs&quot;. A puff every 0.12 seconds, scattering up to 9 degrees, reaching about half the room. Hardly any damage (0.25) but a large knockback. Big tank.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. fire_extinguisher (weapon, 1 frame); 2. foam_puff (projectile, 1 frame).</p><img src="sheets/pair-31-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. fire_extinguisher (weapon, 1 frame); 2. foam_puff (projectile, 1 frame).</p><img src="sheets/pair-31-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-31" value="A"> A</label>
+<label><input type="radio" name="pair-31" value="B"> B</label>
+<label><input type="radio" name="pair-31" value="tie"> tie</label></p></section>
+<section><h2>pair-32</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;pulse rifle&quot; instead of the pistol. Appearance: a bulky grey sci-fi rifle with a glowing cyan stripe. It fires &quot;pulse bolts&quot;, short cyan bolts of energy. Each trigger pull fires a burst of 4 bolts, 0.05 seconds apart. Bolts fly fast, travel about the width of the room and do 0.75 damage. It holds a lot of shots and takes a medium time to reload.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. pulse_rifle (weapon, 1 frame); 2. pulse_bolt (projectile, 1 frame).</p><img src="sheets/pair-32-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. pulse_rifle (weapon, 1 frame); 2. pulse_bolt (projectile, 1 frame).</p><img src="sheets/pair-32-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-32" value="A"> A</label>
+<label><input type="radio" name="pair-32" value="B"> B</label>
+<label><input type="radio" name="pair-32" value="tie"> tie</label></p></section>
+<section><h2>pair-33</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;rivet driver&quot;, a medium-sized yellow power tool firing &quot;rivets&quot;. Large cartridge, one rivet every 0.18 seconds. Fast, 1.5 damage, punches through one monster into a second. Nothing bounces off walls.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. rivet_driver (weapon, 1 frame); 2. rivet (projectile, 1 frame).</p><img src="sheets/pair-33-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. rivet_driver (weapon, 1 frame); 2. rivet (projectile, 1 frame).</p><img src="sheets/pair-33-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-33" value="A"> A</label>
+<label><input type="radio" name="pair-33" value="B"> B</label>
+<label><input type="radio" name="pair-33" value="tie"> tie</label></p></section>
+<section><h2>pair-34</h2>
+<div class="judge"><p>Requested: Add a &quot;grenade launcher&quot; weapon and use it instead of the pistol. Appearance: a stubby olive-green launcher with a wide barrel and a revolving drum. It fires &quot;grenades&quot;: small round dark green grenades. It&#x27;s a large weapon, roughly the hero&#x27;s height from end to end. Mechanics: it only holds a few grenades and reloads slowly. Grenades fly slowly and travel about half the room. A grenade that hits a monster does 1 damage, and wherever it hits a monster or a wall it explodes, dealing 3 damage to every monster nearby (a blast about as wide as three heroes side by side). The explosion never hurts the hero.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. grenade_launcher (weapon, 1 frame); 2. grenade (projectile, 1 frame).</p><img src="sheets/pair-34-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. grenade_launcher (weapon, 1 frame); 2. grenade (projectile, 1 frame).</p><img src="sheets/pair-34-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-34" value="A"> A</label>
+<label><input type="radio" name="pair-34" value="B"> B</label>
+<label><input type="radio" name="pair-34" value="tie"> tie</label></p></section>
+<section><h2>pair-35</h2>
+<div class="judge"><p>Requested: Create a &quot;blowgun&quot; weapon to replace the pistol. Appearance: a long thin bamboo tube with leather wraps near the mouthpiece. It shoots &quot;poison darts&quot;, tiny darts with green feathered tails. Darts fly fast and do 0.5 damage on hit, with no knockback. A hit monster is poisoned and takes another 0.5 damage every half second for 4 seconds. It only holds a few darts but reloads quickly.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. blowgun (weapon, 1 frame); 2. dart (projectile, 1 frame).</p><img src="sheets/pair-35-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. blowgun (weapon, 1 frame); 2. poison_dart (projectile, 1 frame).</p><img src="sheets/pair-35-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-35" value="A"> A</label>
+<label><input type="radio" name="pair-35" value="B"> B</label>
+<label><input type="radio" name="pair-35" value="tie"> tie</label></p></section>
+<section><h2>pair-36</h2>
+<div class="judge"><p>Requested: Replace the pistol with an &quot;smg&quot; (submachine gun). Appearance: a compact black submachine gun with a short barrel and a long magazine. It fires &quot;smg bullets&quot;, small yellow bullets. It is medium-sized: a bit bigger than the pistol, but shorter than the hero is tall. Each trigger pull fires a burst of 5 bullets, 0.06 seconds apart. Bullets are fast but can stray up to 4 degrees from the aim, and each does 0.5 damage. It has a big magazine and reloads quickly.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. smg (weapon, 1 frame); 2. smg_bullet (projectile, 1 frame).</p><img src="sheets/pair-36-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. smg (weapon, 1 frame); 2. smg_bullet (projectile, 1 frame).</p><img src="sheets/pair-36-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-36" value="A"> A</label>
+<label><input type="radio" name="pair-36" value="B"> B</label>
+<label><input type="radio" name="pair-36" value="tie"> tie</label></p></section>
+<section><h2>pair-37</h2>
+<div class="judge"><p>Requested: Add a &quot;meatball mortar&quot;: a dented saucepan on a tripod that lobs &quot;meatballs&quot;. 3 meatballs, 2 second reload. They travel slowly for about half the room. A hit does 1, and the sauce explosion does 2 to everything nearby. Shots are not perfectly accurate: each strays randomly up to 6 degrees to either side.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. meatball_mortar (weapon, 1 frame); 2. meatball (projectile, 1 frame).</p><img src="sheets/pair-37-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. meatball_mortar (weapon, 1 frame); 2. meatball (projectile, 1 frame).</p><img src="sheets/pair-37-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-37" value="A"> A</label>
+<label><input type="radio" name="pair-37" value="B"> B</label>
+<label><input type="radio" name="pair-37" value="tie"> tie</label></p></section>
+<section><h2>pair-38</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;spitball straw&quot; instead of the pistol. Appearance: a bendy striped drinking straw. It shoots &quot;spitballs&quot;, small soggy white paper balls. It holds a medium number of spitballs, reloads fast and fires every 0.2 seconds while held. Spitballs fly at medium speed, fall after about a quarter of the room, do 0.25 damage, don&#x27;t push monsters back and don&#x27;t splash.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. spitball_straw (weapon, 1 frame); 2. spitball (projectile, 1 frame).</p><img src="sheets/pair-38-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. spitball_straw (weapon, 1 frame); 2. spitball (projectile, 1 frame).</p><img src="sheets/pair-38-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-38" value="A"> A</label>
+<label><input type="radio" name="pair-38" value="B"> B</label>
+<label><input type="radio" name="pair-38" value="tie"> tie</label></p></section>
+<section><h2>pair-39</h2>
+<div class="judge"><p>Requested: Give the hero a &quot;shortbow&quot; instead of the pistol. The shortbow is a small curved wooden bow. It fires &quot;short arrows&quot;, stubby arrows with brown feathers. It is medium-sized: a bit bigger than the pistol, but shorter than the hero is tall. It holds only a few arrows and reloads quickly. Holding the trigger fires an arrow every 0.3 seconds. Arrows fly at medium speed, reach about half the room, do 1 damage and stray at random up to 2 degrees to either side of the aim.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. shortbow (weapon, 1 frame); 2. short_arrow (projectile, 1 frame).</p><img src="sheets/pair-39-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. shortbow (weapon, 1 frame); 2. short_arrow (projectile, 1 frame).</p><img src="sheets/pair-39-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-39" value="A"> A</label>
+<label><input type="radio" name="pair-39" value="B"> B</label>
+<label><input type="radio" name="pair-39" value="tie"> tie</label></p></section>
+<section><h2>pair-40</h2>
+<div class="judge"><p>Requested: Replace the pistol with a &quot;selfie stick&quot;, very long, longer than the hero is tall, with a phone on the end. It posts &quot;likes&quot;: little red hearts. Each tap sends 3 hearts 0.2 seconds apart. Slow, 0.5 damage, no knockback, lots of battery.</p><div class="drawings"><div><p>Drawing A, rows top to bottom: 1. selfie_stick (weapon, 1 frame); 2. heart (projectile, 1 frame).</p><img src="sheets/pair-40-A.png" alt=""></div><div><p>Drawing B, rows top to bottom: 1. selfie_stick (weapon, 1 frame); 2. heart (projectile, 1 frame).</p><img src="sheets/pair-40-B.png" alt=""></div></div></div><p>
+<label><input type="radio" name="pair-40" value="A"> A</label>
+<label><input type="radio" name="pair-40" value="B"> B</label>
+<label><input type="radio" name="pair-40" value="tie"> tie</label></p></section>
+<script>
+const pairs = [["pair-01", "ca3b5f4dec9a"], ["pair-02", "1e97444344f4"], ["pair-03", "d01619769dee"], ["pair-04", "15ed1133142f"], ["pair-05", "40c404e1d64e"], ["pair-06", "f1ecde2d6cc0"], ["pair-07", "4801435766ef"], ["pair-08", "1cf151c7c712"], ["pair-09", "179410b1830f"], ["pair-10", "71b5ecb62d7d"], ["pair-11", "72871ed03b3d"], ["pair-12", "fd35712da947"], ["pair-13", "f9dc13ecabe5"], ["pair-14", "fb0e42708956"], ["pair-15", "2fbae6c1b1e4"], ["pair-16", "afb2820174d5"], ["pair-17", "8dc188a91916"], ["pair-18", "5e857fa15993"], ["pair-19", "92766791f636"], ["pair-20", "aa1aa706479f"], ["pair-21", "20ca1d5861d3"], ["pair-22", "338f1ef6c7e2"], ["pair-23", "ba52912c2ca3"], ["pair-24", "ee7bb5aba423"], ["pair-25", "4c6ffada56aa"], ["pair-26", "e48b5aba81be"], ["pair-27", "cd8668c8c654"], ["pair-28", "3667323d5a8e"], ["pair-29", "f3d7331ffc3a"], ["pair-30", "e1bf32f9e7f1"], ["pair-31", "7c5c1869e8e4"], ["pair-32", "d419e0e7482b"], ["pair-33", "a12f789b16e0"], ["pair-34", "1dd5c428279a"], ["pair-35", "6a272c0d9f15"], ["pair-36", "01e83f935c50"], ["pair-37", "d86aa2c69fd5"], ["pair-38", "7a657c44b6f2"], ["pair-39", "84a22ce2d25b"], ["pair-40", "11bba63ca72f"]];  // [pair, token]: a pick is stored under its two rollouts, so a rebuild never inherits it
+const tokens = Object.fromEntries(pairs);
+const key = p => "sprite-pairs:" + tokens[p];
+function count() {
+  const done = pairs.filter(([p]) => localStorage.getItem(key(p))).length;
+  document.getElementById("count").textContent = done + " / " + pairs.length + " picked";
+}
+for (const [p] of pairs) {
+  const v = localStorage.getItem(key(p));
+  if (v) document.querySelector(`input[name="${p}"][value="${v}"]`).checked = true;
+  for (const r of document.querySelectorAll(`input[name="${p}"]`))
+    r.onchange = () => { localStorage.setItem(key(p), r.value); count(); };
+}
+count();
+function save() {
+  const lines = pairs.map(([p]) => p + "," + (localStorage.getItem(key(p)) || ""));
+  const csv = "pair,preferred\n" + lines.join("\n") + "\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  a.download = "labels.csv";
+  a.click();
+}
+</script></body></html>

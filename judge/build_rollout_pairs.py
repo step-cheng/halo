@@ -1,13 +1,17 @@
 """Blind A/B sheets of rollout sprite sets, for hand-rating them and checking the reward judges against you.
 
-Half of ``--count`` pairs hold two ``--policy`` rollouts of one monster task, half a policy rollout and an
-``--others`` rollout of it, each pair from a different monster where the rollouts allow. A rollout's sprites
-are extracted (``extract_episode``) and drawn as the judges see them (``build_drawing``); one that does not
-render is listed under ``skipped``, and a pair whose two sets are the same is not used. Each model is A in
-half its pairs. ``index.html`` shows the
-judges' instructions and each pair exactly as they get it (``build_state``: the request, then each drawing's
-row names and its sheet, ``sheets/pair-NN-A.png``), and saves your picks as ``labels.csv``;
-``pairs.jsonl`` is the key, which ``judge_sprites.py --pairs`` reads.
+Half of ``--count`` pairs hold two ``--policy`` rollouts of one ``--area`` task; the other half hold a policy
+rollout and an ``--others`` rollout of it, or with ``--within`` two ``--others`` rollouts from different runs;
+each pair from a different task where the rollouts allow, and with ``--prefer-solved`` pairs whose two rollouts
+both solved first. A new monster's sprites are extracted as code (``extract_episode``); a new weapon's are what
+the area's probe prints (``probe_episode``), as the reward reads them, or for a rollout that never equipped its
+weapon the views it registered, drawn the same way (``registered_weapon_rows``; ``equipped: false`` in
+``pairs.jsonl``). Either is drawn as the judges see it
+(``build_drawing``); one that does not render is listed under ``skipped``, and a pair whose two sets are the same
+is not used. Each model is A in half its pairs. ``index.html`` shows the judges' instructions for the area's
+subject and each pair exactly as they get it (``build_state``: the request, then each drawing's row names and its
+sheet, ``sheets/pair-NN-A.png``), and saves your picks as ``labels.csv``; ``pairs.jsonl`` is the key, which
+``judge_sprites.py --pairs`` reads.
 
 Run: ``python3 judge/build_rollout_pairs.py --tasks TASKS.jsonl [...] --policy RUN [...] --others RUN [...]``.
 """
@@ -30,23 +34,24 @@ import tempfile
 from pathlib import Path
 
 from judge_sprites import OUT
-from rollout_sprites import extract_episode
+from rollout_sprites import extract_episode, probe_episode, registered_weapon_rows
 from sprite_code import Rejected, load_rows
 
 # isort: split
-from sprite_judge import CRITERIA, TASK, build_drawing, build_state, request_line  # on sys.path via sprite_code
+from sprite_judge import CRITERIA, TASKS, SpriteRow, build_drawing, build_state, request_line  # via sprite_code
 
 SEED = 0
+SUBJECTS = {"new_monsters": "monster", "new_weapons": "weapon"}  # the judges' subject of each area's sprites
 
 
-def _monster_tasks(paths: list[Path]) -> dict[str, dict]:
-    """The new-monster tasks of the tasks files by id, each with its monster's name and its request: the
+def _area_tasks(paths: list[Path], area: str) -> dict[str, dict]:
+    """The ``area`` tasks of the tasks files by id, each with its monster's or weapon's name and its request: the
     prompt on one line. Raises if two files give one id different prompts, since its rollouts would then
     answer different requests."""
     tasks, prompts = {}, {}
     for path in paths:
         for row in map(json.loads, path.read_text().splitlines()):
-            if not row["id"].startswith("new_monsters-"):
+            if not row["id"].startswith(f"{area}-"):
                 continue
             if prompts.setdefault(row["id"], row["prompt"]) != row["prompt"]:
                 raise ValueError(f"{row['id']}: {path} gives it a different prompt than an earlier tasks file")
@@ -60,11 +65,11 @@ def _task_id(episode: Path) -> str:
     return re.sub(r"-s\d+$", "", episode.name)
 
 
-def _episodes(runs: list[Path]) -> dict[str, list[Path]]:
-    """Every new-monster episode folder of ``runs``, by task id."""
+def _episodes(runs: list[Path], area: str) -> dict[str, list[Path]]:
+    """Every ``area`` episode folder of ``runs``, by task id."""
     found: dict[str, list[Path]] = {}
     for run in runs:
-        for episode in sorted(run.glob("new_monsters-*-s*")):
+        for episode in sorted(run.glob(f"{area}-*-s*")):
             found.setdefault(_task_id(episode), []).append(episode)
     return found
 
@@ -74,14 +79,35 @@ def _rollout_id(episode: Path) -> str:
     return "/".join(episode.parts[-3:])
 
 
-def _extract(work: Path, episode: Path, out: Path) -> dict:
-    """The rollout's sprite code, written to ``out``, and its sheet rows; raises if it does not render."""
-    code = extract_episode(work, episode)
-    rows = load_rows(code, _rollout_id(episode))
+def _solved(episode: Path) -> bool:
+    return json.loads((episode / "result.json").read_text())["success"]
+
+
+def _extract(work: Path, episode: Path, area: str, out: Path) -> dict:
+    """The rollout's sheet rows, and what they came from written to ``out``: a new monster's sprite code
+    (``sprites.py``), a new weapon's probe rows (``rows.json``). Raises if it does not render."""
     out.mkdir(parents=True, exist_ok=True)
-    (out / "sprites.py").write_text(code)
-    success = json.loads((episode / "result.json").read_text())["success"]
-    return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": success}
+    if area == "new_monsters":
+        code = extract_episode(work, episode)
+        rows = load_rows(code, _rollout_id(episode))
+        (out / "sprites.py").write_text(code)
+    else:
+        printed = (probe_episode(work, episode, area).get("weapon") or {}).get("sprites")
+        equipped = printed != []
+        if not equipped:  # the hero still holds the pistol: draw the weapon the rollout registered
+            printed = registered_weapon_rows(work, episode)
+        if not isinstance(printed, list) or not printed:
+            raise RuntimeError(f"the probe read no new weapon sprites: {printed}")
+        rows = [SpriteRow.from_probe(row) for row in printed]
+        (out / "rows.json").write_text(json.dumps(printed))
+        return {
+            "id": _rollout_id(episode),
+            "dir": out,
+            "rows": rows,
+            "success": _solved(episode),
+            "equipped": equipped,
+        }
+    return {"id": _rollout_id(episode), "dir": out, "rows": rows, "success": _solved(episode)}
 
 
 INDEX = """<!DOCTYPE html>
@@ -158,6 +184,9 @@ def main() -> None:
     parser.add_argument("--policy", type=Path, nargs="+", required=True, help="run folders of the trained model")
     parser.add_argument("--others", type=Path, nargs="+", required=True, help="run folders of another model")
     parser.add_argument("--count", type=int, default=40, help="pairs to build, half of them policy vs policy")
+    parser.add_argument("--area", choices=sorted(SUBJECTS), default="new_monsters")
+    parser.add_argument("--within", action="store_true", help="pair others with others (across runs), not policy")
+    parser.add_argument("--prefer-solved", action="store_true", help="take pairs whose rollouts both solved first")
     parser.add_argument("--out", type=Path, default=OUT / "rollout-pairs")
     args = parser.parse_args()
 
@@ -166,9 +195,9 @@ def main() -> None:
         sys.exit(f"{labels} holds picks, which a rebuild would mismatch: move it away first")
     for sub in ("sprites", "sheets"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
-    tasks = _monster_tasks(args.tasks)
-    policy, others = _episodes(args.policy), _episodes(args.others)
-    missing = sorted(set(policy) - set(tasks))
+    tasks = _area_tasks(args.tasks, args.area)
+    policy, others = _episodes(args.policy, args.area), _episodes(args.others, args.area)
+    missing = sorted((set(policy) | set(others) if args.within else set(policy)) - set(tasks))
     if missing:
         sys.exit(f"no tasks file holds the prompt of {missing}")
     rng = random.Random(SEED)
@@ -180,7 +209,7 @@ def main() -> None:
         if episode not in rendered:
             folder = args.out / "sprites" / _rollout_id(episode).replace("/", "__")
             try:
-                rendered[episode] = _extract(work, episode, folder)
+                rendered[episode] = _extract(work, episode, args.area, folder)
             except (RuntimeError, Rejected, subprocess.CalledProcessError) as err:
                 detail = err.stderr.decode().strip() if isinstance(err, subprocess.CalledProcessError) else err
                 skipped.append({"rollout": _rollout_id(episode), "reason": str(detail)})
@@ -189,23 +218,42 @@ def main() -> None:
 
     picked: list[tuple[str, str, dict, dict]] = []
     used: set[str] = set()
+
+    def across_runs(i: str) -> list[tuple[Path, Path]]:
+        return [(x, y) for x, y in itertools.combinations(others[i], 2) if x.parent != y.parent]
+
+    second_half = (
+        ("other-other", across_runs, [i for i in others if across_runs(i)])
+        if args.within
+        else (
+            "policy-other",
+            lambda i: list(itertools.product(policy[i], others[i])),
+            [i for i in policy if i in others],
+        )
+    )
     plans = (  # (kind of pair, its candidate episode pairs for a task id, the task ids that have any)
         (
             "policy-policy",
             lambda i: list(itertools.combinations(policy[i], 2)),
             [i for i in policy if len(policy[i]) > 1],
         ),
-        ("policy-other", lambda i: list(itertools.product(policy[i], others[i])), [i for i in policy if i in others]),
+        second_half,
     )
+
+    def both_solved(option: tuple[Path, Path]) -> bool:
+        return args.prefer_solved and all(map(_solved, option))
+
     for (match, candidates, ids), quota in zip(plans, (args.count // 2, args.count - args.count // 2), strict=True):
         rng.shuffle(ids)
-        ids.sort(key=lambda i: i in used)  # monsters no pair holds yet come first
+        # tasks no pair holds yet come first, and before them with --prefer-solved those with a both-solved pair
+        ids.sort(key=lambda i: (not any(map(both_solved, candidates(i))), i in used))
         taken = 0
         for task_id in ids:
             if taken == quota:
                 break
             options = candidates(task_id)
             rng.shuffle(options)
+            options.sort(key=lambda option: not both_solved(option))
             for first, second in options:
                 x, y = render(first), render(second)
                 if x and y and x["rows"] != y["rows"]:
@@ -230,8 +278,10 @@ def main() -> None:
         a, b = (y, x) if swaps[match].pop() else (x, y)
         pair = f"pair-{n:02d}"
         rows.append({
-            "pair": pair, "kind": tasks[task_id]["name"].replace("_", " "), "request": tasks[task_id]["request"],
+            "pair": pair, "subject": SUBJECTS[args.area], "kind": tasks[task_id]["name"].replace("_", " "),
+            "request": tasks[task_id]["request"],
             "match": match, "a": a["id"], "b": b["id"], "a_success": a["success"], "b_success": b["success"],
+            **{f"{k}_equipped": side["equipped"] for k, side in (("a", a), ("b", b)) if "equipped" in side},
             "a_dir": str(a["dir"].relative_to(args.out)), "b_dir": str(b["dir"].relative_to(args.out)),
         })  # fmt: skip
         drawings, files = [], {}
@@ -250,7 +300,10 @@ def main() -> None:
     tokens = [[r["pair"], hashlib.sha1(f"{r['a']}|{r['b']}".encode()).hexdigest()[:12]] for r in rows]
     criteria = "; ".join(f"{k}: {html.escape(v)}" for k, v in CRITERIA.items())
     page = INDEX.format(
-        task=html.escape(TASK), criteria=criteria, sections="\n".join(sections), pairs=json.dumps(tokens)
+        task=html.escape(TASKS[SUBJECTS[args.area]]),
+        criteria=criteria,
+        sections="\n".join(sections),
+        pairs=json.dumps(tokens),
     )
     (args.out / "index.html").write_text(page)
     counts = {m: sum(r["match"] == m for r in rows) for m, _, _ in plans}

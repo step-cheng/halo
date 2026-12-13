@@ -1,7 +1,7 @@
-"""The sprite-art reward of the dungeon's new-monster tasks: on a group whose every rollout solved its task, the
-sprite judges compare each rollout's sheet with its two neighbours in a shuffled ring of the group and with
-``references`` sheets of the task's bank, and ``weight`` x its mean P(win) joins its reward. Every solved rollout
-joins the bank, which every rank holds whole and global rank 0 keeps on disk."""
+"""The sprite-art reward of the dungeon's new-monster and new-weapon tasks: on a group whose every rollout solved its
+task, the sprite judges of its subject compare each rollout's sheet with its two neighbours in a shuffled ring of the
+group and with ``references`` sheets of the task's bank, and ``weight`` x its mean P(win) joins its reward. Every
+solved rollout joins the bank, which every rank holds whole and global rank 0 keeps on disk."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ import base64
 import logging
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import get_args
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -21,7 +22,7 @@ from halo.env import env_str
 from halo.environments.episodes.episode_keys import CONTEXT_KEY, REWARD_COMPONENTS_KEY, solve_verdict
 from halo.environments.rollouts.episode_loop import RolloutResult
 from halo.environments.tasks.dungeon.sprite_bank import BankSheet, SpriteBank, sheet_digest
-from halo.environments.tasks.dungeon.sprite_judge import REWARD_JUDGES, Drawing, decide, request_line
+from halo.environments.tasks.dungeon.sprite_judge import REWARD_JUDGES, Drawing, Subject, decide, request_line
 from halo.environments.tasks.dungeon.task import Task
 from halo.inference.endpoints import HOSTED_API_KEY_VARIABLES
 from halo.runtime.collectives import broadcast_from_rank0, combine_across_ranks
@@ -29,32 +30,45 @@ from halo.runtime.ranks import is_global_main_process
 
 logger = logging.getLogger(__name__)
 
-# A solved new monster's sheet as the sprite judges see it: {"rows": rows_text, "sheet": base64 PNG}.
+# A solved new monster's or weapon's sheet as the sprite judges see it:
+# {"subject": Subject, "rows": rows_text, "sheet": base64 PNG}.
 SPRITES_KEY = "dungeon_sprites"
 TASK_KEY = "task"
 REWARD_COMPONENT = "reward/sprite_art"
 JUDGED_METRIC = "sprite/judged"  # 1 on a rollout of a judged group, 0 on any other
 FAILED_CALLS_METRIC = "sprite/failed_call_rate"  # per judged rollout: its calls that gave no probability
+# On every rollout of a group holding a solved sheet of the subject: 1 when the group's reward was given, else 0.
+SUBJECT_JUDGED_METRIC = "sprite/{subject}/judged"
+SUBJECT_ART_METRIC = "sprite/{subject}/art"  # per judged rollout of the subject: its sprite reward
 API_KEY_VARIABLE = HOSTED_API_KEY_VARIABLES["openrouter.ai"]
 
-# (judge model, request, drawing A, drawing B) -> P(A), or None when the call gave none.
-Judge = Callable[[str, str, Drawing, Drawing], float | None]
+# (judge model, subject, request, drawing A, drawing B) -> P(A), or None when the call gave none.
+Judge = Callable[[str, Subject, str, Drawing, Drawing], float | None]
 
 
 @dataclass(frozen=True)
 class SpriteRewardConfig:
-    """``environment_kwargs.sprite_reward``: the judges averaged, the bank references each rollout meets, the
-    reward's weight and the judge calls in flight."""
+    """``environment_kwargs.sprite_reward``: the judges averaged for each subject, the bank references each rollout
+    meets, the reward's weight and the judge calls in flight. ``judges`` is one list for every subject, or a mapping
+    of subject to list in which a subject left out gets ``REWARD_JUDGES``; it is normalized to the mapping."""
 
-    judges: tuple[str, ...] = REWARD_JUDGES
+    judges: Sequence[str] | Mapping[str, Sequence[str]] = REWARD_JUDGES
     references: int = 2
     weight: float = 1.0
     concurrency: int = 16
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "judges", tuple(self.judges))
-        if not self.judges:
-            raise ValueError("sprite_reward.judges names no judge")
+        subjects = get_args(Subject)
+        given = self.judges if isinstance(self.judges, Mapping) else dict.fromkeys(subjects, self.judges)
+        unknown = set(given) - set(subjects)
+        if unknown:
+            raise ValueError(f"sprite_reward.judges names unknown subjects {sorted(unknown)}; known: {list(subjects)}")
+        if any(isinstance(models, str) for models in given.values()):
+            raise TypeError("sprite_reward.judges takes lists of model ids, not a bare string")
+        judges = {subject: tuple(given.get(subject, REWARD_JUDGES)) for subject in subjects}
+        object.__setattr__(self, "judges", judges)
+        if not all(judges.values()):
+            raise ValueError(f"sprite_reward.judges names no judge for a subject: {judges}")
         if self.references < 0 or self.concurrency < 1:
             raise ValueError(
                 f"sprite_reward needs references >= 0 and concurrency >= 1, got {self.references} and "
@@ -79,12 +93,12 @@ def _task(result: RolloutResult) -> Task | None:
     return Task.from_json(context[TASK_KEY]) if context.get(TASK_KEY) else None
 
 
-def _solved_drawing(result: RolloutResult) -> Drawing | None:
-    """The sheet of a rollout that counts toward its group's baseline and solved its task, else None."""
+def _solved_sheet(result: RolloutResult) -> tuple[Subject, Drawing] | None:
+    """The subject and sheet of a rollout that counts toward its group's baseline and solved its task, else None."""
     if result.trajectory is None or not result.counts_toward_baseline or not solve_verdict(result.metrics):
         return None
     sprites = result.trajectory.info.get(SPRITES_KEY)
-    return Drawing(sprites["rows"], base64.b64decode(sprites["sheet"])) if sprites else None
+    return (sprites["subject"], Drawing(sprites["rows"], base64.b64decode(sprites["sheet"]))) if sprites else None
 
 
 def _ring(size: int, rng: random.Random) -> list[tuple[int, int]]:
@@ -112,7 +126,7 @@ def build_openrouter_judge(concurrency: int) -> Judge:
     session = requests.Session()
     session.headers["Authorization"] = f"Bearer {key}"
     session.mount("https://", HTTPAdapter(pool_connections=1, pool_maxsize=concurrency))
-    return lambda model, request, a, b: decide(session, model, request, a, b)["p_a"]
+    return lambda model, subject, request, a, b: decide(session, model, subject, request, a, b)["p_a"]
 
 
 class SpriteArtReward:
@@ -170,42 +184,48 @@ class SpriteArtReward:
         if len(results) % size:
             raise ValueError(f"{len(results)} results do not split into groups of {size}")
         new_sheets: list[BankSheet] = []
-        groups: list[tuple[list[_Member], str, list[BankSheet], list[tuple[int, int]]]] = []
+        groups: list[tuple[list[_Member], Subject, str, list[BankSheet], list[tuple[int, int]]]] = []
         for start in range(0, len(results), size):
             group = results[start : start + size]
             task = _task(group[0])
-            drawings = [_solved_drawing(r) for r in group]
-            for member, (result, drawing) in enumerate(zip(group, drawings, strict=True)):
+            solved = [_solved_sheet(r) for r in group]
+            subjects = {sheet[0] for sheet in solved if sheet is not None}
+            if len(subjects) > 1:
+                raise ValueError(f"one group's sheets show {sorted(subjects)}: a group answers one task")
+            judged = task is not None and all(solved)
+            for member, (result, sheet) in enumerate(zip(group, solved, strict=True)):
                 if result.trajectory is not None:
                     result.metrics[JUDGED_METRIC] = 0.0
-                if drawing is not None and task is not None:
-                    new_sheets.append(BankSheet(task.id, step, member, drawing.rows, drawing.sheet))
-            if task is None or any(d is None for d in drawings):
+                    for subject in subjects:
+                        result.metrics[SUBJECT_JUDGED_METRIC.format(subject=subject)] = 0.0
+                if sheet is not None and task is not None:
+                    new_sheets.append(BankSheet(task.id, step, member, sheet[1].rows, sheet[1].sheet))
+            if not judged:
                 continue
-            members = [_Member(r, d) for r, d in zip(group, drawings, strict=True)]
+            members = [_Member(r, sheet[1]) for r, sheet in zip(group, solved, strict=True)]
             rng = random.Random(f"{step}:{task.id}:{start}")
             exclude = {sheet_digest(m.drawing.sheet) for m in members}
             references = self.bank.references(task.id, self.config.references, rng, exclude)
-            groups.append((members, request_line(task.prompt), references, _ring(size, rng)))
+            groups.append((members, subjects.pop(), request_line(task.prompt), references, _ring(size, rng)))
         if groups:
             self._run_calls(groups, step)
         return new_sheets
 
     def _run_calls(self, groups: list, step: int) -> None:
         """Every comparison of ``groups`` by every judge, sides drawn at random, then each member's reward."""
-        jobs = []  # (member, its rival: a member or None for a reference, drawing of the rival, request, model, flip)
-        for index, (members, request, references, ring) in enumerate(groups):
+        jobs = []  # (member, its rival: a member or None for a reference, rival's drawing, subject, request, model, flip)
+        for index, (members, subject, request, references, ring) in enumerate(groups):
             rng = random.Random(f"{step}:sides:{index}")
             pairs = [(members[i], members[j], members[j].drawing) for i, j in ring]
             pairs += [(m, None, Drawing(ref.rows, ref.sheet)) for m in members for ref in references]
             for mine, rival, other in pairs:
-                for model in self.config.judges:
-                    jobs.append((mine, rival, other, request, model, rng.random() < 0.5))
+                for model in self.config.judges[subject]:
+                    jobs.append((mine, rival, other, subject, request, model, rng.random() < 0.5))
 
         def call(job: tuple) -> float | None:
-            mine, _, other, request, model, flip = job
+            mine, _, other, subject, request, model, flip = job
             a, b = (other, mine.drawing) if flip else (mine.drawing, other)
-            p_a = self.judge(model, request, a, b)
+            p_a = self.judge(model, subject, request, a, b)
             return None if p_a is None else (1.0 - p_a if flip else p_a)
 
         with ThreadPoolExecutor(self.config.concurrency) as pool:
@@ -218,19 +238,21 @@ class SpriteArtReward:
                 mine.wins.append(p_mine)
                 if rival is not None:
                     rival.wins.append(1.0 - p_mine)
-        for members, *_ in groups:
+        for members, subject, *_ in groups:
             if any(not m.wins for m in members):
                 continue  # a member no call could score: the group keeps its task reward alone
             for m in members:
-                self._credit(m)
+                self._credit(m, subject)
 
-    def _credit(self, member: _Member) -> None:
+    def _credit(self, member: _Member, subject: Subject) -> None:
         bonus = self.config.weight * sum(member.wins) / len(member.wins)
         result = member.result
         result.total_reward += bonus
         result.trajectory.total_reward += bonus
         result.trajectory.info.setdefault(REWARD_COMPONENTS_KEY, {})[REWARD_COMPONENT] = bonus
         result.metrics[REWARD_COMPONENT] = bonus
+        result.metrics[SUBJECT_ART_METRIC.format(subject=subject)] = bonus
+        result.metrics[SUBJECT_JUDGED_METRIC.format(subject=subject)] = 1.0
         result.metrics[JUDGED_METRIC] = 1.0
         result.metrics[FAILED_CALLS_METRIC] = 1.0 - len(member.wins) / member.calls
 

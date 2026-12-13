@@ -1,0 +1,2 @@
+{"rollout": "spark/spark-sft-v1-bt-r1/new_weapons-soda_shaker-s0", "reason": "/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-bt-r1/new_weapons-soda_shaker-s0: expected one new weapon view, found ['soda_shaker', 'soda shaker', 'soda-shaker']"}
+{"rollout": "spark/spark-sft-v1-bt-r3/new_weapons-spell_tome-s0", "reason": "/fs/nexus-scratch/scheng03/halo-competition/rollouts/spark/spark-sft-v1-bt-r3/new_weapons-spell_tome-s0: expected one new weapon view, found ['spell_tome', 'spell_book', 'spellbook', 'tome']"}

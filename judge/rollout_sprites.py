@@ -1,4 +1,5 @@
-"""The sprites a rollout drew, as one module of sprite code the judges can run (``load_rows``).
+"""The sprites a rollout drew: as one module of sprite code the judges can run (``load_rows``), or as the area's probe
+prints them for the reward (``probe_episode``).
 
 A rollout's ``patch.diff`` is applied onto the game at its base commit, the game's sprites and view
 classes are read before and after with the game's interpreter, and the monster view whose sprites the
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import secrets
 import shutil
 import subprocess
 import tarfile
@@ -17,6 +19,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 PYTHON = REPO / "game/.venv/bin/python"
+DUNGEON = REPO / "halo/environments/tasks/dungeon"
+PROBE_SECONDS = 300  # the grader's PROBE_TIMEOUT
 
 # Run inside a game tree: prints every sprite as JSON, with the module names of its grids and
 # palette, the palette's comments, and the view classes.
@@ -174,16 +178,22 @@ def _code(monster: dict, projectile: dict | None) -> str:
     return "\n".join(lines).replace("\n\n\n\nclass", "\n\n\nclass") + "\n"
 
 
+def _patched(work: Path, episode: Path) -> tuple[Path, Path]:
+    """The game at the episode's base commit, and a copy of it with the episode's ``patch.diff`` applied."""
+    result = json.loads((episode / "result.json").read_text())
+    base = _tree(work, result.get("base_commit") or result["grade"]["base_commit"])
+    game = work / "ep" / "__".join(episode.parts[-3:])
+    shutil.rmtree(game, ignore_errors=True)  # a fresh copy each time: an earlier run may have left files in it
+    shutil.copytree(base, game)
+    subprocess.run(["git", "apply", "-p1", str(episode / "patch.diff")], cwd=game, check=True, capture_output=True)
+    return base, game
+
+
 def extract_episode(work: Path, episode: Path) -> str:
     """The sprite code of the rollout in ``episode`` (its ``patch.diff`` and ``result.json``); raises
     RuntimeError unless the patch drew exactly one monster view. ``work`` must lie outside any git
     tree, or ``git apply`` skips the patch."""
-    result = json.loads((episode / "result.json").read_text())
-    commit = result.get("base_commit") or result["grade"]["base_commit"]
-    base = _tree(work, commit)
-    game = work / "ep" / "__".join(episode.parts[-3:])
-    shutil.copytree(base, game)
-    subprocess.run(["git", "apply", "-p1", str(episode / "patch.diff")], cwd=game, check=True, capture_output=True)
+    base, game = _patched(work, episode)
     before, after = _dump(base), _dump(game)
     changed = {n for n, s in after["sprites"].items() if not _same(s, before["sprites"].get(n))}
     views = {v["name"]: v for v in after["views"]}
@@ -196,3 +206,57 @@ def extract_episode(work: Path, episode: Path) -> str:
     projs = [v for v in views.values() if v["role"] == "projectile" and any(n in changed for n in v["sprites"])]
     projectile = {**projs[0], "sprites": {n: after["sprites"][n] for n in projs[0]["sprites"]}} if projs else None
     return _code(monster, projectile)
+
+
+# Run in a patched game tree beside a copy of probe_lib: the sprite rows of the one weapon view the patch registered
+# and of the projectile views it added, through the probe's own encoder.
+REGISTERED = r"""
+import json, sys
+sys.path[:0] = [".task_registered", "src"]
+from dungeon.render.assets.registry import PROJECTILE_VIEWS, WEAPON_VIEWS
+from probe_lib import SHIPPED_PROJECTILES, sprite_rows
+weapons = [k for k in WEAPON_VIEWS if k != "pistol"]
+if len(weapons) != 1:
+    sys.exit(f"expected one new weapon view, found {weapons}")
+views = [("weapon", WEAPON_VIEWS[weapons[0]])]
+views += [("projectile", view) for k, view in PROJECTILE_VIEWS.items() if k not in SHIPPED_PROJECTILES]
+print(json.dumps(sprite_rows(views)))
+"""
+
+
+def probe_episode(work: Path, episode: Path, area: str) -> dict:
+    """The JSON the ``area`` probe prints on the rollout's patched game, run as the grader's ``run_probe`` runs it
+    (``probe_boot`` and ``probe_lib`` beside it, the nonce on stdin), so its ``sprites`` are what the reward judges.
+    Raises RuntimeError when the probe prints no result; ``work`` must lie outside any git tree."""
+    game = _patched(work, episode)[1]
+    nonce = secrets.token_hex(8)
+    folder = game / f".task_probe_{nonce}"
+    folder.mkdir()
+    for name in ("probe_boot.py", "probe_lib.py"):
+        shutil.copy(DUNGEON / name, folder / name)
+    shutil.copy(DUNGEON / area / "probe.py", folder / "probe.py")
+    r = subprocess.run(
+        [str(PYTHON), "-I", "-B", f"{folder.name}/probe.py"], cwd=game, input=f"{nonce}\n[]\n",
+        capture_output=True, text=True, timeout=PROBE_SECONDS,
+        env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin", "HOME": str(work)},  # none of this host's secrets
+    )  # fmt: skip
+    lines = [line for line in r.stdout.splitlines() if line.startswith(nonce)]
+    if not lines:
+        raise RuntimeError(f"{episode}: the {area} probe printed no result: {r.stderr.strip()[-300:]}")
+    return json.loads(lines[-1][len(nonce) :])
+
+
+def registered_weapon_rows(work: Path, episode: Path) -> list[dict]:
+    """The sprite rows of the one new weapon view the rollout registered and of its new projectile views, drawn as
+    the new-weapons probe draws them, for a rollout that never equipped its weapon (the probe then sees the pistol).
+    Raises RuntimeError unless exactly one new weapon view is registered."""
+    game = _patched(work, episode)[1]
+    (game / ".task_registered").mkdir()
+    shutil.copy(DUNGEON / "probe_lib.py", game / ".task_registered" / "probe_lib.py")
+    r = subprocess.run(
+        [str(PYTHON), "-I", "-B", "-c", REGISTERED], cwd=game, capture_output=True, text=True, timeout=PROBE_SECONDS,
+        env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin", "HOME": str(work)},
+    )  # fmt: skip
+    if r.returncode:
+        raise RuntimeError(f"{episode}: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.returncode}")
+    return json.loads(r.stdout.strip().splitlines()[-1])

@@ -1,8 +1,8 @@
 """The dungeon game as a Halo SWE environment (``dungeon_swe``): each episode edits a copy of ``game/`` at
 ``game_ref`` under Landlock. A row with a ``task`` in its context is graded by the task grader (``grading``), reward
 per ``task_reward`` (``binary`` or ``partial``); any other row passes when it changed the game and the original tests
-pass. The episode's diff is kept as ``dungeon_patch``, and a solved new monster's sprite sheet as ``dungeon_sprites``,
-for the sprite judges."""
+pass. The episode's diff is kept as ``dungeon_patch``, and a solved new monster's or weapon's sprite sheet as
+``dungeon_sprites``, for the sprite judges."""
 
 import base64
 import dataclasses
@@ -234,8 +234,9 @@ class DungeonSweEnvironment(SweEnvironment):
             verdict, sprites = self._grade(self._session_for(trajectory), task)
             trajectory.info[GRADE_KEY] = verdict
             if sprites and verdict["status"] == "passed":
-                drawing = build_drawing([SpriteRow.from_probe(row) for row in sprites])
+                drawing = build_drawing([SpriteRow.from_probe(row) for row in sprites["rows"]])
                 trajectory.info[SPRITES_KEY] = {
+                    "subject": sprites["subject"],
                     "rows": drawing.rows,
                     "sheet": base64.b64encode(drawing.sheet).decode(),
                 }
@@ -295,7 +296,8 @@ class DungeonSweEnvironment(SweEnvironment):
     def _grade(
         self, session: SandboxSession, task: str | dict[str, Any] | None
     ) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
-        """The verdict, and the new monster's sprites as the probe printed them (a task row's grade only)."""
+        """The verdict, and the new monster's or weapon's sprites as ``Grade.sprites`` holds them (a task row's grade
+        only)."""
         if task is None:
             return self._run_tests(session), None
         return self._grade_task(session, Task.from_json(task))

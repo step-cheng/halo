@@ -121,8 +121,9 @@ class Grade:
     gate: dict[str, Any]
     checks: list[Check] = field(default_factory=list)
     collateral: list[Check] = field(default_factory=list)
-    # The task's new sprites as the probe printed them (``Area.sprites``), kept out of the JSON verdict.
-    sprites: list[dict[str, Any]] | None = None
+    # The task's new sprites and their subject as the probe printed them (``Area.sprites``), kept out of the JSON
+    # verdict.
+    sprites: dict[str, Any] | None = None
 
     def to_json(self) -> dict[str, Any]:
         verdict = asdict(self)
@@ -300,7 +301,7 @@ def grade_session(
     probe_errors = {a: raw["error"] for a, raw in raws.items() if "error" in raw}
     smoke_errors = {a: raw.get("smoke", {"error": "the probe did not run"}).get("error") for a, raw in raws.items()}
     smoke_errors = {a: e for a, e in smoke_errors.items() if e}
-    sprites = next((rows for a, raw in raws.items() if (read := get_area(a).sprites) and (rows := read(raw))), None)
+    sprites = next((s for a, raw in raws.items() if (read := get_area(a).sprites) and (s := read(raw))), None)
     undefined: dict[str, Any] = {}
     for raw in raws.values():
         undefined.update(raw.get("lint", {}).get("undefined", {"?": ["the lint section did not run"]}))

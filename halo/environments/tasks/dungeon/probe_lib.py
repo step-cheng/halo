@@ -12,6 +12,7 @@ import json
 import math
 import os
 import random
+import string
 import sys
 import traceback
 from collections.abc import Callable
@@ -25,11 +26,15 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 from dungeon.config import DEFAULT_CONFIG, GameConfig  # noqa: E402
 from dungeon.geometry import Vec2  # noqa: E402
 from dungeon.input import InputState  # noqa: E402
+from dungeon.render.pixels import grid_pixels  # noqa: E402
 from dungeon.sim.ai.registry import brain_for  # noqa: E402
 from dungeon.sim.state import GameState, Monster  # noqa: E402
 from dungeon.sim.world import World  # noqa: E402
 
 DT = DEFAULT_CONFIG.sim.dt
+SHIPPED_PROJECTILES = ("bullet", "arrow")  # a new monster or weapon firing these drew none of them
+# One character per distinct colour of a sprite, for its frames' lines in the ``sprites`` measurement.
+PIXEL_KEYS = string.digits + string.ascii_letters + "!#$%&()*+,-./:;<=>?@[]^_{|}~"
 
 
 # --------------------------------------------------------------------------- running scenes
@@ -206,6 +211,30 @@ def drawn_extent(canvas: FakeCanvas) -> dict[str, float] | None:
         "width": max(b[2] for b in boxes) - min(b[0] for b in boxes),
         "height": max(b[3] for b in boxes) - min(b[1] for b in boxes),
     }
+
+
+def sprite_rows(views: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    """What the sprite judges see of ``views``, (role, view class) pairs: each view's ``SPRITES`` in order, each
+    frame drawn as the game draws it (outline included) and written as lines of keys into the sprite's
+    ``palette`` of RGBA hex colours."""
+    rows = []
+    for role, view in views:
+        for name, spec in view.SPRITES.items():
+            keys: dict[tuple[int, ...], str] = {}
+            frames = []
+            for i, grid in enumerate(spec.frames):
+                lines = []
+                for pixel_row in grid_pixels(tuple(grid), spec.palette, f"{name}[{i}]", spec.outline):
+                    for px in pixel_row:
+                        if px not in keys:
+                            if len(keys) == len(PIXEL_KEYS):
+                                raise ValueError(f"{name} has more than {len(PIXEL_KEYS)} colours")
+                            keys[px] = PIXEL_KEYS[len(keys)]
+                    lines.append("".join(keys[px] for px in pixel_row))
+                frames.append(lines)
+            palette = {key: bytes(px).hex() for px, key in keys.items()}
+            rows.append({"name": name, "role": role, "palette": palette, "frames": frames})
+    return rows
 
 
 # --------------------------------------------------------------------------- rendering

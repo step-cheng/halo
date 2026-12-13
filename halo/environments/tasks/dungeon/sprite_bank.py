@@ -37,15 +37,16 @@ class BankSheet:
 
 
 class SpriteBank:
-    """Sheets by task id, each task's in the order added; a sheet already held (by its PNG) is not added again."""
+    """Sheets by task id, each task's in the order added; a sheet the task already holds (by its PNG) is not added
+    again."""
 
     def __init__(self, sheets: Iterable[BankSheet] = ()) -> None:
         self._by_task: dict[str, list[BankSheet]] = {}
-        self._digests: set[str] = set()
+        self._held: set[tuple[str, str]] = set()  # (task id, digest)
         self.add(sheets)
 
     def __len__(self) -> int:
-        return len(self._digests)
+        return len(self._held)
 
     def sheets(self, task_id: str | None = None) -> list[BankSheet]:
         """``task_id``'s sheets in the order added, or every task's."""
@@ -57,8 +58,8 @@ class SpriteBank:
         """Adds each sheet the bank does not hold yet and returns those."""
         added = []
         for sheet in sheets:
-            if sheet.digest not in self._digests:
-                self._digests.add(sheet.digest)
+            if (sheet.task_id, sheet.digest) not in self._held:
+                self._held.add((sheet.task_id, sheet.digest))
                 self._by_task.setdefault(sheet.task_id, []).append(sheet)
                 added.append(sheet)
         return added

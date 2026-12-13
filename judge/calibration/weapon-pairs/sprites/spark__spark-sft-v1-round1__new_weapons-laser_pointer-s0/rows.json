@@ -1,0 +1,1 @@
+[{"name": "laser_pointer", "role": "weapon", "palette": {"0": "2a2a34ff", "1": "ff2a2aff", "2": "b9b9c3ff"}, "frames": [["0000000011", "0000000011", "0002202011", "0000000011"]]}, {"name": "red_dot", "role": "projectile", "palette": {"0": "00000000", "1": "eb1e1eff", "2": "ffc8c8ff"}, "frames": [["00100", "01210", "12221", "01210", "00100"]]}]

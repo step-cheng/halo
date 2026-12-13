@@ -25,6 +25,7 @@ from dungeon.sim.state import GameState, Monster, Projectile, Team  # noqa: E402
 from dungeon.sim.world import World  # noqa: E402
 from probe_lib import (  # noqa: E402
     DT,
+    SHIPPED_PROJECTILES,
     FakeCanvas,
     add_monster,
     drawn_extent,
@@ -37,11 +38,13 @@ from probe_lib import (  # noqa: E402
     render_smoke,
     replace_field,
     run_sections,
+    sprite_rows,
     tough,
     undefined_names,
 )
 
 CFG = DEFAULT_CONFIG
+SHIPPED_GUN = "pistol"
 HERO_Y = 220.0
 LANE_Y = 209.5  # the gun pivot's height for a hero at HERO_Y
 LEFT_X = 52.0
@@ -314,6 +317,16 @@ def gun_art() -> dict[str, Any] | None:
     return drawn_extent(canvas)
 
 
+def sprites(fired: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the sprite judges see of the hero's gun: its view's sprites unless it is the shipped pistol, then those
+    of each projectile kind the ``firing`` scenes fired that the shipped game lacks, in the order first fired."""
+    shot = [p["kind"] for scene in fired.values() for s in scene["shots"] for p in s["projectiles"]]
+    kind = CFG.gun.kind
+    views = [] if kind == SHIPPED_GUN else [("weapon", WEAPON_VIEWS[kind])]
+    views += [("projectile", PROJECTILE_VIEWS[k]) for k in dict.fromkeys(shot) if k not in SHIPPED_PROJECTILES]
+    return sprite_rows(views)
+
+
 # --------------------------------------------------------------------------- what a hit does
 def pierce(reach: float, turn: float) -> dict[str, Any]:
     """PIERCE_TARGETS thin targets in a row along the shot: how many the projectile hurts on steps it flies on
@@ -497,6 +510,7 @@ def weapon() -> dict[str, Any]:
     """Firing first, then one projectile at a time: its aim turned so the projectile closest to the aim flies down
     the lane, and every target placed within the range it was measured to fly."""
     out: dict[str, Any] = {"firing": guarded(firing), "gun_art": guarded(gun_art)}
+    out["sprites"] = guarded(sprites, out["firing"])
     shots = (out["firing"].get("tap") or {}).get("shots") if "error" not in out["firing"] else None
     first = shots[0]["projectiles"] if shots else []
     turn = -min((p["offset"] for p in first), key=abs) if first else 0.0

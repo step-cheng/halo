@@ -1,5 +1,5 @@
-"""What the sprite judges see and how they are asked: a monster's sprite sheet, the judging instructions and one
-pairwise call to OpenRouter's Decisions API, which answers P(A) and P(B).
+"""What the sprite judges see and how they are asked: a monster's or weapon's sprite sheet, the judging instructions
+for each and one pairwise call to OpenRouter's Decisions API, which answers P(A) and P(B).
 
 A leaf on the standard library and ``requests``: the calibration scripts under ``judge/`` load it by path, outside
 the ``halo`` package, the way the grader loads ``probe_lib``."""
@@ -33,7 +33,7 @@ CHECKER = ((255, 255, 255, 255), (204, 204, 204, 255))
 SEPARATOR = (88, 88, 88, 255)  # dark grey, apart from the near-black outline every sprite has
 SEPARATOR_PX = 4
 
-TASK = f"""\
+_OPENING = f"""\
 You are a judge for pixel art sprites.
 
 The sprites are small pixel art for a top-down dungeon game, usually 10 to 50 pixels on a side. \
@@ -42,6 +42,8 @@ and grey checkerboard behind the sprites marks transparent pixels. Judge them as
 where a single pixel can be an eye or a claw, not as detailed illustrations, and do not mark them \
 down for being blocky. For scale, the controllable hero in the game is about 14 pixels wide and 21 tall.
 
+"""
+MONSTER_TASK = f"""{_OPENING}\
 You will be shown two drawings, A and B, of the same requested monster. Each drawing is one image \
 holding its sprites as rows, top to bottom, separated by dark grey lines, and the text before it \
 names each row: its name in the game's sprite table, whether it is the monster or a projectile the \
@@ -54,6 +56,19 @@ Decide which drawing better matches the requested description: its general shape
 its finer details, its poses and animations, and how good it looks as pixel art. Judge on visual quality and \
 adherence to the prompt. Simply having more sprites does not make one image better than the other. \
 You must pick one."""
+WEAPON_TASK = f"""{_OPENING}\
+You will be shown two drawings, A and B, of the same requested weapon: the gun the hero holds and \
+what it fires. Each drawing is one image holding its sprites as rows, top to bottom, separated by \
+dark grey lines, and the text before it names each row: its name in the game's sprite table, whether \
+it is the weapon, drawn pointing right as the hero holds it, or a projectile the weapon fires, and \
+how many frames it has. Use the request and the row names to tell what each row is meant to show.
+
+Decide which drawing better matches the requested description: its general shape, its colors and \
+its finer details, and how good it looks as pixel art. Judge on visual quality and adherence to the \
+prompt. Simply having more sprites does not make one image better than the other. You must pick one."""
+Subject = Literal["monster", "weapon"]  # what a sheet shows: a new monster, or a new weapon and what it fires
+# The instructions each subject's comparisons are judged under.
+TASKS: dict[Subject, str] = {"monster": MONSTER_TASK, "weapon": WEAPON_TASK}
 
 CRITERIA = {"A": "Drawing A is the better one.", "B": "Drawing B is the better one."}
 
@@ -65,12 +80,13 @@ class SpriteRow:
     """One entry of a view's ``SPRITES``: a row of a sheet, its frames side by side."""
 
     name: str  # the entry's key
-    role: Literal["monster", "projectile"]
+    role: Literal["monster", "weapon", "projectile"]
     frames: list[list[list[RGBA]]]  # each frame's RGBA pixel rows, outline included
 
     @classmethod
     def from_probe(cls, entry: dict[str, Any]) -> SpriteRow:
-        """A row as the new-monsters probe prints it: each frame's lines of ``palette`` keys, one per pixel."""
+        """A row as the new-monsters and new-weapons probes print it: each frame's lines of ``palette`` keys, one per
+        pixel."""
         colors = {key: tuple(bytes.fromhex(value)) for key, value in entry["palette"].items()}
         frames = [[[colors[key] for key in line] for line in frame] for frame in entry["frames"]]
         return cls(entry["name"], entry["role"], frames)
@@ -187,14 +203,16 @@ def post_json(session: requests.Session, url: str, body: dict) -> dict:
     raise RuntimeError(f"gave up after {MAX_ATTEMPTS} attempts: {error}")
 
 
-def decide(session: requests.Session, model: str, request: str, a: Drawing, b: Drawing) -> dict[str, Any]:
-    """One judgement of ``a`` against ``b`` through the Decisions API: ``p_a`` (None when the call failed or gave
-    no probability; P(B) is 1 - P(A)), the judge's ``choice`` and whole ``answer``, its ``usage`` and any
-    ``error``. A refused call is returned, not raised."""
+def decide(
+    session: requests.Session, model: str, subject: Subject, request: str, a: Drawing, b: Drawing
+) -> dict[str, Any]:
+    """One judgement of ``a`` against ``b`` under ``subject``'s instructions, through the Decisions API: ``p_a`` (None
+    when the call failed or gave no probability; P(B) is 1 - P(A)), the judge's ``choice`` and whole ``answer``, its
+    ``usage`` and any ``error``. A refused call is returned, not raised."""
     body = {
         "model": model,
         "state": build_state(request, a, b),
-        "questions": {"preferred": {"type": "choice", "instructions": TASK, "criteria": CRITERIA}},
+        "questions": {"preferred": {"type": "choice", "instructions": TASKS[subject], "criteria": CRITERIA}},
     }
     try:
         reply = post_json(session, DECISIONS_URL, body)

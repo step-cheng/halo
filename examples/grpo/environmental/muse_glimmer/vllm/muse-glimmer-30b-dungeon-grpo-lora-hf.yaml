@@ -75,7 +75,7 @@ rollout_reasoning_end_token: "<|eom|>"
 
 # --- Dataset ---
 dataset:
-- prompts/train.jsonl
+- prompts/train_curated.jsonl
 prompt_field: prompt
 context_fields: [task]           # the task grader needs the row's task; without it an episode is graded by pytest alone
 max_prompt_length: null

@@ -2350,7 +2350,6 @@ Add 2 rhino beetles.
             "damage": "lethal",
             "windup": "medium",
             "cooldown": "slow",
-            "trigger_range": FEW_STEPS,
             "distinct_poses": True,
         },
         """
@@ -2360,7 +2359,7 @@ Look: a huge black scorpion seen from above, much bigger than the hero, with glo
 pincers, red joints, eight legs and a long segmented tail curled forward with a glowing green stinger. Give it a
 tail-raised pose for its wind-up.
 
-It has high health and scuttles toward the hero at a medium pace. When the hero is within about three hero-heights it
+It has high health and scuttles toward the hero at a medium pace. When the hero is close, it
 raises its tail for a medium wind-up and stings for lethal damage. It rests a long time between stings.
 
 Add 1 giant scorpion.

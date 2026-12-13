@@ -31,7 +31,7 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_atten
 
 # --- Environment (as the eval contract) ---
 environment_type: dungeon_swe
-max_turns: 100
+max_turns: 75
 environment_kwargs:
   hint: agents
   reasoning_effort: high
@@ -40,14 +40,14 @@ environment_kwargs:
   task_reward: binary
   tool_success_reward: 0.0    # reward is the 0/1 solve only: the defaults (+0.05 a call, -0.1 a failed one)
   tool_error_penalty: 0.0     # added ~3.5 a 70-turn episode and drowned the objective in smoke 7
-  sprite_reward:              # comment out to not use.
-    judges:                   # weapon judges agree with hand picks on 69% of pairs, monster judges on ~85% of calls
-      monster: [microsoft/microsoft-decision-1.1, perplexity/pplx-decider-v1.2]
-      weapon: [google/gemini-decision-1, perplexity/pplx-decider-v1.2]
-    references: 2             # bank sheets each rollout meets, beside its two ring neighbours: 3 calls per judge
-    weight:                   # the bank starts empty: every solved rollout joins it, judged group or not. 0 skips a subject.
-      monster: 1.0
-      weapon: 0.25            # weapon verdicts are near chance, so they move the advantage a quarter as much
+  # sprite_reward:              # comment out to not use.
+  #   judges:                   # weapon judges agree with hand picks on 69% of pairs, monster judges on ~85% of calls
+  #     monster: [microsoft/microsoft-decision-1.1, perplexity/pplx-decider-v1.2]
+  #     weapon: [google/gemini-decision-1, perplexity/pplx-decider-v1.2]
+  #   references: 2             # bank sheets each rollout meets, beside its two ring neighbours: 3 calls per judge
+  #   weight:                   # the bank starts empty: every solved rollout joins it, judged group or not. 0 skips a subject.
+  #     monster: 1.0
+  #     weapon: 0.50            # weapon verdicts are near chance, so they move the advantage a quarter as much
 
 # --- Rewards ---
 rewards:
@@ -58,9 +58,11 @@ rollout_backend: vllm
 rollout_server_configs:
 - url: "http://localhost:8000"
   group_port: 51216
+- url: "http://localhost:8001"
+  group_port: 51217
 rollout_actor_budget: 32
-max_concurrent_rollouts: 48      # per rank: its 16 episodes of a round plus the prefetched next round
-request_timeout: 600
+max_concurrent_rollouts: 64      # per rank: its 32 episodes of a round plus the prefetched next round
+request_timeout: 1800
 max_retries: 1
 episode_timeout: 7200            # a 100-turn episode on one shared server; below DIST_NCCL_TIMEOUT_MINUTES
 enable_prefetch: true            # the next round rolls out while this one trains (one step stale)
@@ -70,10 +72,11 @@ rollout_temperature: 1.0
 rollout_top_p: 0.95
 rollout_top_k: 64
 rollout_reasoning_end_token: "<|eom|>"
+# rollout_max_episode_tokens: 131072 # apparently doesn't count tool call outputs.
 
 # --- Dataset ---
 dataset:
-- prompts/train.jsonl             # 150 new_monsters and 150 new_weapons tasks; the sampler shuffles them
+- prompts/train_curated.jsonl             # 50 new_monsters and 50 new_weapons tasks; the sampler shuffles them
 prompt_field: prompt
 context_fields: [task]           # the task grader needs the row's task; without it an episode is graded by pytest alone
 max_prompt_length: null
@@ -94,21 +97,23 @@ train_on_sampled_tokens: false   # one re-rendered row per episode (assistant sp
 
 # --- Training ---
 per_device_train_batch_size: 1
-gradient_accumulation_steps: 16  # dp 3 x 16 = 48 episodes = 6 groups of 8 per step
-max_steps: 1
-learning_rate: 2.0e-05
-lr_scheduler_type: constant_with_warmup
+gradient_accumulation_steps: 64  # dp 2 x 64 = 128 episodes = 16 groups of 8 per step (2 vLLM + 2 trainer GPUs)
+max_steps: 30
+learning_rate: 2e-5
+lr_scheduler_type: cosine_with_min_lr
+lr_scheduler_kwargs: {min_lr_rate: 0.1}
 warmup_steps: 2
 weight_decay: 0.0
 gradient_checkpointing: true
 gradient_checkpointing_kwargs: {use_reentrant: false, offload: true}  # checkpointed activations to host RAM: a ~110k-token
                                                                 # episode on one GPU OOMs in backward without it (no CP here)
 seed: 42
+resume_from_checkpoint: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/grpo-muse-glimmer-30b-dungeon-lora-64/checkpoint-19
 
 # --- Output ---
-output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/grpo-muse-glimmer-30b-dungeon-monsters-lora
-save_steps: 5
-save_only_model: true
+output_dir: /fs/nexus-scratch/scheng03/halo-competition/checkpoints/grpo-muse-glimmer-30b-dungeon-lora-64
+save_steps: 1
+save_only_model: false
 logging_steps: 1
 logging_first_step: true
 report_to: none

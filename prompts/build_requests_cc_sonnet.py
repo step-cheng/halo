@@ -77,7 +77,7 @@ def weapon(name: str, projectile: str, attributes: dict[str, Any], prompt: str) 
 
 MONSTERS = [
     monster(
-        "cutlass_pirate",
+        "pirate",
         "melee",
         2,
         {
@@ -91,7 +91,7 @@ MONSTERS = [
             "distinct_poses": True,
         },
         """
-Add a "cutlass pirate" monster.
+Add a "pirate" monster.
 
 Look: a pirate about the hero's size with a red bandana, an eyepatch, a striped shirt and a curved silver cutlass. He
 gets his own pose with the cutlass raised before he slashes.
@@ -99,7 +99,7 @@ gets his own pose with the cutlass raised before he slashes.
 He has medium health and charges after the hero at a medium speed. Once he is right next to the hero he raises the
 cutlass for a medium wind-up and slashes for heavy damage.
 
-Start with 2 cutlass pirates.
+Start with 2 pirates.
 """,
     ),
     monster(

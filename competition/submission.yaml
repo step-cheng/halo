@@ -115,7 +115,7 @@ finetune:
   generated_with: ["nebius: meta-models/muse-spark-open", "nebius: deepseek-ai/DeepSeek-V4.1-Flash-1017", "baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "bash competition/eval.sh"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "prompts/eval.jsonl"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/stepscheng/status/2132378988270223711"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------

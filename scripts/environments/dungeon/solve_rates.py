@@ -80,4 +80,5 @@ def main():
         args.json.write_text(json.dumps({"sample": args.sample, "runs": runs, "models": summary}, indent=2))
 
 
-if __name__ == "__main__
+if __name__ == "__main__":
+    main()

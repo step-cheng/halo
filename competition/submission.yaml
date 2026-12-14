@@ -162,7 +162,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: []       # paths with logs, traces or profiles
 agents: [Claude Code]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+limitations: "SFT alone scores slightly higher on the solve rate than SFT + GRPO (result.points); we report the final GRPO checkpoint, and a larger GRPO batch is the next step. Two task types on one game only. eval.sh and train.sh were run under apptainer on the same images; their docker launch line was not run, and train.sh was checked by parsing its configs and a dry run, not by retraining."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

@@ -10,12 +10,19 @@ update this file in the same commit as the manifest, and state no number here th
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
 - Best-use tracks: nebius, baseten, modal, openrouter
-- Team lead: <!-- @github-handle -->
+- Team lead: @step-cheng
 - Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+We post-trained Muse Glimmer 30B with Halo to act as a game-development agent: given a small Pygame dungeon crawler and
+a request for a new monster or weapon, it writes the gameplay code and draws the sprites, graded by a programmatic
+verifier that runs each requested behaviour in a headless game and the game's own tests. Training is SFT on
+rejection-sampled teacher rollouts (Muse Spark Open, DeepSeek V4.1 Flash 1017 and Glimmer itself), then environment
+GRPO (DAPO loss) on the dungeon tasks with a binary solve reward and, for its first steps, a pairwise sprite reward from
+OpenRouter judges. The task environment lives in `halo/environments/tasks/dungeon/`, the recipes in
+`examples/sft/muse_glimmer/` and `examples/grpo/environmental/muse_glimmer/vllm/`, and `competition/eval.sh` and
+`competition/train.sh` run the eval and the training on the public Halo images.
 
 ## Result
 
@@ -39,11 +46,16 @@ bash competition/eval.sh          # the trained adapter; `bash competition/eval.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing beyond Halo itself and the third-party models named in the manifest (`meta-models/Muse-Glimmer-30B`, the
+teacher models in `finetune.generated_with`, and the OpenRouter judges).
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+- SFT alone scores slightly higher on the solve rate than SFT + GRPO (see `result.points`); we report the final GRPO
+  checkpoint. A larger GRPO batch, which would make the gradient less noisy, is the next step.
+- Two task types only (new monsters, new weapons) on one game; the sprites improve but are far from polished.
+- `competition/eval.sh` and `competition/train.sh` were run here under apptainer on the same images; their docker
+  launch line was not run. `train.sh` was checked by parsing its configs and a dry run, not by retraining.
 
 ## Acknowledgment
 

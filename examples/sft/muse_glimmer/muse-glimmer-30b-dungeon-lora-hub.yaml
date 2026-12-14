@@ -1,0 +1,74 @@
+# SFT — Muse Glimmer 30B LoRA on the rejection-sampled dungeon set (dungeon-rs-v2): solved new-monster and new-weapon
+# episodes from Muse Spark, DeepSeek V4.1 Flash and Glimmer itself, each a multi-turn tool-use conversation with every
+# assistant turn's reasoning. Ulysses context parallelism 2 x FSDP2 data parallelism 2 on one 4-GPU node (H200); the
+# release's two KV heads cap context_parallel_size at 2. The saved adapter is a plain PEFT adapter, loadable on any
+# GPU count. The release is a dense muse_glimmer composite; text rows never reach its vision tower.
+# This copy reads the Hub dataset and writes under /outputs, as competition/train.sh mounts them; every other key is the
+# run's own (muse-glimmer-30b-dungeon-lora.yaml).
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=4 scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false               # the family's Liger spec offers no fused head loss; each rank builds its logits plane
+
+# --- Dataset ---
+dataset:
+- /outputs/data/sft/all.jsonl          # sft/all.jsonl of halo-comp-umd/glimmer-dungeon-sft-grpo, fetched by competition/train.sh
+conversation_field: messages
+tools_field: tools                    # the dungeon toolset each episode ran with
+reasoning_effort_field: reasoning_effort
+
+# --- Parallelism ---
+context_parallel_size: 2              # the most the two KV heads take
+fsdp_reshard_after_forward: true      # ZeRO-3: the 60 GB of bf16 weights stay sharded; ZeRO-2 holds them whole per GPU
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+# The language model's seven projections only (see muse-glimmer-30b-ultrachat-lora.yaml); the optional
+# original_attention level is where context parallelism's attention wrapper holds q/k/v/o.
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+seed: 42
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 2        # 1 row x 2 x 2 data-parallel ranks = 4 conversations a step
+num_train_epochs: 3.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 4
+weight_decay: 0.005
+
+# --- Sequence Length & Packing ---
+max_length: 115000                    # longer conversations are dropped, never truncated; each rank holds 57,500. At 131k a step peaked at 135 of 140 GiB on H200
+packing: false
+
+# --- Output ---
+output_dir: /outputs/sft-muse-glimmer-30b-dungeon-lora-v2
+save_strategy: epoch
+save_only_model: true
+eval_strategy: "no"
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2
+
+# --- Tokens & chat template ---
+# Renders a row alike on any day and states its reasoning_effort level; every assistant turn's reasoning renders as
+# its own segment.
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+# Every assistant segment opens with it; the model writes its recipient (" to=user", " to=self", " to=<tool>") after
+# it, and a turn ends at <|eot|>.
+assistant_message_template: "<|start|>assistant"

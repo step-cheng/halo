@@ -54,8 +54,8 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "bash competition/eval.sh"       # ONE command that reproduces your result
+  config: "examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon.yaml"        # path of the configuration it uses, if any
   gpus: 2           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: 60     # how long the command takes on that hardware
@@ -69,17 +69,21 @@ run:
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
   metric: "task success"        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  unit: "% of the 100 held-out tasks solved"
+  baseline: 8.0    # headline number WITHOUT your change (base commit, or the base model)
+  value: 36.0       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "prompts/eval.jsonl: 50 new-monster and 50 new-weapon tasks, 1 rollout each, mean over eval seeds 0, 1 and 2 (eval_dungeon.py --seed) per model, on our cluster's 2x H200 (vLLM data parallel 2). Sampling and environment from the eval config: temperature 1.0, top_p 0.95, top_k 64, max_turns 100, reasoning_effort high. A task is solved when every gate and every attribute the prompt asks for passes and the game's own tests still pass. Base: meta-models/Muse-Glimmer-30B at 1297fd7d. Trained: SFT checkpoint 93 merged into the base, plus GRPO checkpoint 22, served as the merged model; competition/eval.sh serves the same weights as one adapter on the base (halo-comp-umd/glimmer-30b-sft-grpo-ck22-lora), which differs only by the bf16 rounding of the SFT merge. seed 42 is the training seed."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "all 100 tasks, SFT + GRPO ck22 (seeds 0-2: 38, 35, 35; base 10, 5, 9)", baseline: 8.0, value: 36.0}
+    - {label: "50 new-monster tasks, SFT + GRPO ck22 (truncated to 2 decimals)", baseline: 0.0, value: 39.33}
+    - {label: "50 new-weapon tasks, SFT + GRPO ck22 (truncated to 2 decimals)", baseline: 16.0, value: 32.66}
+    - {label: "all 100 tasks, SFT ck93 alone (seeds 0-2: 33, 43, 43; truncated)", baseline: 8.0, value: 39.66}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +106,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "halo-comp-umd/glimmer-30b-sft-grpo-ck22-lora"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
+  recipe: "examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon-grpo-lora-hub.yaml"            # path of the Halo config you trained with
+  command: "bash competition/train.sh all"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/halo-comp-umd/glimmer-dungeon-sft-grpo"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "scripts/environments/dungeon/build_sft.py"      # path of the code that generated it
   generated_with: ["nebius: meta-models/muse-spark-open", "nebius: deepseek-ai/DeepSeek-V4.1-Flash-1017", "baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "sbatch sbatch_eval.sh"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "bash competition/eval.sh"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "prompts/eval.jsonl"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,8 +124,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
-  url: ""           # where to look at what you built, for example a demo
+  used: "Nebius Token Factory: teacher rollouts from Muse Spark Open and DeepSeek V4.1 Flash 1017 for the SFT set. Baseten: more Muse Spark Open teacher rollouts. Modal: dungeon evals of the base, SFT and GRPO checkpoints on H200 (scripts/environments/dungeon/modal_eval.py, the public Halo and vLLM images). OpenRouter: the Decisions API judges (microsoft-decision-1.1, gemini-decision-1, pplx-decider-v1.2) that score sprite pairs in the GRPO reward."          # which partner platforms you used, and for what
+  url: "https://huggingface.co/spaces/halo-comp-umd/glimmer-dungeon"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------

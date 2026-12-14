@@ -8,7 +8,7 @@
 # Settings (defaults in brackets): MODEL [meta-models/Muse-Glimmer-30B],
 # CONFIG [examples/grpo/environmental/muse_glimmer/vllm/muse-glimmer-30b-dungeon.yaml], TASKS [prompts/eval.jsonl],
 # RESULTS [/fs/nexus-scratch/scheng03/halo-competition], OUT [evals/dungeon-eval], RUN [glimmer-30b-base], NUM_EXAMPLES [0 = all], NUM_SAMPLES [8],
-# LORA [none: a PEFT adapter folder, served beside the base and evaluated in its place], MAX_WORKERS [32], SAVE_PARTIAL [1: append each finished episode to <OUT>/<RUN>/trajectories.jsonl.partial, so a
+# LORA [none: a PEFT adapter folder, served beside the base and evaluated in its place], SEED [none: --seed, every request seeded], MAX_WORKERS [32], SAVE_PARTIAL [1: append each finished episode to <OUT>/<RUN>/trajectories.jsonl.partial, so a
 # cancelled or timed-out job keeps them; 0: off]. vLLM runs one data-parallel engine copy per GPU of the job.
 # qos huge-long allows 32 CPUs, 256 GB and 10 days a job; each episode runs the game's tests and probes on the CPUs,
 # which is what bounds throughput, not the GPUs.
@@ -64,6 +64,6 @@ apptainer exec --contain --workdir "$work" --no-mount cwd --cleanenv \
     /fs/nexus-scratch/scheng03/containers/halo-hopper-1.3.0.sif \
     python scripts/environments/dungeon/eval_dungeon.py --training_config "$CONFIG" --tasks "$TASKS" \
     --base_url "http://localhost:$PORT/v1" --model "$SERVED" \
-    --num_examples "${NUM_EXAMPLES:-0}" --num_samples "${NUM_SAMPLES:-8}" --max_workers "${MAX_WORKERS:-32}" \
+    --num_examples "${NUM_EXAMPLES:-0}" --num_samples "${NUM_SAMPLES:-8}" --max_workers "${MAX_WORKERS:-32}" ${SEED:+--seed "$SEED"} \
     --save_reasoning $([ "${SAVE_PARTIAL:-1}" = 0 ] || echo --save_partial) --output_path "/results/$OUT/$RUN/results.json" --patch_dir "/results/$OUT/$RUN"
 echo "eval finished at $(date +%T)"

@@ -17,6 +17,11 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+from sprite_code import load_rows
+
+# isort: split
+from sprite_judge import SpriteRow  # Halo's dungeon package, which importing sprite_code puts on sys.path
+
 REPO = Path(__file__).resolve().parents[1]
 PYTHON = REPO / "game/.venv/bin/python"
 DUNGEON = REPO / "halo/environments/tasks/dungeon"
@@ -260,3 +265,19 @@ def registered_weapon_rows(work: Path, episode: Path) -> list[dict]:
     if r.returncode:
         raise RuntimeError(f"{episode}: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else r.returncode}")
     return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def sheet_rows(work: Path, episode: Path, area: str, module: str) -> tuple[list[SpriteRow], dict[str, str], bool]:
+    """The rollout's sheet rows as the judges draw them, the files they came from (a new monster's sprite code as
+    ``sprites.py``, a new weapon's probe rows as ``rows.json``), and whether the hero equipped the weapon (always true
+    for a monster). Raises RuntimeError, or ``Rejected`` for sprite code the game cannot draw, when nothing renders."""
+    if area == "new_monsters":
+        code = extract_episode(work, episode)
+        return load_rows(code, module), {"sprites.py": code}, True
+    printed = (probe_episode(work, episode, area).get("weapon") or {}).get("sprites")
+    equipped = printed != []
+    if not equipped:  # the hero still holds the pistol: draw the weapon the rollout registered
+        printed = registered_weapon_rows(work, episode)
+    if not isinstance(printed, list) or not printed:
+        raise RuntimeError(f"the probe read no new weapon sprites: {printed}")
+    return [SpriteRow.from_probe(row) for row in printed], {"rows.json": json.dumps(printed)}, equipped

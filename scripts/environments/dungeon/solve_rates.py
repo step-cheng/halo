@@ -62,7 +62,10 @@ def main():
         model, seed, where = (match["model"], int(match["seed"]), match["where"]) if match else (run.name, None, None)
         rates = runs[run.name] = {"model": model, "seed": seed, "where": where, **run_rates(run, args.sample)}
         models[model].append(rates)
-        cells = [f"{rates[k]['solved']}/{rates[k]['n']} ({100 * rates[k]['rate']:.0f}%)" for k in ("overall", *AREAS)]
+        cells = [
+            f"{rates[k]['solved']}/{rates[k]['n']} ({100 * rates[k]['rate']:.0f}%)" if k in rates else "-"
+            for k in ("overall", *AREAS)
+        ]
         print(f"| {run.name} | {seed} | {where or ''} | {' | '.join(cells)} |")
 
     summary = {}
@@ -72,9 +75,9 @@ def main():
     for model, rows in sorted(models.items()):
         summary[model] = {
             "runs": len(rows),
-            **{k: {"mean": statistics.mean(r[k]["rate"] for r in rows)} for k in ("overall", *AREAS)},
+            **{k: {"mean": statistics.mean(r[k]["rate"] for r in rows)} for k in ("overall", *AREAS) if k in rows[0]},
         }
-        cells = [_pct([r[k]["rate"] for r in rows]) for k in ("overall", *AREAS)]
+        cells = [_pct([r[k]["rate"] for r in rows]) if k in rows[0] else "-" for k in ("overall", *AREAS)]
         print(f"| {model} | {len(rows)} | {' | '.join(cells)} |")
     if args.json:
         args.json.write_text(json.dumps({"sample": args.sample, "runs": runs, "models": summary}, indent=2))

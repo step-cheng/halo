@@ -1,7 +1,8 @@
 """Sprite sheets of eval rollouts, solved or not: for each ``<id>-s<k>`` episode folder of a run (``patch.diff`` and
 ``result.json``, as ``eval_dungeon.py --patch_dir`` writes them), the new monster's or weapon's sprites drawn as the
 judges see them (``sheet_rows``, ``build_drawing``), written beside it as ``sprite.png``, with ``sprite.json``:
-``rendered``, ``subject``, ``equipped`` and, when nothing renders, ``error``.
+``rendered``, ``subject``, ``equipped``, the rows' text the judges read beside the sheet and, when nothing renders,
+``error``.
 
 Run on a CPU node: ``python3 judge/render_eval_sprites.py RUN_DIR [...] [--sample 0] [--workers 16] [--force]``.
 """
@@ -40,8 +41,9 @@ def _render(episode: Path) -> dict:
     record = {"id": task_id, "sample": int(sample), "subject": SUBJECTS[area]}
     try:
         rows, _, equipped = sheet_rows(work_dir, episode, area, episode.name)
-        (episode / "sprite.png").write_bytes(build_drawing(rows).sheet)
-        record.update(rendered=True, equipped=equipped)
+        drawing = build_drawing(rows)
+        (episode / "sprite.png").write_bytes(drawing.sheet)
+        record.update(rendered=True, equipped=equipped, rows=drawing.rows)
     except (RuntimeError, Rejected, subprocess.CalledProcessError, subprocess.TimeoutExpired) as err:
         record.update(rendered=False, equipped=None, error=str(err)[-500:])
     (episode / "sprite.json").write_text(json.dumps(record, indent=1) + "\n")

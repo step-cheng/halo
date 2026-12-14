@@ -31,6 +31,9 @@ if [ "$ADAPTER" = base ]; then NAME=glimmer-30b-base; else NAME=$(basename "$ADA
 RUN=${RUN:-$NAME-seed$SEED}
 TAG="dungeon-eval-$$"
 
+# The dungeon reads its game through git (rev-parse, archive), and git refuses a checkout another user owns, as the
+# checkout is to a container's root: safe.directory above. A worktree's .git points outside the mount, so a clone is needed.
+[ -d "$REPO/.git" ] || { echo "run from a full git clone: the dungeon environment reads game/ through git and $REPO/.git is not a folder" >&2; exit 1; }
 mkdir -p "$OUT" "${HF_CACHE:-$OUT/hf}"
 OUT=$(cd "$OUT" && pwd)
 HF=$(cd "${HF_CACHE:-$OUT/hf}" && pwd)
@@ -47,6 +50,7 @@ in_image() {
         [ "$gpus" = 0 ] || flags=(--gpus "\"device=$GPU_IDS\"")
         docker run --rm --name "$TAG-$RANDOM" --network host --ipc=host --entrypoint "" "${flags[@]}" \
             --security-opt seccomp=unconfined \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
             -e HALO_IN_CONTAINER=1 -e PYTHONNOUSERSITE=1 -e PYTHONPATH=/workspace -e HF_HOME="$HF" \
             -e VLLM_CACHE_ROOT="$OUT/cache/vllm" -e XDG_CACHE_HOME="$OUT/cache" \
             -v "$REPO:/workspace:ro" -v "$OUT:$OUT" -v "$HF:$HF" -w /workspace "$image" "$@"
@@ -56,6 +60,7 @@ in_image() {
         work=$(mktemp -d "${TMPDIR:-/tmp}/$TAG-XXXXXX")
         if [ "$gpus" = 0 ]; then flags=(--contain --workdir "$work"); else flags=(--nv); fi
         apptainer exec "${flags[@]}" --no-mount cwd --cleanenv \
+            --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/workspace \
             --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env PYTHONPATH=/workspace --env HF_HOME="$HF" \
             --env VLLM_CACHE_ROOT="$OUT/cache/vllm" --env XDG_CACHE_HOME="$OUT/cache" \
             --env CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-$GPU_IDS}" \

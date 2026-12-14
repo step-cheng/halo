@@ -27,6 +27,9 @@ HALO_IMAGE=${HALO_IMAGE:-public.ecr.aws/whitecircle/halo:hopper-1.3.0}
 VLLM_IMAGE=${VLLM_IMAGE:-public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0}
 TAG="glimmer-train-$$"
 
+# The dungeon reads its game through git (rev-parse, archive), and git refuses a checkout another user owns, as the
+# checkout is to a container's root: safe.directory above. A worktree's .git points outside the mount, so a clone is needed.
+[ -d "$REPO/.git" ] || { echo "run from a full git clone: the dungeon environment reads game/ through git and $REPO/.git is not a folder" >&2; exit 1; }
 mkdir -p "$OUT/logs"
 OUT=$(cd "$OUT" && pwd)
 
@@ -41,6 +44,7 @@ in_image() {
         docker run --rm --name "$TAG-$RANDOM" --network host --ipc=host --entrypoint "" "${flags[@]}" \
             --ulimit memlock=-1 --ulimit stack=67108864 --shm-size=128g --cap-add=SYS_PTRACE \
             --security-opt seccomp=unconfined -e OPENROUTER_API_KEY \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
             -e HALO_IN_CONTAINER=1 -e PYTHONNOUSERSITE=1 -e PYTHONPATH=/workspace -e WANDB_MODE=disabled \
             -e HF_HOME=/outputs/hf -e HF_DATASETS_CACHE=/outputs/hf/datasets -e TMPDIR=/outputs/tmp \
             -e HALO_DATA_ROOT=/outputs -e VLLM_CACHE_ROOT=/outputs/cache/vllm -e XDG_CACHE_HOME=/outputs/cache -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
@@ -49,6 +53,7 @@ in_image() {
     else
         [ -z "$gpu_ids" ] || flags=(--nv --env CUDA_VISIBLE_DEVICES="$gpu_ids")
         APPTAINERENV_OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-} apptainer exec "${flags[@]}" --cleanenv \
+            --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/workspace \
             --env HALO_IN_CONTAINER=1 --env PYTHONNOUSERSITE=1 --env PYTHONPATH=/workspace --env WANDB_MODE=disabled \
             --env HF_HOME=/outputs/hf --env HF_DATASETS_CACHE=/outputs/hf/datasets --env TMPDIR=/outputs/tmp \
             --env HALO_DATA_ROOT=/outputs --env VLLM_CACHE_ROOT=/outputs/cache/vllm --env XDG_CACHE_HOME=/outputs/cache --env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
